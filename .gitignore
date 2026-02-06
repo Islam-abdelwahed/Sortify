@@ -1,0 +1,4 @@
+*.spec
+scripts/__pycache__
+dist
+build

@@ -1,0 +1,8 @@
+PyQt6
+Pillow
+imagehash
+tensorflow
+numpy
+opencv-python
+PyPDF2
+pytesseract
