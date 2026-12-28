@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QPixmap
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QPixmap
+from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -21,9 +21,9 @@ def mb(n: int) -> str:
 
 
 class ImportTab(QWidget):
-    sort_requested = pyqtSignal(str)  # the folder the photos were imported into
-    album_received = pyqtSignal(str, object)  # from the web server's thread
-    phone_visited = pyqtSignal()
+    sort_requested = Signal(str)  # the folder the photos were imported into
+    album_received = Signal(str, object)  # from the web server's thread
+    phone_visited = Signal()
 
     def __init__(self, task_class):
         super().__init__()

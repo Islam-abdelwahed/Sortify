@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import QPoint, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
     QMenu,
@@ -224,7 +224,7 @@ def _check_image() -> str:
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
-    painter.drawPolyline(QPoint(7, 17), QPoint(13, 23), QPoint(25, 9))
+    painter.drawPolyline([QPoint(7, 17), QPoint(13, 23), QPoint(25, 9)])
     painter.end()
     pix.save(str(path))
     return path.as_posix()
@@ -359,7 +359,7 @@ def tidy_spins(root: QWidget) -> None:
 class Segmented(QFrame):
     """One question, a few mutually exclusive answers shown side by side."""
 
-    changed = pyqtSignal(str)
+    changed = Signal(str)
 
     def __init__(self, options: list[tuple[str, str]], value: str | None = None):
         super().__init__()
@@ -391,7 +391,7 @@ class Choice(QFrame):
     """A settings card: the question, the answers, and a line saying exactly
     what the chosen answer will do. *outcome* maps each answer to that line."""
 
-    changed = pyqtSignal()
+    changed = Signal()
 
     def __init__(self, question: str, options: list[tuple[str, str]], outcome: dict[str, str],
                  value: str | None = None, extra: QWidget | None = None, extra_for: tuple[str, ...] = ()):
@@ -593,8 +593,8 @@ def thumb_slider(grid: QListWidget, key: str, default: int, text_height: int = 4
 # ------------------------------------------------------------ photo panels
 def open_file(path) -> None:
     """Open a file in whatever program Windows uses for it."""
-    from PyQt6.QtCore import QUrl
-    from PyQt6.QtGui import QDesktopServices
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
 
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
@@ -616,7 +616,7 @@ def show_in_folder(path) -> None:
 def files_to_clipboard(paths, cut: bool = False) -> None:
     """Put the files themselves on the clipboard, as Explorer does: paste them
     in any folder. With *cut*, pasting moves them instead of copying."""
-    from PyQt6.QtCore import QMimeData, QUrl
+    from PySide6.QtCore import QMimeData, QUrl
 
     data = QMimeData()
     data.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
@@ -646,7 +646,7 @@ def steady_footer(summary: QLabel, button: QPushButton, widest_text: str) -> Non
 
 def easy_deselect(grid: QListWidget) -> None:
     """Esc, or a click on the empty space between items, clears the selection."""
-    from PyQt6.QtCore import QEvent, QObject
+    from PySide6.QtCore import QEvent, QObject
 
     class _Watcher(QObject):
         def eventFilter(self, obj, event):

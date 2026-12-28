@@ -9,9 +9,9 @@ import sys
 import traceback
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QIcon, QPixmap
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor, QIcon, QPixmap
+from PySide6.QtWidgets import (
     QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
     QHeaderView, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget, QStyle,
@@ -38,9 +38,9 @@ EVENT_KEY = Qt.ItemDataRole.UserRole + 1
 class Task(QThread):
     """Run fn(progress, cancelled) off the UI thread."""
 
-    progress = pyqtSignal(str, int, int)
-    done = pyqtSignal(object)
-    failed = pyqtSignal(str)
+    progress = Signal(str, int, int)
+    done = Signal(object)
+    failed = Signal(str)
 
     def __init__(self, fn):
         super().__init__()

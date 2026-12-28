@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLineEdit, QListWidget, QProgressBar, QPushButton,
     QStackedWidget, QVBoxLayout, QWidget,
 )

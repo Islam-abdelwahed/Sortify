@@ -5,8 +5,8 @@ import json
 import shutil
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
@@ -44,7 +44,7 @@ def mb(n: int) -> str:
 
 
 class SettingsTab(QWidget):
-    theme_wanted = pyqtSignal(str)  # "light" | "dark"
+    theme_wanted = Signal(str)  # "light" | "dark"
 
     def __init__(self, task_class):
         super().__init__()
