@@ -1,4 +1,9 @@
 *.spec
-scripts/__pycache__
 dist
 build
+.venv/
+__pycache__/
+*.pyc
+.cache/
+
+_iphone_delete_test/
