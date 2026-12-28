@@ -9,21 +9,26 @@ from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
+    QMenu,
+    QSizePolicy,
 )
 
 UI_DIR = Path.home() / ".sortify" / "ui"
 SETTINGS = UI_DIR / "settings.json"
 
 THEMES = {
+    # Colours follow DESIGN.md (Apple): one action blue, near-black ink, parchment and hairlines, no shadows.
     "dark": dict(
-        bg="#14161b", surface="#1c1f26", raised="#252933", border="#2f3441", line="#596075",
-        text="#e7e9ee", muted="#969db0", faint="#5d6373", accent="#4f8cff", accent_hi="#6b9eff",
-        ok="#35a56f", ok_hi="#41b97e", bad="#ff6b6b", select="#2b3a59", handle="#3a4050", handle_hi="#515a70",
+        bg="#1d1d1f", side="#161617", surface="#1d1d1f", raised="#2a2a2c", pearl="#323234", border="#3a3a3c",
+        line="#6e6e73", text="#f5f5f7", muted="#a1a1a6", faint="#6e6e73", accent="#2997ff", accent_hi="#52abff",
+        focus="#2997ff", ok="#2997ff", ok_hi="#52abff", bad="#ff6961", select="#1f3550", hover="#2a2a2c",
+        handle="#48484a", handle_hi="#6e6e73",
     ),
     "light": dict(
-        bg="#f2f4f8", surface="#ffffff", raised="#eceff5", border="#d6dbe6", line="#a4acbd",
-        text="#1b2030", muted="#636c80", faint="#a7aebd", accent="#2f6fed", accent_hi="#4a83f5",
-        ok="#1c9960", ok_hi="#24ad6e", bad="#d92d2d", select="#d9e6ff", handle="#c9cfdb", handle_hi="#aab2c3",
+        bg="#ffffff", side="#f5f5f7", surface="#ffffff", raised="#f5f5f7", pearl="#fafafc", border="#e0e0e0",
+        line="#b8b8bd", text="#1d1d1f", muted="#6e6e73", faint="#a1a1a6", accent="#0066cc", accent_hi="#0071e3",
+        focus="#0071e3", ok="#0066cc", ok_hi="#0071e3", bad="#d70015", select="#e8f1fb", hover="#ececf0",
+        handle="#d2d2d7", handle_hi="#a1a1a6",
     ),
 }
 c = dict(THEMES["dark"])  # the colours in use; updated by apply_theme
@@ -33,113 +38,122 @@ ICON_FONTS = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
 ICON_SORT, ICON_CLEAN, ICON_PEOPLE = "\uE8B7", "\uE74D", "\uE716"
 ICON_PHONE = "\uE8EA"
 ICON_SEARCH = "\uE721"
+ICON_SETTINGS = "\uE713"
+ICON_FOLDER, ICON_FIND = "\uE838", "\uE721"
 ICON_BACKUP = "\uE73E"  # a tick: "is it all there?"
 ICON_SUN, ICON_MOON = "\uE706", "\uE708"
 
 _QSS = """
-* { font-family: "Segoe UI", "Tahoma"; font-size: 10pt; color: @text; }
+* { font-family: "Segoe UI Variable Text", "Segoe UI", "Tahoma"; font-size: 10pt; color: @text; }
 QMainWindow, QWidget#shell, QWidget#page, QStackedWidget, QWidget#plain { background: @bg; }
-QToolTip { background: @raised; color: @text; border: 1px solid @border; padding: 6px; }
+QToolTip { background: @surface; color: @text; border: 1px solid @border; padding: 6px 8px; }
 
-QFrame#sidebar { background: @surface; border: none; }
-QLabel#brand { font-size: 18pt; font-weight: 700; }
+QFrame#sidebar { background: @side; border: none; }
+QLabel#brand { font-size: 17pt; font-weight: 600; }
 QLabel#muted, QLabel#status { color: @muted; }
-QLabel#pageTitle { font-size: 16pt; font-weight: 600; }
-QLabel#cardTitle { color: @muted; font-size: 9pt; font-weight: 600; }
+QLabel#pageTitle { font-size: 20pt; font-weight: 600; }
+QLabel#cardTitle { color: @text; font-size: 10.5pt; font-weight: 600; }
 QLabel#rowLabel { color: @muted; }
 QLabel#plainText { color: @text; }
-QLabel#ask { font-size: 11pt; font-weight: 600; }
-QLabel#outcome { color: @accent; }
+QLabel#ask { font-size: 10.5pt; font-weight: 600; }
+QLabel#outcome { color: @muted; }
 QLabel#big { font-size: 14pt; font-weight: 600; }
 QLabel#face { background: @raised; border: 1px solid @border; border-radius: 8px; color: @muted; font-size: 16pt; }
 QLabel#stepOn { color: @text; font-weight: 600; }
 QLabel#stepOff { color: @faint; }
-QLabel#dotOn { background: @accent; color: white; border-radius: 12px; font-weight: 700; }
-QLabel#dotDone { background: @ok; color: white; border-radius: 12px; font-weight: 700; }
+QLabel#dotOn { background: @accent; color: white; border-radius: 12px; font-weight: 600; }
+QLabel#dotDone { background: @text; color: @bg; border-radius: 12px; font-weight: 600; }
 QLabel#dotOff { background: @raised; color: @muted; border-radius: 12px; }
-QFrame#stepLine { background: @border; max-height: 2px; min-height: 2px; border: none; }
+QFrame#stepLine { background: @border; max-height: 1px; min-height: 1px; border: none; }
 
 QListWidget#nav { background: transparent; border: none; outline: 0; }
-QListWidget#nav::item { padding: 10px 12px; margin: 2px 0; border-radius: 8px; color: @muted; }
-QListWidget#nav::item:hover { background: @raised; color: @text; }
-QListWidget#nav::item:selected { background: @raised; color: @text; font-weight: 600; border-right: 3px solid @accent; }
+QListWidget#nav::item { padding: 9px 12px; margin: 1px 0; border-radius: 8px; color: @text; border: none; }
+QListWidget#nav::item:hover { background: @hover; }
+QListWidget#nav::item:selected { background: @hover; color: @text; font-weight: 600; border: none; }
 
-QFrame#card { background: @surface; border: 1px solid @border; border-radius: 10px; }
+QFrame#card { background: @surface; border: 1px solid @border; border-radius: 18px; }
 QFrame#card QLabel, QFrame#card QCheckBox, QFrame#card QRadioButton { background: transparent; }
-QFrame#sub { background: @raised; border: none; border-radius: 8px; }
+QFrame#sub { background: @raised; border: none; border-radius: 11px; }
 QFrame#sub QLabel { background: transparent; color: @muted; }
 QFrame#dupeGroup { border: none; border-bottom: 1px solid @border; border-radius: 0; background: transparent; }
 QFrame#dupeGroup QLabel { border: none; background: transparent; }
-QFrame#copy { border: 2px solid @border; border-radius: 10px; background: @raised; }
-QFrame#copy[best="true"] { border-color: @ok; }
+QFrame#copy { border: 1px solid @border; border-radius: 11px; background: @surface; }
+QFrame#copy[best="true"] { border: 2px solid @focus; }
 QFrame#copy QLabel, QFrame#copy QCheckBox { border: none; background: transparent; }
-QLabel#bestTag { color: @ok; font-weight: 700; }
+QLabel#bestTag { color: @accent; font-weight: 600; }
 
-QPushButton { background: @raised; border: 1px solid @border; border-radius: 7px; padding: 7px 14px; }
-QPushButton:hover { border-color: @accent; }
-QPushButton:pressed { background: @border; }
-QPushButton:disabled { color: @faint; background: @surface; border-color: @border; }
-QPushButton[kind="primary"] { background: @accent; border-color: @accent; color: white; font-weight: 600; padding: 9px 22px; }
-QPushButton[kind="primary"]:hover { background: @accent_hi; border-color: @accent_hi; }
-QPushButton[kind="go"] { background: @ok; border-color: @ok; color: white; font-weight: 600; padding: 9px 22px; }
-QPushButton[kind="go"]:hover { background: @ok_hi; border-color: @ok_hi; }
-QPushButton[kind="primary"]:disabled, QPushButton[kind="go"]:disabled { background: @raised; border-color: @border; color: @faint; }
-QPushButton[kind="quiet"] { background: transparent; border-color: transparent; color: @muted; }
-QPushButton[kind="quiet"]:hover { color: @text; border-color: @border; }
+QPushButton { background: @pearl; border: 1px solid @border; border-radius: 11px; padding: 7px 14px; min-height: 20px; }
+QPushButton:hover { background: @raised; }
+QPushButton:pressed { background: @hover; }
+QPushButton:disabled { color: @faint; }
+QPushButton[kind="primary"], QPushButton[kind="go"] { background: @accent; border: 1px solid @accent; color: white; border-radius: 18px; padding: 8px 22px; }
+QPushButton[kind="primary"]:hover, QPushButton[kind="go"]:hover { background: @accent_hi; border-color: @accent_hi; }
+QPushButton[kind="primary"]:pressed, QPushButton[kind="go"]:pressed { background: @accent; border-color: @accent; }
+QPushButton[kind="primary"]:disabled, QPushButton[kind="go"]:disabled { background: @raised; border-color: @raised; color: @faint; }
+QPushButton[kind="quiet"] { background: transparent; border: 1px solid transparent; color: @accent; padding: 7px 8px; }
+QPushButton[kind="quiet"]:hover { color: @accent_hi; text-decoration: underline; background: transparent; }
+QPushButton[kind="quiet"]:disabled { color: @faint; }
 QToolButton#fold { background: transparent; border: none; color: @muted; font-size: 9pt; font-weight: 600; padding: 2px; }
 QToolButton#fold:hover { color: @text; }
 
-QFrame#seg { background: @raised; border: 1px solid @border; border-radius: 9px; }
-QPushButton[seg="true"] { background: transparent; border: 1px solid transparent; border-radius: 7px; padding: 7px 16px; color: @muted; }
-QPushButton[seg="true"]:hover { color: @text; }
-QPushButton[seg="true"]:checked { background: @accent; border-color: @accent; color: white; font-weight: 600; }
+QFrame#seg { background: @raised; border: none; border-radius: 11px; }
+QPushButton[seg="true"] { background: transparent; border: 2px solid transparent; border-radius: 9px; padding: 5px 15px; color: @muted; }
+QPushButton[seg="true"]:hover { color: @text; background: transparent; }
+QPushButton[seg="true"]:checked { background: @surface; border-color: @focus; color: @text; font-weight: 600; }
 QPushButton[seg="true"]:disabled { color: @faint; }
-QPushButton[seg="true"]:checked:disabled { background: @border; border-color: @border; color: @muted; }
+QPushButton[seg="true"]:checked:disabled { border-color: @border; color: @muted; }
 
-QLineEdit, QSpinBox, QDoubleSpinBox { background: @bg; border: 1px solid @border; border-radius: 7px; padding: 6px 8px; selection-background-color: @accent; selection-color: white; }
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: @accent; }
-QLineEdit[bad="true"], QLineEdit[bad="true"]:focus { border: 2px solid @bad; padding: 5px 7px; }
-QLabel#warnBox { color: @bad; font-weight: 600; border: 2px solid @bad; border-radius: 8px; padding: 10px 12px; background: @surface; }
+QLineEdit, QSpinBox, QDoubleSpinBox { background: @surface; border: 1px solid @border; border-radius: 11px; padding: 7px 12px; min-height: 20px; selection-background-color: @accent; selection-color: white; }
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border: 2px solid @focus; padding: 6px 11px; }
+QLineEdit#search { border-radius: 18px; padding: 8px 16px; }
+QLineEdit#search:focus { padding: 7px 15px; }
+QLineEdit:disabled { color: @faint; background: @raised; }
+QLineEdit[bad="true"], QLineEdit[bad="true"]:focus { border: 2px solid @bad; padding: 6px 11px; }
+QLabel#warnBox { color: @bad; font-weight: 600; border: 1px solid @bad; border-radius: 11px; padding: 10px 12px; background: @surface; }
 QLabel#fieldError { color: @bad; font-weight: 600; background: transparent; }
-QFrame#sub QSpinBox, QFrame#sub QDoubleSpinBox { background: @surface; }
 
 QCheckBox, QRadioButton { spacing: 8px; }
-QCheckBox::indicator, QTreeView::indicator, QListView::indicator { width: 16px; height: 16px; border: 1px solid @line; border-radius: 4px; background: @bg; }
+QCheckBox::indicator, QTreeView::indicator, QListView::indicator { width: 16px; height: 16px; border: 1px solid @line; border-radius: 5px; background: @surface; }
 QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: @accent; }
 QCheckBox::indicator:checked, QTreeView::indicator:checked, QListView::indicator:checked { background: @accent; border-color: @accent; image: url(@check); }
-QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid @line; border-radius: 8px; background: @bg; }
+QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid @line; border-radius: 8px; background: @surface; }
 QRadioButton::indicator:checked { border: 5px solid @accent; background: white; width: 6px; height: 6px; }
 
-QProgressBar { background: @raised; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }
-QProgressBar::chunk { background: @accent; border-radius: 3px; }
-QSlider::groove:horizontal { height: 4px; background: @border; border-radius: 2px; }
-QSlider::handle:horizontal { width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; background: @accent; }
-QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
+QProgressBar { background: @raised; border: none; border-radius: 2px; max-height: 4px; min-height: 4px; }
+QProgressBar::chunk { background: @accent; border-radius: 2px; }
+QSlider::groove:horizontal { height: 3px; background: @border; border-radius: 1px; }
+QSlider::handle:horizontal { width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; background: @surface; border: 1px solid @line; }
+QSlider::handle:horizontal:hover { border-color: @accent; }
+QSlider::sub-page:horizontal { background: @accent; border-radius: 1px; }
 
-QTreeWidget, QListWidget, QScrollArea { background: @surface; border: 1px solid @border; border-radius: 10px; outline: 0; }
-QScrollArea#bare { background: transparent; border: none; }
+QTreeWidget, QListWidget, QScrollArea { background: @surface; border: 1px solid @border; border-radius: 18px; outline: 0; padding: 6px; }
+QListWidget#nav { padding: 0; }
+QScrollArea#bare { background: transparent; border: none; padding: 0; }
 QScrollArea#bare > QWidget > QWidget { background: transparent; }
-QTreeWidget::item { padding: 4px 2px; }
-QTreeWidget::item:selected, QListWidget::item:selected { background: @select; color: @text; }
-QListWidget::item { border-radius: 6px; padding: 4px; }
+QTreeWidget::item { padding: 5px 2px; }
+QTreeWidget::item:selected { background: @select; color: @text; }
+QListWidget::item { border-radius: 8px; padding: 4px; border: 2px solid transparent; }
+QListWidget::item:selected { background: @select; color: @text; border: 2px solid @focus; }
 QListWidget::item:hover, QTreeWidget::item:hover { background: @raised; }
+QListWidget::item:selected:hover { background: @select; }
 QHeaderView::section { background: @surface; color: @muted; border: none; border-bottom: 1px solid @border; padding: 7px 6px; font-weight: 600; }
 QScrollArea > QWidget > QWidget { background: @surface; }
 
 QSplitter::handle { background: transparent; image: url(@grip); }
 QSplitter::handle:horizontal { width: 12px; }
 QSplitter::handle:hover { background: @raised; border-radius: 4px; }
-QScrollBar:vertical { background: transparent; width: 11px; margin: 2px; }
-QScrollBar::handle:vertical { background: @handle; border-radius: 4px; min-height: 30px; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: @handle; border-radius: 3px; min-height: 30px; }
 QScrollBar::handle:vertical:hover { background: @handle_hi; }
-QScrollBar:horizontal { background: transparent; height: 11px; margin: 2px; }
-QScrollBar::handle:horizontal { background: @handle; border-radius: 4px; min-width: 30px; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle:horizontal { background: @handle; border-radius: 3px; min-width: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: none; border: none; width: 0; height: 0; }
 
-QMenu { background: @surface; border: 1px solid @border; padding: 5px; }
-QMenu::item { padding: 7px 22px; border-radius: 5px; }
+QMenu { background: @surface; border: 1px solid @border; border-radius: 11px; padding: 6px; }
+QMenu::item { padding: 7px 22px; border-radius: 8px; }
 QMenu::item:selected { background: @accent; color: white; }
 QMenu::item:disabled { color: @faint; }
+QMenu::separator { height: 1px; background: @border; margin: 5px 10px; }
 QMessageBox, QInputDialog { background: @surface; }
 """
 
@@ -255,6 +269,25 @@ def glyph_icon(glyph: str, size: int = 22, colour: str | None = None) -> QIcon:
     return QIcon(pix)
 
 
+def browse(edit: QLineEdit, slot, tip: str = "اختيار فولدر…") -> QLineEdit:
+    """A folder icon inside the field opens the chooser: no separate button beside it."""
+    act = edit.addAction(glyph_icon(ICON_FOLDER, 18, c["muted"]), QLineEdit.ActionPosition.TrailingPosition)
+    act.setToolTip(tip)
+    act.triggered.connect(lambda *_: slot())
+    edit._browse = act
+    return edit
+
+
+def search_field(edit: QLineEdit, slot) -> QLineEdit:
+    """A pill-shaped search box: Enter or the magnifier runs *slot*."""
+    edit.setObjectName("search")
+    act = edit.addAction(glyph_icon(ICON_FIND, 16, c["muted"]), QLineEdit.ActionPosition.LeadingPosition)
+    act.triggered.connect(lambda *_: slot())
+    edit.returnPressed.connect(slot)
+    edit._find = act
+    return edit
+
+
 def _fill(layout, content) -> None:
     for item in content:
         if isinstance(item, QLayout):
@@ -267,8 +300,8 @@ def card(*content, title: str | None = None) -> QFrame:
     frame = QFrame()
     frame.setObjectName("card")
     lay = QVBoxLayout(frame)
-    lay.setContentsMargins(16, 12, 16, 14)
-    lay.setSpacing(10)
+    lay.setContentsMargins(20, 16, 20, 18)
+    lay.setSpacing(12)
     if title:
         label = QLabel(title)
         label.setObjectName("cardTitle")
@@ -280,8 +313,8 @@ def card(*content, title: str | None = None) -> QFrame:
 def header(title: str, subtitle: str) -> QWidget:
     box = QWidget()
     lay = QVBoxLayout(box)
-    lay.setContentsMargins(2, 0, 2, 4)
-    lay.setSpacing(2)
+    lay.setContentsMargins(2, 0, 2, 6)
+    lay.setSpacing(4)
     t = QLabel(title)
     t.setObjectName("pageTitle")
     s = QLabel(subtitle)
@@ -309,8 +342,8 @@ def row_label(text: str, width: int = 92) -> QLabel:
 def page_layout(page: QWidget) -> QVBoxLayout:
     page.setObjectName("page")
     lay = QVBoxLayout(page)
-    lay.setContentsMargins(22, 18, 22, 16)
-    lay.setSpacing(12)
+    lay.setContentsMargins(28, 24, 28, 18)
+    lay.setSpacing(14)
     return lay
 
 
@@ -555,3 +588,198 @@ def thumb_slider(grid: QListWidget, key: str, default: int, text_height: int = 4
     lay.addWidget(slider)
     box.slider = slider
     return box
+
+
+# ------------------------------------------------------------ photo panels
+def open_file(path) -> None:
+    """Open a file in whatever program Windows uses for it."""
+    from PyQt6.QtCore import QUrl
+    from PyQt6.QtGui import QDesktopServices
+
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+
+def open_with(path) -> None:
+    """Windows' own "Open with" window for this file."""
+    import subprocess
+
+    subprocess.Popen(["rundll32.exe", "shell32.dll,OpenAs_RunDLL", str(path)])
+
+
+def show_in_folder(path) -> None:
+    """Open the file's folder in Explorer with the file highlighted."""
+    import subprocess
+
+    subprocess.Popen(f'explorer /select,"{Path(path)}"')
+
+
+def files_to_clipboard(paths, cut: bool = False) -> None:
+    """Put the files themselves on the clipboard, as Explorer does: paste them
+    in any folder. With *cut*, pasting moves them instead of copying."""
+    from PyQt6.QtCore import QMimeData, QUrl
+
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
+    effect = (2 if cut else 5).to_bytes(4, "little")  # Windows: 2 = move, 5 = copy
+    data.setData('application/x-qt-windows-mime;value="Preferred DropEffect"', effect)
+    QApplication.clipboard().setMimeData(data)
+
+
+def paths_to_clipboard(paths) -> None:
+    """Put the files' full addresses on the clipboard as text, one per line."""
+    QApplication.clipboard().setText("\n".join(str(Path(p)) for p in paths))
+
+
+GAP = " " * 18  # keeps an entry's name and its shortcut apart on the longest row
+
+
+def steady_footer(summary: QLabel, button: QPushButton, widest_text: str) -> None:
+    """Text under a photo panel changes as photos are selected. Keep that from
+    changing how wide the page wants to be, or the window grows sideways."""
+    summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    summary.setMinimumWidth(0)
+    now = button.text()
+    button.setText(widest_text)
+    button.setMinimumWidth(button.sizeHint().width())
+    button.setText(now)
+
+
+def easy_deselect(grid: QListWidget) -> None:
+    """Esc, or a click on the empty space between items, clears the selection."""
+    from PyQt6.QtCore import QEvent, QObject
+
+    class _Watcher(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.Type.MouseButtonPress and obj is grid.viewport():
+                plain = not (event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
+                if plain and event.button() == Qt.MouseButton.LeftButton and grid.itemAt(event.pos()) is None:
+                    grid.clearSelection()
+            elif event.type() == QEvent.Type.KeyPress and obj is grid and event.key() == Qt.Key.Key_Escape:
+                grid.clearSelection()
+                return True
+            return False
+
+    grid._deselect_watcher = _Watcher(grid)
+    grid.viewport().installEventFilter(grid._deselect_watcher)
+    grid.installEventFilter(grid._deselect_watcher)
+
+
+def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: bool = True, extra=None,
+              select_all=None, deselect=None) -> None:
+    """The right-click menu of a photo. *paths* are the selected files,
+    *clicked* the one under the mouse (None on empty space). *extra(menu)*
+    may add a page's own entries on top and returns {action: function}."""
+    menu = QMenu(parent)
+    own = extra(menu) if extra else {}
+    if own:
+        menu.addSeparator()
+    paths = [Path(p) for p in paths]
+    n = f" ({len(paths)})" if len(paths) > 1 else ""
+    acts = {}
+    if clicked is not None:
+        acts[menu.addAction("فتح")] = lambda: open_file(clicked)
+        acts[menu.addAction("فتح بـ…")] = lambda: open_with(clicked)
+        acts[menu.addAction("اعرضه في فولدره")] = lambda: show_in_folder(clicked)
+        menu.addSeparator()
+    if paths:
+        acts[menu.addAction(f"نسخ{n}{GAP}\tCtrl+C")] = lambda: files_to_clipboard(paths)
+        if allow_cut:
+            acts[menu.addAction(f"قص{n}{GAP}\tCtrl+X")] = lambda: files_to_clipboard(paths, cut=True)
+        acts[menu.addAction(f"نسخ العنوان{n}{GAP}\tCtrl+Shift+C")] = lambda: paths_to_clipboard(paths)
+    if select_all:
+        menu.addSeparator()
+        acts[menu.addAction(f"تحديد الكل{GAP}\tCtrl+A")] = select_all
+    if deselect and paths:
+        acts[menu.addAction(f"إلغاء التحديد{GAP}\tEsc")] = deselect
+    acts.update(own)
+    if not acts:
+        return
+    chosen = menu.exec(where)
+    if chosen in acts:
+        acts[chosen]()
+
+
+class HintList(QListWidget):
+    """A list that says what will appear in it while it is still empty."""
+
+    hint = ""
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.hint and not self.count():
+            painter = QPainter(self.viewport())
+            painter.setPen(QColor(c["faint"]))
+            painter.drawText(self.viewport().rect().adjusted(24, 24, -24, -24),
+                             Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.hint)
+            painter.end()
+
+
+class PhotoGrid(HintList):
+    """Every panel that shows photos as thumbnails behaves the same way:
+
+    click, Ctrl+click, Shift+click, drag a box or Ctrl+A to select; double
+    click or Enter to open; right-click for open / open with / show in
+    folder / copy / cut / copy address; Ctrl+C, Ctrl+X, Ctrl+Shift+C.
+
+    *path_of(item)* says which file an item stands for (default: the text
+    kept in the item's user data). *extra(menu, item)* lets a page add its
+    own menu entries; it returns {action: function}.
+    """
+
+    def __init__(self, path_of=None, extra=None, allow_cut: bool = True):
+        super().__init__()
+        self.path_of = path_of or (lambda item: item.data(Qt.ItemDataRole.UserRole))
+        self.extra = extra
+        self.allow_cut = allow_cut
+        self.setViewMode(QListWidget.ViewMode.IconMode)
+        self.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.setMovement(QListWidget.Movement.Static)
+        self.setWordWrap(True)
+        self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self.setSelectionRectVisible(True)  # drag on empty space to select a block
+        # photos wrap to the next row and never run off sideways, also while a box is dragged past the edge
+        self.setFlow(QListWidget.Flow.LeftToRight)
+        self.setWrapping(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
+        self.itemDoubleClicked.connect(self._open)
+        easy_deselect(self)
+        self.hint = "الصور هتظهر هنا"
+
+    def _path(self, item) -> Path | None:
+        got = self.path_of(item) if item is not None else None
+        return Path(got) if got else None
+
+    def paths(self) -> list[Path]:
+        """The selected files, in the order shown."""
+        rows = sorted(self.selectedItems(), key=self.row)
+        return [p for p in map(self._path, rows) if p is not None]
+
+    def _open(self, item) -> None:
+        path = self._path(item)
+        if path is not None:
+            open_file(path)
+
+    def _menu(self, pos: QPoint) -> None:
+        item = self.itemAt(pos)
+        if item is not None and not item.isSelected():  # like Explorer: right-click picks the photo
+            self.clearSelection()
+            item.setSelected(True)
+        extra = (lambda menu: self.extra(menu, item) or {}) if self.extra else None
+        file_menu(self, self.paths(), self._path(item), self.viewport().mapToGlobal(pos),
+                  self.allow_cut, extra, self.selectAll if self.count() else None, self.clearSelection)
+
+    def keyPressEvent(self, event) -> None:
+        ctrl = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+        shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        paths = self.paths()
+        if ctrl and event.key() == Qt.Key.Key_C and paths:
+            paths_to_clipboard(paths) if shift else files_to_clipboard(paths)
+        elif ctrl and event.key() == Qt.Key.Key_X and paths and self.allow_cut:
+            files_to_clipboard(paths, cut=True)
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentItem() is not None:
+            self._open(self.currentItem())
+        else:
+            super().keyPressEvent(event)

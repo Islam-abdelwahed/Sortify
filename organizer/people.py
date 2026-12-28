@@ -70,6 +70,13 @@ def save_name(name: str, centre: np.ndarray) -> None:
         [{"name": n, "print": [round(float(x), 4) for x in v]} for n, v in known], ensure_ascii=False), "utf-8")
 
 
+def forget_name(name: str) -> None:
+    """Drop every face saved under *name*."""
+    known = [(n, v) for n, v in load_names() if n != name]
+    NAMES_FILE.write_text(json.dumps(
+        [{"name": n, "print": [round(float(x), 4) for x in v]} for n, v in known], ensure_ascii=False), "utf-8")
+
+
 def cluster(all_faces: list[Face]) -> list[Person]:
     """People, most photographed first."""
     if not all_faces:

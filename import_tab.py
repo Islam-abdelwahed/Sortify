@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMessageBox, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+    QMessageBox, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 import ui_theme as ui
@@ -82,8 +82,8 @@ class ImportTab(QWidget):
         self.phone_name = ui.label("", "ask")
         self.months = QListWidget()
         self.months.itemChanged.connect(self.update_count)
-        b_all = QPushButton("علّم الكل")
-        b_none = QPushButton("شيل الكل")
+        b_all = ui.kind(QPushButton("علّم الكل"), "quiet")
+        b_none = ui.kind(QPushButton("شيل الكل"), "quiet")
         b_all.clicked.connect(lambda: self.tick_all(True))
         b_none.clicked.connect(lambda: self.tick_all(False))
         self.count = ui.label("", "outcome")
@@ -99,13 +99,11 @@ class ImportTab(QWidget):
         self.folder.setPlaceholderText("الفولدر اللي الصور هتتنسخ فيه (لو مش موجود البرنامج هيعمله)")
         self.folder_err = ui.FieldError(self.folder)
         self.folder.returnPressed.connect(self.start)
-        b_pick = QPushButton("اختيار…")
-        b_pick.clicked.connect(self.pick)
+        ui.browse(self.folder, self.pick)
         dest_row = QHBoxLayout()
         dest_row.setSpacing(10)
         dest_row.addWidget(ui.row_label("فولدر الحفظ"))
         dest_row.addWidget(self.folder, 1)
-        dest_row.addWidget(b_pick)
 
         self.q_mode = ui.Choice(
             "بعد النسخ",
@@ -149,7 +147,7 @@ class ImportTab(QWidget):
         self.link_status = ui.label("", "outcome")
         self.album_list = QListWidget()
         self.album_list.setMaximumHeight(120)
-        b_drop = QPushButton("شيل الألبوم المحدد")
+        b_drop = ui.kind(QPushButton("شيل الألبوم المحدد"), "quiet")
         b_drop.clicked.connect(self.drop_album)
         self.albums_err = ui.label("", "fieldError")
         self.albums_err.hide()
@@ -191,8 +189,20 @@ class ImportTab(QWidget):
         lay2.addWidget(ui.card(dest_row, self.folder_err))
         lay2.addWidget(self.q_mode)
         lay2.addWidget(self.move_warn)
-        lay2.addLayout(nav2)
-        self.flow.addWidget(step2)
+        # the questions scroll on a short screen; the buttons under them always stay in view
+        scroll2 = QScrollArea()
+        scroll2.setObjectName("bare")
+        scroll2.setWidgetResizable(True)
+        scroll2.setWidget(step2)
+        scroll2.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        holder2 = QWidget()
+        holder2.setObjectName("plain")
+        hold_lay = QVBoxLayout(holder2)
+        hold_lay.setContentsMargins(0, 0, 0, 0)
+        hold_lay.setSpacing(10)
+        hold_lay.addWidget(scroll2, 1)
+        hold_lay.addLayout(nav2)
+        self.flow.addWidget(holder2)
 
         # loading screen
         self.load_text = ui.label("", "big")

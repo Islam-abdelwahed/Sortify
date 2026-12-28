@@ -4,10 +4,10 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
+from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
-    QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
     QListWidgetItem, QMessageBox, QProgressBar, QPushButton, QSlider,
     QWidget,
 )
@@ -39,18 +39,15 @@ class SearchTab(QWidget):
         row.setSpacing(10)
         self.folder = QLineEdit()
         self.folder.setPlaceholderText("الفولدر اللي عايز تدوّر فيه")
-        b_pick = QPushButton("اختيار…")
-        b_pick.clicked.connect(self.pick)
+        ui.browse(self.folder, self.pick)
         self.chk_sub = QCheckBox("وكل الفولدرات اللي تحته")
         self.chk_sub.setChecked(True)
-        self.b_read = ui.kind(QPushButton("جهّز الفولدر للبحث"), "primary")
         self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
-        self.b_cancel.setEnabled(False)
-        self.b_read.clicked.connect(self.read)
+        self.b_cancel.hide()
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         row.addWidget(ui.row_label("الفولدر", 60))
         row.addWidget(self.folder, 1)
-        for w in (b_pick, self.chk_sub, self.b_read, self.b_cancel):
+        for w in (self.chk_sub, self.b_cancel):
             row.addWidget(w)
         self.folder_err = ui.FieldError(self.folder)
         self.folder.returnPressed.connect(self.read)
@@ -61,9 +58,7 @@ class SearchTab(QWidget):
         ask.setSpacing(10)
         self.query = QLineEdit()
         self.query.setPlaceholderText("اكتب اللي بتدوّر عليه…")
-        self.query.returnPressed.connect(self.run_search)
-        self.b_find = ui.kind(QPushButton("دوّر"), "primary")
-        self.b_find.clicked.connect(self.run_search)
+        ui.search_field(self.query, self.run_search)  # Enter searches; the first search prepares the folder
         self.strict = QSlider(Qt.Orientation.Horizontal)
         self.strict.setRange(35, 90)
         self.strict.setFixedWidth(150)
@@ -73,7 +68,6 @@ class SearchTab(QWidget):
         self.strict.sliderReleased.connect(lambda: ui.save_setting("search_strict", self.strict.value()))
         ask.addWidget(ui.row_label("البحث", 60))
         ask.addWidget(self.query, 1)
-        ask.addWidget(self.b_find)
         ask.addSpacing(14)
         ask.addWidget(ui.label("نتايج أكتر", wrap=False))
         ask.addWidget(self.strict)
@@ -83,22 +77,18 @@ class SearchTab(QWidget):
 
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
-        self.status = QLabel("اختار فولدر واضغط «جهّز الفولدر للبحث». التجهيز بياخد وقت أول مرة بس.")
+        self.status = QLabel("اختار فولدر، اكتب اللي بتدوّر عليه، واضغط Enter. أول بحث في فولدر جديد بياخد وقت عشان يجهّز صوره.")
         self.status.setObjectName("status")
         self.status.setWordWrap(True)
         outer.addWidget(self.status)
         outer.addWidget(self.bar)
 
-        self.photos = QListWidget()
-        self.photos.setViewMode(QListWidget.ViewMode.IconMode)
+        self.photos = ui.PhotoGrid()
+        self.photos.hint = "نتايج البحث هتظهر هنا"
         self.photos.setIconSize(QSize(170, 170))
         self.photos.setGridSize(QSize(190, 206))
-        self.photos.setResizeMode(QListWidget.ResizeMode.Adjust)
-        self.photos.setMovement(QListWidget.Movement.Static)
-        self.photos.setWordWrap(True)
-        self.photos.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.photos.itemDoubleClicked.connect(
-            lambda it: QDesktopServices.openUrl(QUrl.fromLocalFile(it.data(PATH))))
+        self.photos.setToolTip("للتحديد: دوس على صورة، Ctrl لإضافة صور، Shift لمجموعة ورا بعض، أو اسحب بالماوس. Ctrl+A للكل.")
+        self.photos.itemSelectionChanged.connect(self.selection_changed)
         outer.addWidget(self.photos, 1)
 
         foot = QHBoxLayout()
@@ -107,8 +97,9 @@ class SearchTab(QWidget):
         self.summary = QLabel("")
         self.summary.setObjectName("status")
         self.summary.setWordWrap(True)
-        self.b_copy = ui.kind(QPushButton("انسخ الصور دي لفولدر…"), "go")
+        self.b_copy = ui.kind(QPushButton("انسخ الصور لفولدر…"), "primary")
         self.b_copy.clicked.connect(self.copy_results)
+        ui.steady_footer(self.summary, self.b_copy, "انسخ المحدد (99999)…")
         foot.addWidget(self.summary, 1)
         foot.addWidget(self.b_copy)
         outer.addLayout(foot)
@@ -128,17 +119,16 @@ class SearchTab(QWidget):
             self.photos.clear()
             self.summary.setText("")
             self.set_ready(False)
-            self.status.setText("الفولدر اتغيّر. اضغط «جهّز الفولدر للبحث».")
+            self.status.setText("الفولدر اتغيّر. اكتب اللي بتدوّر عليه واضغط Enter.")
 
     def set_ready(self, ready: bool):
-        for w in (self.query, self.b_find, self.strict):
-            w.setEnabled(ready)
+        self.strict.setEnabled(ready)
         self.b_copy.setEnabled(ready and bool(self.results))
 
     def set_busy(self, busy: bool):
-        self.b_read.setEnabled(not busy)
         self.folder.setEnabled(not busy)
-        self.b_cancel.setEnabled(busy)
+        self.query.setEnabled(not busy)
+        self.b_cancel.setVisible(busy)
         if busy:
             self.set_ready(False)
         else:
@@ -206,7 +196,7 @@ class SearchTab(QWidget):
             self.index = index
             self.set_ready(True)
             skipped = f" ({index.unreadable} صورة ما اتقرتش.)" if index.unreadable else ""
-            self.status.setText(f"{len(index.paths)} صورة جاهزة للبحث.{skipped} اكتب اللي بتدوّر عليه واضغط Enter.")
+            self.status.setText(f"{len(index.paths)} صورة جاهزة للبحث.{skipped}")
             self.query.setFocus()
             if self.query.text().strip():
                 self.run_search()
@@ -220,16 +210,17 @@ class SearchTab(QWidget):
 
     # --------------------------------------------------------------- search
     def run_search(self):
-        if self.index is None:
-            return
         text = self.query.text().strip()
         if not text:
             self.query_err.fail("اكتب كلمة أو جملة الأول، زي: قطة، بحر، تورتة عيد ميلاد.")
             return
+        if self.index is None:  # first search in this folder: prepare it, then come back here
+            self.read()
+            return
         try:
             self.scores = self.index.scores(text)
         except vision.ModelMissing:
-            self.query_err.fail("موديل فهم الصور مش موجود على الجهاز. اضغط «جهّز الفولدر للبحث» عشان يتحمّل.")
+            self.query_err.fail("موديل فهم الصور مش موجود على الجهاز. حمّله من صفحة الإعدادات.")
             return
         self.show_results()
 
@@ -243,23 +234,32 @@ class SearchTab(QWidget):
             t = faces.thumb_path(p)
             item = QListWidgetItem(QIcon(QPixmap(str(t))) if t.exists() else QIcon(), p.name)
             item.setData(PATH, str(p))
-            item.setToolTip(f"{p}\nدبل كليك للفتح")
+            item.setToolTip(f"{p}\nدبل كليك للفتح، كليك يمين للنسخ والقص والفتح")
             self.photos.addItem(item)
         more = f" (معروض أول {SHOWN})" if len(self.results) > SHOWN else ""
-        text = f"«{self.query.text().strip()}»: {len(self.results)} صورة{more}، الأقرب أولًا."
+        text = f"«{self.query.text().strip()}»: {len(self.results)} صورة{more}، الأقرب أولًا. حدّد صور لو عايز تنسخ بعضها بس."
         if weak:
             text += " التطابق ضعيف: غالبًا مفيش صور للكلمة دي في الفولدر، ودي أقرب حاجة ليها."
         self.summary.setText(text)
         self.b_copy.setEnabled(bool(self.results))
 
+    def picked(self) -> list[Path]:
+        """The photos to copy: the ones selected, or all the results if none is."""
+        return self.photos.paths() or self.results
+
+    def selection_changed(self):
+        n = len(self.photos.selectedItems())
+        self.b_copy.setText(f"انسخ المحدد ({n})…" if n else "انسخ الصور لفولدر…")
+
     def copy_results(self):
-        if not self.results:
+        todo = self.picked()
+        if not todo:
             return
         dest = QFileDialog.getExistingDirectory(self, "انسخ الصور لفولدر")
         if not dest:
             return
         copied = 0
-        for p in self.results:
+        for p in todo:
             target = Path(dest) / p.name
             n = 2
             while target.exists():

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar,
@@ -40,10 +40,6 @@ def mb(n: int) -> str:
     return f"{n / 1048576:.1f} MB" if n >= 104858 else f"{n / 1024:.0f} KB"
 
 
-def open_file(path: Path) -> None:
-    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-
-
 class Thumb(QLabel):
     """A thumbnail that opens the real file when double-clicked."""
 
@@ -52,7 +48,7 @@ class Thumb(QLabel):
         self.path = shot.path
         self.setFixedSize(side, side)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setToolTip(f"{shot.path}\nدبل كليك لفتح الملف بالحجم الكامل")
+        self.setToolTip(f"{shot.path}\nدبل كليك لفتح الملف بالحجم الكامل، كليك يمين للنسخ والفتح")
         t = faces.thumb_path(shot.path)
         if t.exists():
             self.setPixmap(QPixmap(str(t)).scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio,
@@ -61,7 +57,10 @@ class Thumb(QLabel):
             self.setText("(مفيش معاينة)")
 
     def mouseDoubleClickEvent(self, _event):
-        open_file(self.path)
+        ui.open_file(self.path)
+
+    def contextMenuEvent(self, event):
+        ui.file_menu(self, [self.path], self.path, event.globalPos(), allow_cut=False)
 
 
 class CleanTab(QWidget):
@@ -96,11 +95,9 @@ class CleanTab(QWidget):
         row.setSpacing(10)
         self.folder = QLineEdit()
         self.folder.setPlaceholderText("الفولدر اللي عايز تجرده")
-        b_pick = QPushButton("اختيار…")
-        b_pick.clicked.connect(self.pick)
+        ui.browse(self.folder, self.pick)
         row.addWidget(ui.row_label("الفولدر", 60))
         row.addWidget(self.folder, 1)
-        row.addWidget(b_pick)
         self.folder_err = ui.FieldError(self.folder)
         self.folder.returnPressed.connect(self.to_settings)
         self.b_next = ui.kind(QPushButton("التالي: أدوّر على إيه"), "primary")
@@ -234,14 +231,9 @@ class CleanTab(QWidget):
         self.cats = QListWidget()
         self.cats.currentRowChanged.connect(self.show_category)
         self.pages = QStackedWidget()
-        self.flat = QListWidget()
-        self.flat.setViewMode(QListWidget.ViewMode.IconMode)
-        self.flat.setResizeMode(QListWidget.ResizeMode.Adjust)
-        self.flat.setMovement(QListWidget.Movement.Static)
-        self.flat.setWordWrap(True)
-        self.flat.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        # no "cut" here: these files are waiting for the review move decided on this page
+        self.flat = ui.PhotoGrid(path_of=self.flat_path, allow_cut=False)
         self.flat.itemChanged.connect(self.flat_changed)
-        self.flat.itemDoubleClicked.connect(self.flat_opened)
         self.pages.addWidget(self.flat)
         self.dupe_scroll = QScrollArea()
         self.dupe_scroll.setWidgetResizable(True)
@@ -256,8 +248,8 @@ class CleanTab(QWidget):
         sizer.slider.sliderReleased.connect(
             lambda: self.pages.currentWidget() is self.dupe_scroll and self.fill_dupes())
         self.sizer = sizer.slider
-        self.b_all = QPushButton("علّم كل القسم ده")
-        self.b_none = QPushButton("شيل العلامة عن كل القسم ده")
+        self.b_all = ui.kind(QPushButton("علّم كل القسم"), "quiet")
+        self.b_none = ui.kind(QPushButton("شيل العلامات"), "quiet")
         self.b_all.clicked.connect(lambda: self.set_category(True))
         self.b_none.clicked.connect(lambda: self.set_category(False))
         tools.addWidget(self.b_all)
@@ -353,7 +345,7 @@ class CleanTab(QWidget):
         for w in (self.b_analyze, self.b_next, self.b_undo, self.folder, self.b_all, self.b_none):
             w.setEnabled(not busy)
         self.b_move.setEnabled(not busy and bool(self.selected()))
-        self.b_cancel.setEnabled(busy)
+        self.b_cancel.setVisible(busy)
         if busy:
             self.came_from = self.flow.currentIndex()
             self.flow.setCurrentIndex(2)
@@ -537,7 +529,7 @@ class CleanTab(QWidget):
                 icon = QIcon(QPixmap(str(t)))
             item = QListWidgetItem(icon, self.describe(key, shot, note))
             item.setData(SHOT, id(shot))
-            item.setToolTip(f"{shot.path}\nعلامة الصح = هيتنقل لفولدر المراجعة. دبل كليك للفتح.")
+            item.setToolTip(f"{shot.path}\nعلامة الصح = هيتنقل لفولدر المراجعة. دبل كليك للفتح، كليك يمين للنسخ والفتح.")
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if self.is_on(shot) else Qt.CheckState.Unchecked)
             self.flat.addItem(item)
@@ -545,10 +537,9 @@ class CleanTab(QWidget):
             self.flat.addItem(QListWidgetItem(f"… +{len(rows) - MAX_FLAT} (انقل دول الأول وبعدين اعمل جرد تاني)"))
         self._filling = False
 
-    def flat_opened(self, item: QListWidgetItem):
+    def flat_path(self, item: QListWidgetItem):
         shot = self.by_id.get(item.data(SHOT))
-        if shot is not None:
-            open_file(shot.path)
+        return shot.path if shot is not None else None
 
     def flat_changed(self, item: QListWidgetItem):
         shot = self.by_id.get(item.data(SHOT))

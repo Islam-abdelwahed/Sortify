@@ -22,6 +22,7 @@ import ui_theme as ui
 from clean_tab import CleanTab
 from people_tab import PeopleTab
 from search_tab import SearchTab
+from settings_tab import SettingsTab
 from backup_tab import BackupTab
 from import_tab import ImportTab
 from organizer import apply as fileops
@@ -85,7 +86,10 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.setObjectName("pages")
         self.backup_tab = BackupTab(Task)
-        for page in (root, self.clean_tab, self.people_tab, self.search_tab, self.import_tab, self.backup_tab):
+        self.settings_tab = SettingsTab(Task)
+        self.settings_tab.theme_wanted.connect(self.set_theme)
+        for page in (root, self.clean_tab, self.people_tab, self.search_tab, self.import_tab, self.backup_tab,
+                     self.settings_tab):
             self.pages.addWidget(page)
 
         # ---- sidebar: navigation on top, "who am I" at the bottom
@@ -94,23 +98,23 @@ class MainWindow(QMainWindow):
         side.setMinimumWidth(220)
         side.setMaximumWidth(420)
         side_lay = QVBoxLayout(side)
-        side_lay.setContentsMargins(16, 20, 16, 16)
-        side_lay.setSpacing(6)
+        side_lay.setContentsMargins(14, 24, 14, 16)
+        side_lay.setSpacing(4)
         brand = QLabel("Sortify")
         brand.setObjectName("brand")
         tagline = QLabel("منظّم مكتبة الصور")
         tagline.setObjectName("muted")
         side_lay.addWidget(brand)
         side_lay.addWidget(tagline)
-        side_lay.addSpacing(14)
+        side_lay.addSpacing(18)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
-        self.nav.setIconSize(QSize(22, 22))
+        self.nav.setIconSize(QSize(18, 18))
         self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         for glyph, title in ((ui.ICON_SORT, "ترتيب وتقسيم"), (ui.ICON_CLEAN, "جرد وتنضيف"),
                              (ui.ICON_PEOPLE, "بحث بالأشخاص"), (ui.ICON_SEARCH, "بحث بالكلام"),
                              (ui.ICON_PHONE, "استيراد من التليفون"),
-                             (ui.ICON_BACKUP, "فحص النسخة الاحتياطية")):
+                             (ui.ICON_BACKUP, "فحص النسخة الاحتياطية"), (ui.ICON_SETTINGS, "الإعدادات")):
             self.nav.addItem(QListWidgetItem(ui.glyph_icon(glyph), "  " + title))
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.nav.setCurrentRow(0)
@@ -130,12 +134,14 @@ class MainWindow(QMainWindow):
         self.b_me_clear = ui.kind(QPushButton("رجّع للتخمين التلقائي"), "quiet")
         self.b_me_clear.clicked.connect(self.clear_me)
         me_top = QHBoxLayout()
+        me_top.setSpacing(14)
         me_top.addWidget(self.me_face)
         me_top.addWidget(self.me_text, 1)
-        side_lay.addWidget(ui.card(me_top, b_me, self.b_me_clear, title="صاحب الصور"))
-        self.b_theme = ui.kind(QPushButton(), "quiet")
-        self.b_theme.clicked.connect(self.toggle_theme)
-        side_lay.addWidget(self.b_theme)
+        me_top.addWidget(b_me)
+        me_top.addWidget(self.b_me_clear)
+        self.settings_tab.add_section(1, ui.card(
+            ui.label("البرنامج بيستعمل وشّك عشان يفصل صورك لوحدك عن صور باقي الناس في الترتيب."),
+            me_top, title="صاحب الصور"))
         self.refresh_icons()
 
         shell = QSplitter()
@@ -163,22 +169,18 @@ class MainWindow(QMainWindow):
         self.src.setPlaceholderText("الفولدر اللي فيه الصور الملخبطة")
         self.dst = QLineEdit()
         self.dst.setPlaceholderText("بيتحدد تلقائيًا جنب فولدر الصور")
-        b_src = QPushButton("اختيار…")
-        b_dst = QPushButton("اختيار…")
-        b_src.clicked.connect(self.pick_source)
-        b_dst.clicked.connect(lambda: self.pick_into(self.dst))
+        ui.browse(self.src, self.pick_source)
+        ui.browse(self.dst, lambda: self.pick_into(self.dst))
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
         grid.addWidget(ui.row_label("فولدر الصور"), 0, 0)
         grid.addWidget(self.src, 0, 1)
-        grid.addWidget(b_src, 0, 2)
         self.src_err = ui.FieldError(self.src)
         self.dst_err = ui.FieldError(self.dst)
         grid.addWidget(self.src_err, 1, 1)
         grid.addWidget(ui.row_label("فولدر الناتج"), 2, 0)
         grid.addWidget(self.dst, 2, 1)
-        grid.addWidget(b_dst, 2, 2)
         grid.addWidget(self.dst_err, 3, 1)
         self.src.returnPressed.connect(self.to_settings)
         self.dst.returnPressed.connect(self.to_settings)
@@ -357,14 +359,9 @@ class MainWindow(QMainWindow):
         self.tree.itemChanged.connect(self.event_toggled)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.tree_menu)
-        self.thumbs = QListWidget()
-        self.thumbs.setViewMode(QListWidget.ViewMode.IconMode)
-        self.thumbs.setResizeMode(QListWidget.ResizeMode.Adjust)
-        self.thumbs.setMovement(QListWidget.Movement.Static)
+        # no "cut" here: these files are waiting to be sorted by the plan on screen
+        self.thumbs = ui.PhotoGrid(extra=self.thumb_menu, allow_cut=False)
         self.thumbs.setUniformItemSizes(True)
-        self.thumbs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.thumbs.customContextMenuRequested.connect(self.thumb_menu)
-        self.thumbs.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.tree.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.split.addWidget(self.tree)
         self.split.addWidget(self.thumbs)
@@ -403,6 +400,21 @@ class MainWindow(QMainWindow):
         saved = ui.load_settings().get("window")
         if saved:
             self.resize(*saved)
+        self.fit_to_screen()
+
+    def fit_to_screen(self):
+        """Never open bigger than the screen, or partly off it (small or zoomed displays)."""
+        screen = self.screen() or QApplication.primaryScreen()
+        if screen is None:
+            return
+        room = screen.availableGeometry()
+        frame_w, frame_h = 16, 40  # the window's own border and title bar
+        w = min(self.width(), room.width() - frame_w)
+        h = min(self.height(), room.height() - frame_h)
+        least = self.minimumSizeHint()  # the window will not go below this, so place it knowing that
+        self.resize(max(w, least.width()), max(h, least.height()))
+        self.move(room.x() + max((room.width() - frame_w - self.width()) // 2, 0),
+                  room.y() + max((room.height() - frame_h - self.height()) // 2, 0))
 
     # -------------------------------------------------------------- steps
     PAGE_OF_STEP = (0, 1, 3)  # index in self.flow for steps 1-3; 2 is the loading screen
@@ -489,7 +501,8 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self.isVisible() and not self.isMaximized():
-            ui.save_setting("window", [self.width(), self.height()])
+            if not getattr(self.settings_tab, "was_reset", False):  # "reset the layout" must not be undone here
+                ui.save_setting("window", [self.width(), self.height()])
 
     def sort_folder(self, folder: str):
         """Jump to the sorting page with *folder* already filled in (used after an import)."""
@@ -502,17 +515,19 @@ class MainWindow(QMainWindow):
         self.to_settings()
 
     def toggle_theme(self):
-        new = "light" if ui.mode == "dark" else "dark"
+        self.set_theme("light" if ui.mode == "dark" else "dark")
+
+    def set_theme(self, new: str):
+        if new == ui.mode:
+            return
         ui.save_setting("theme", new)
         ui.apply_theme(QApplication.instance(), new)
         self.refresh_icons()
 
     def refresh_icons(self):
-        for row, glyph in enumerate((ui.ICON_SORT, ui.ICON_CLEAN, ui.ICON_PEOPLE, ui.ICON_SEARCH, ui.ICON_PHONE, ui.ICON_BACKUP)):
+        for row, glyph in enumerate((ui.ICON_SORT, ui.ICON_CLEAN, ui.ICON_PEOPLE, ui.ICON_SEARCH, ui.ICON_PHONE, ui.ICON_BACKUP,
+                                     ui.ICON_SETTINGS)):
             self.nav.item(row).setIcon(ui.glyph_icon(glyph))
-        dark = ui.mode == "dark"
-        self.b_theme.setIcon(ui.glyph_icon(ui.ICON_SUN if dark else ui.ICON_MOON, colour=ui.c["muted"]))
-        self.b_theme.setText("  الوضع الفاتح" if dark else "  الوضع الغامق")
 
     # ----------------------------------------------------------------- me
     def update_me_bar(self):
@@ -621,7 +636,7 @@ class MainWindow(QMainWindow):
         for w in (self.b_analyze, self.b_undo, self.b_next, self.src, self.dst):
             w.setEnabled(not busy)
         self.b_apply.setEnabled(not busy and bool(self.items))
-        self.b_cancel.setEnabled(busy)
+        self.b_cancel.setVisible(busy)
         self.nav.setEnabled(not busy)
         if busy:
             self.came_from = self.flow.currentIndex()
@@ -955,26 +970,26 @@ class MainWindow(QMainWindow):
                     "اختار مكان بره الفولدر الأصلي.")
         return ""
 
-    def thumb_menu(self, pos):
-        entry = self.thumbs.itemAt(pos)
+    def thumb_menu(self, menu, entry) -> dict:
+        """This page's own entries in the photo menu: who the owner is."""
         path = entry.data(Qt.ItemDataRole.UserRole) if entry else None
         refs = faces.load_me_refs()
-        menu = QMenu(self)
         act_me = menu.addAction("ده أنا (استخدم الصورة دي كمرجع)")
         act_me.setEnabled(bool(path))
         act_clear = menu.addAction(f"امسح المراجع اللي اخترتها ({len(refs)}) وارجع للتخمين التلقائي")
         act_clear.setEnabled(bool(refs))
-        chosen = menu.exec(self.thumbs.mapToGlobal(pos))
-        if chosen == act_me:
+        return {act_me: lambda: self.set_me(path, refs), act_clear: lambda: self.set_me(None, refs)}
+
+    def set_me(self, path, refs):
+        """Use the face in *path* as the owner, or with no path forget the chosen faces."""
+        if path:
             print_ = faces.main_print(self.face_data.get(Path(path)))
             if print_ is None:
                 QMessageBox.information(self, "ده أنا", "مفيش وش واضح كفاية في الصورة دي. اختار صورة تانية وشّك فيها أوضح.")
                 return
             faces.save_me_refs(refs + [print_])
-        elif chosen == act_clear:
-            faces.clear_me()
         else:
-            return
+            faces.clear_me()
         self.update_me_bar()
         current = self.tree.currentItem()
         keep = current.data(0, Qt.ItemDataRole.UserRole) if current else None
@@ -1066,6 +1081,7 @@ class MainWindow(QMainWindow):
         self.search_tab.stop()
         self.import_tab.stop()
         self.backup_tab.stop()
+        self.settings_tab.stop()
         if self.task and self.task.isRunning():
             self.task.cancel()
             self.task.wait(5000)

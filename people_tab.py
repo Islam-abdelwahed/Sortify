@@ -4,8 +4,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
+from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
@@ -37,18 +37,17 @@ class PeopleTab(QWidget):
         row.setSpacing(10)
         self.folder = QLineEdit()
         self.folder.setPlaceholderText("الفولدر اللي عايز تدوّر فيه")
-        b_pick = QPushButton("اختيار…")
-        b_pick.clicked.connect(self.pick)
+        ui.browse(self.folder, self.pick)
         self.chk_sub = QCheckBox("وكل الفولدرات اللي تحته")
         self.chk_sub.setChecked(True)
         self.b_read = ui.kind(QPushButton("اقرا الوشوش"), "primary")
         self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
-        self.b_cancel.setEnabled(False)
+        self.b_cancel.hide()
         self.b_read.clicked.connect(self.read)
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         row.addWidget(ui.row_label("الفولدر", 60))
         row.addWidget(self.folder, 1)
-        for w in (b_pick, self.chk_sub, self.b_read, self.b_cancel):
+        for w in (self.chk_sub, self.b_read, self.b_cancel):
             row.addWidget(w)
         self.folder_err = ui.FieldError(self.folder)
         self.folder.returnPressed.connect(self.read)
@@ -68,18 +67,19 @@ class PeopleTab(QWidget):
         opts.addWidget(QLabel("اعرض اللي ظهر في"))
         opts.addWidget(self.min_photos)
         opts.addWidget(QLabel("صورة أو أكتر"))
-        opts.addSpacing(30)
-        opts.addWidget(QLabel("لما أختار أكتر من وش:"))
-        opts.addWidget(self.rb_all)
-        opts.addWidget(self.rb_any)
-        opts.addSpacing(20)
-        opts.addWidget(self.chk_only)
         opts.addStretch(1)
-        outer.addWidget(ui.card(opts))
+        many = QHBoxLayout()  # on its own row, so the page fits narrow screens
+        many.addWidget(QLabel("لما أختار أكتر من وش:"))
+        many.addWidget(self.rb_all)
+        many.addWidget(self.rb_any)
+        many.addSpacing(20)
+        many.addWidget(self.chk_only)
+        many.addStretch(1)
+        outer.addWidget(ui.card(opts, many))
 
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
-        self.status = QLabel("اختار فولدر واضغط «اقرا الوشوش».")
+        self.status = QLabel("اختار فولدر واضغط «اقرا الوشوش». بعدها: كليك على الوش يعرض صوره، وكليك يمين يسمّيه.")
         self.status.setObjectName("status")
         self.status.setWordWrap(True)
         outer.addWidget(self.status)
@@ -89,11 +89,16 @@ class PeopleTab(QWidget):
         self.faces_list = self._grid(96, 124, 150)
         self.faces_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         self.faces_list.itemSelectionChanged.connect(self.search)
+        ui.easy_deselect(self.faces_list)  # Esc or a click on empty space drops the chosen faces
         self.faces_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.faces_list.customContextMenuRequested.connect(self.face_menu)
-        self.photos = self._grid(170, 190, 206)
-        self.photos.itemDoubleClicked.connect(
-            lambda it: QDesktopServices.openUrl(QUrl.fromLocalFile(it.data(INDEX))))
+        self.faces_list.itemDoubleClicked.connect(lambda it: self.ask_name(self.persons[it.data(INDEX)]))
+        self.photos = ui.PhotoGrid()
+        self.photos.hint = "اختار وش عشان تشوف صوره"
+        self.photos.setIconSize(QSize(170, 170))
+        self.photos.setGridSize(QSize(190, 206))
+        self.photos.setToolTip("للتحديد: دوس على صورة، Ctrl لإضافة صور، Shift لمجموعة ورا بعض، أو اسحب بالماوس. Ctrl+A للكل.")
+        self.photos.itemSelectionChanged.connect(self.selection_changed)
         split.addWidget(self.faces_list)
         split.addWidget(self.photos)
         split.setStretchFactor(1, 1)
@@ -107,29 +112,24 @@ class PeopleTab(QWidget):
         foot.addSpacing(12)
         self.summary = QLabel("")
         self.summary.setObjectName("status")
-        self.b_name = QPushButton("سمّي الوش المحدد…")
-        self.b_name.setToolTip("اختار وش واحد ودوس هنا عشان تكتب اسمه. نفس الاسم لوشّين بيدمجهم كشخص واحد.")
-        self.b_name.clicked.connect(self.name_selected)
-        self.b_name.setEnabled(False)
-        self.b_folders = QPushButton("فولدر لكل شخص متسمّي…")
+        # one action only; naming and clearing live on the faces themselves (right-click, double-click, Esc)
+        self.b_folders = ui.kind(QPushButton("فولدر لكل شخص متسمّي…"), "quiet")
         self.b_folders.setToolTip("ينسخ صور كل شخص سمّيته في فولدر باسمه، جوه مكان تختاره.")
         self.b_folders.clicked.connect(self.copy_named)
-        self.b_folders.setEnabled(False)
-        self.b_clear = ui.kind(QPushButton("شيل الاختيار"), "quiet")
-        self.b_copy = ui.kind(QPushButton("انسخ الصور دي لفولدر…"), "go")
-        self.b_clear.clicked.connect(self.faces_list.clearSelection)
+        self.b_folders.hide()
+        self.b_copy = ui.kind(QPushButton("انسخ الصور لفولدر…"), "primary")
         self.b_copy.clicked.connect(self.copy_results)
         self.b_copy.setEnabled(False)
+        ui.steady_footer(self.summary, self.b_copy, "انسخ المحدد (99999)…")
         foot.addWidget(self.summary, 1)
-        foot.addWidget(self.b_name)
         foot.addWidget(self.b_folders)
-        foot.addWidget(self.b_clear)
         foot.addWidget(self.b_copy)
         outer.addLayout(foot)
 
     @staticmethod
     def _grid(icon: int, cell_w: int, cell_h: int) -> QListWidget:
-        lw = QListWidget()
+        lw = ui.HintList()
+        lw.hint = "الوشوش هتظهر هنا"
         lw.setViewMode(QListWidget.ViewMode.IconMode)
         lw.setIconSize(QSize(icon, icon))
         lw.setGridSize(QSize(cell_w, cell_h))
@@ -148,7 +148,7 @@ class PeopleTab(QWidget):
     def set_busy(self, busy: bool):
         self.b_read.setEnabled(not busy)
         self.folder.setEnabled(not busy)
-        self.b_cancel.setEnabled(busy)
+        self.b_cancel.setVisible(busy)
         if not busy:
             self.bar.setRange(0, 1)
             self.bar.setValue(0)
@@ -214,11 +214,11 @@ class PeopleTab(QWidget):
             icon = QIcon(QPixmap(str(p.cover.crop))) if p.cover and p.cover.crop.exists() else QIcon()
             item = QListWidgetItem(icon, self.label(i))
             item.setData(INDEX, i)
-            item.setToolTip("دوس عشان تختاره (تقدر تختار أكتر من واحد). للتسمية: اختاره ودوس «سمّي الوش المحدد».")
+            item.setToolTip("كليك: اعرض صوره (تقدر تختار أكتر من وش). كليك تاني أو Esc: شيله. دبل كليك أو كليك يمين: سمّيه.")
             self.faces_list.addItem(item)
             shown += 1
         self.faces_list.blockSignals(False)
-        self.b_folders.setEnabled(any(p.name and p.name != "أنا" for p in self.persons))
+        self.b_folders.setVisible(any(p.name and p.name != "أنا" for p in self.persons))
         self.search()
         if self.persons:
             photos = sum(1 for v in self.face_data.values() if v)
@@ -231,19 +231,18 @@ class PeopleTab(QWidget):
 
     def face_menu(self, pos):
         item = self.faces_list.itemAt(pos)
-        if item is None:
-            return
-        person = self.persons[item.data(INDEX)]
         menu = QMenu(self)
-        act = menu.addAction("تسمية…")
-        if menu.exec(self.faces_list.mapToGlobal(pos)) != act:
+        name = menu.addAction("تسمية…") if item is not None else None
+        clear = menu.addAction(f"إلغاء الاختيار{ui.GAP}\tEsc") if self.faces_list.selectedItems() else None
+        if not menu.actions():
             return
-        self.ask_name(person)
-
-    def name_selected(self):
-        chosen = self.chosen()
-        if len(chosen) == 1:
-            self.ask_name(chosen[0])
+        picked = menu.exec(self.faces_list.mapToGlobal(pos))
+        if picked is None:
+            return
+        if picked is name:
+            self.ask_name(self.persons[item.data(INDEX)])
+        elif picked is clear:
+            self.faces_list.clearSelection()
 
     def ask_name(self, person):
         text, ok = QInputDialog.getText(self, "تسمية", "الاسم (نفس الاسم لوشّين = نفس الشخص):", text=person.name)
@@ -257,15 +256,13 @@ class PeopleTab(QWidget):
     # ------------------------------------------------------------- search
     def search(self):
         chosen = self.chosen()
-        self.b_name.setEnabled(len(chosen) == 1)
-        self.b_name.setText("سمّي الوش المحدد…" if len(chosen) <= 1 else "للتسمية اختار وش واحد")
         self.results = people.search(chosen, self.rb_all.isChecked(), self.face_data, self.chk_only.isChecked())
         self.photos.clear()
         for p in self.results[:MAX_RESULTS]:
             t = faces.thumb_path(p)
             item = QListWidgetItem(QIcon(QPixmap(str(t))) if t.exists() else QIcon(), p.name)
             item.setData(INDEX, str(p))
-            item.setToolTip(f"{p}\nدبل كليك للفتح")
+            item.setToolTip(f"{p}\nدبل كليك للفتح، كليك يمين للنسخ والقص والفتح")
             self.photos.addItem(item)
         if not chosen:
             self.summary.setText("")
@@ -315,14 +312,23 @@ class PeopleTab(QWidget):
                     failed += 1
         self.status.setText(f"اتنسخ {copied} صورة في {len(named)} فولدر." + (f" {failed} ما اتنسختش." if failed else ""))
 
+    def picked(self) -> list[Path]:
+        """The photos to copy: the ones selected, or all the results if none is."""
+        return self.photos.paths() or self.results
+
+    def selection_changed(self):
+        n = len(self.photos.selectedItems())
+        self.b_copy.setText(f"انسخ المحدد ({n})…" if n else "انسخ الصور لفولدر…")
+
     def copy_results(self):
-        if not self.results:
+        todo = self.picked()
+        if not todo:
             return
         dest = QFileDialog.getExistingDirectory(self, "انسخ الصور لفولدر")
         if not dest:
             return
         copied = 0
-        for p in self.results:
+        for p in todo:
             target = Path(dest) / p.name
             n = 2
             while target.exists():
