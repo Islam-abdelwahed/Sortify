@@ -16,10 +16,11 @@ Layout produced under the destination folder:
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .faces import count_people, is_me, main_print, owner_print
@@ -40,6 +41,7 @@ BUILDINGS = "8 - Buildings"
 OTHER = "9 - Other"
 RECEIVED = "10 - Saved and received"
 SELFIES = "11 - Selfies"
+DUPLICATES = "Duplicates"
 UNKNOWN_YEAR = "Unknown date"
 
 
@@ -72,8 +74,10 @@ class Options:
     # shots it already holds are left out, and shots from an outing it has a folder for join that folder.
     library: object = None
     already_there: frozenset = frozenset()  # primary paths of shots the library already holds
+    duplicate_extras: frozenset = frozenset()  # extra copies: kept out of sorting, filed in Duplicates
     rejected_events: frozenset = frozenset()  # Event.key of sessions the user turned down
     event_names: dict = field(default_factory=dict)  # Event.key -> name typed by the user
+    smart_events: bool = True  # second look: same people, same clothes, many shots
 
 
 @dataclass
@@ -82,6 +86,20 @@ class Item:
     folder: str  # relative to the destination root, "/"-separated
     people: int  # -1 when not applicable (video, screenshot)
     moves: list[tuple[Path, str]]  # (source file, file name in folder)
+
+
+def _far_apart(left: Asset, right: Asset) -> bool:
+    """True when both shots have a place and those places are far apart."""
+    if not left.gps or not right.gps:
+        return False
+    lat1, lon1 = left.gps
+    lat2, lon2 = right.gps
+    north = math.radians(lat2 - lat1)
+    east = math.radians(lon2 - lon1)
+    a = (math.sin(north / 2) ** 2
+         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(east / 2) ** 2)
+    km = 6371 * 2 * math.asin(min(1.0, math.sqrt(a)))
+    return km >= 25
 
 
 def logical_day(asset: Asset, opts: Options) -> date | None:
@@ -98,24 +116,30 @@ class Event:
     accepted: bool
     folder: str = ""  # folder name under "<year>/1 - Events"
     place: str = ""  # city most of its located shots were taken in
+    reliable: bool = True  # False when no shot has a capture date; the folder is then named, not dated
 
 
-def find_events(assets: list[Asset], opts: Options) -> list[Event]:
+def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -> list[Event]:
     """Candidate events, oldest first. Ones the user turned down come back
     with accepted=False so they can still be shown and switched on again."""
     if not opts.use_events:
         return []
     shots = [a for a in assets
              if a.kind in ("image", "video") and a.taken is not None
-             and a.primary.path not in opts.already_there and _old_outing(a, opts) is None
+             and a.primary.path not in opts.already_there and a.primary.path not in opts.duplicate_extras
+             and _old_outing(a, opts) is None
              and not a.primary.is_screenshot
-             and a.primary.date_source in ("exif", "video")]  # a file time or a name is not a capture time
+             and a.primary.date_source in ("exif", "video", "name")]  # a file time is the copy time, not the shot
     shots.sort(key=lambda a: a.taken)
 
     sessions: list[list[Asset]] = []
     gap = timedelta(minutes=opts.event_gap)
     for a in shots:
-        if sessions and a.taken - sessions[-1][-1].taken <= gap:
+        previous = sessions[-1][-1] if sessions else None
+        close_in_time = previous is not None and a.taken - previous.taken <= gap
+        # A long jump on the map starts a new outing even when the clock is close.
+        moved = previous is not None and _far_apart(previous, a)
+        if close_in_time and not moved:
             sessions[-1].append(a)
         else:
             sessions.append([a])
@@ -127,23 +151,51 @@ def find_events(assets: list[Asset], opts: Options) -> list[Event]:
             key = s[0].taken.isoformat(timespec="seconds")
             events.append(Event(key, logical_day(s[0], opts), s, key not in opts.rejected_events))
 
+    if opts.smart_events:
+        from .smart import refine_events
+
+        events = refine_events(assets, opts, faces or {}, events)
+
+    faces = faces or {}
+    undated = 0
+    for e in events:
+        dated = [a for a in e.assets if a.primary.date_source in ("exif", "video", "name")]
+        e.reliable = bool(dated)
+        if dated:
+            days = [logical_day(a, opts) for a in dated]
+            days = sorted(d for d in days if d)
+            if days:
+                # the middle day, so one wrong date cannot rename the whole outing
+                e.day = days[len(days) // 2]
     per_day: dict[date, int] = defaultdict(int)
     for e in events:
-        per_day[e.day] += e.accepted
+        if e.reliable:
+            per_day[e.day] += e.accepted
     for e in events:
-        name = e.day.isoformat()
         label = _clean_name(opts.event_names.get(e.key, ""))
         if opts.name_places:
             points = [a.gps for a in e.assets if a.gps]
             e.place = _clean_name(place_of(points) or "") if len(points) >= 3 else ""
-        if label:
-            name += f" {label}"
+        if e.reliable:
+            name = e.day.isoformat()
+            if label:
+                name += f" {label}"
+            else:
+                if e.place:
+                    name += f" {e.place}"
+                if (per_day[e.day] > 1 or not e.accepted) and e.assets[0].taken:
+                    # two outings on one day: tell them apart by start time
+                    name += f" {e.assets[0].taken:%H-%M}"
         else:
-            if e.place:
+            undated += 1
+            people_here = any(count_people(faces.get(a.primary.path)) > 0 for a in e.assets)
+            name = "خروجة" if people_here else "صور شبه بعض"
+            if sum(1 for other in events if not other.reliable) > 1:
+                name += f" {undated}"
+            if label:
+                name += f" {label}"
+            elif e.place:
                 name += f" {e.place}"
-            if per_day[e.day] > 1 or not e.accepted:
-                # two outings on one day: tell them apart by start time
-                name += f" {e.assets[0].taken:%H-%M}"
         e.folder = f"{name} ({len(e.assets)})"
     return events
 
@@ -151,7 +203,7 @@ def find_events(assets: list[Asset], opts: Options) -> list[Event]:
 def _old_outing(a: Asset, opts: Options) -> str | None:
     """Folder (relative to the library) of the outing this shot continues, if the library has one."""
     if opts.library is None or not opts.use_events or a.taken is None or a.primary.is_screenshot \
-            or a.kind not in ("image", "video") or a.primary.date_source not in ("exif", "video"):
+            or a.kind not in ("image", "video") or a.primary.date_source not in ("exif", "video", "name"):
         return None
     return opts.library.outing_for(a.taken, opts.event_gap)
 
@@ -165,7 +217,10 @@ def _clean_name(text: str) -> str:
 def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Options,
                scenes: dict[Path, dict | None] | None = None) -> list[Item]:
     scenes = scenes or {}
-    events = {id(a): e.folder for e in find_events(assets, opts) if e.accepted for a in e.assets}
+    found_events = [e for e in find_events(assets, opts, faces) if e.accepted]
+    events = {id(a): e for e in found_events for a in e.assets}
+    from .smart import people_counts
+    counts = people_counts(assets, faces)
 
     me = None
     if opts.split_me and opts.split_people:
@@ -175,25 +230,31 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
 
     items: list[Item] = []
     for a in assets:
+        if a.primary.path in opts.duplicate_extras:
+            items.append(Item(a, DUPLICATES, -1, []))
+            continue
         if a.primary.path in opts.already_there:
             continue  # the library has this shot: it stays where it is
         joined = _old_outing(a, opts)
         if joined:
             items.append(Item(a, joined, -1, []))
             continue
-        day = logical_day(a, opts)
+        day = logical_day(a, opts) if a.primary.date_source in ("exif", "video", "name") else None
         year = str(day.year) if day else UNKNOWN_YEAR
         is_media = a.kind in ("image", "video")
         people = -1
-        if is_media and not a.primary.is_screenshot and a.primary.path in faces:
-            people = count_people(faces[a.primary.path])
+        if is_media and not a.primary.is_screenshot:
+            people = counts.get(a.primary.path, count_people(faces.get(a.primary.path)))
 
         if not is_media:
             sub = OTHER
         elif a.primary.is_screenshot:
             sub = SCREENSHOTS
         elif id(a) in events:
-            sub = f"{EVENTS}/{events[id(a)]}"
+            outing = events[id(a)]
+            # a backup or Snapchat shot that joined an outing follows that outing's day
+            year = str(outing.day.year) if outing.reliable else UNKNOWN_YEAR
+            sub = f"{EVENTS}/{outing.folder}"
         elif opts.split_received and a.primary.source == "received":
             sub = RECEIVED
         elif opts.split_selfies and a.kind == "image" and a.primary.selfie and a.primary.source == "camera":
@@ -222,8 +283,24 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
             sub = OTHER
         items.append(Item(a, f"{year}/{sub}", people, []))
 
+    items.sort(key=_item_order)
     _assign_names(items)
     return items
+
+
+def _item_order(item: Item):
+    """Dated shots first, then names in numeric order. Backup file times stay out of this."""
+    from .scan import natural_name
+
+    asset = item.asset
+    source = asset.primary.date_source
+    dated = source in ("exif", "video", "name") and asset.taken is not None
+    return (
+        item.folder,
+        0 if dated else 1,
+        asset.taken if dated else datetime.max,
+        natural_name(asset.primary.path.name),
+    )
 
 
 SAME_AS_NAMED = 0.45  # a face this close to a named person's average face is that person
@@ -267,6 +344,27 @@ def _assign_names(items: list[Item]) -> None:
             n += 1
         taken.update(name.lower() for name in names)
         it.moves = list(zip(it.asset.paths, names))
+    _number_duplicates(items)
+
+
+def _number_duplicates(items: list[Item]) -> None:
+    """Name every extra copy 1, 2, ... n. Files of one shot share the number."""
+    n = 1
+    for it in items:
+        if it.folder != DUPLICATES:
+            continue
+        used: set[str] = set()
+        names = []
+        for path in it.asset.paths:
+            name = f"{n}{path.suffix}"
+            k = 2
+            while name.lower() in used:
+                name = f"{n} ({k}){path.suffix}"
+                k += 1
+            used.add(name.lower())
+            names.append(name)
+        it.moves = list(zip(it.asset.paths, names))
+        n += 1
 
 
 def summarize(items: list[Item]) -> dict[str, dict[str, int]]:

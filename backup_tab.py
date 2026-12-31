@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLineEdit, QListWidget, QProgressBar, QPushButton,
@@ -23,6 +23,7 @@ def mb(n: int) -> str:
 
 
 class BackupTab(QWidget):
+    worked = Signal(str, str)  # source folder (or empty for phone), backup folder
     PAGE_OF_STEP = (0, 2)  # pages: 0 = what to compare, 1 = loading, 2 = result
 
     def __init__(self, task_class):
@@ -210,6 +211,7 @@ class BackupTab(QWidget):
 
         def finished(report):
             self.compared = ("phone" if from_phone else "folder", source, dest)
+            self.worked.emit("" if source is None else str(source), str(dest))
             self.show_report(report)
 
         self.run_task(work, finished)

@@ -22,6 +22,7 @@ def mb(n: int) -> str:
 
 class ImportTab(QWidget):
     sort_requested = Signal(str)  # the folder the photos were imported into
+    worked = Signal(str)  # folder the photos were copied into
     album_received = Signal(str, object)  # from the web server's thread
     phone_visited = Signal()
 
@@ -604,6 +605,8 @@ class ImportTab(QWidget):
 
     def show_result(self, r: iphone.Result):
         self.go(2)
+        if self.dest:
+            self.worked.emit(str(self.dest))
         if r.stopped:
             self.done_title.setText("النسخ وقف قبل ما يخلص")
         elif r.failed:

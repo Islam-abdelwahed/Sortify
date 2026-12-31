@@ -237,12 +237,44 @@ _NAME_DATES = [
     re.compile(r"(?<!\d)(20\d{2})[\-_.]?(\d{2})[\-_.]?(\d{2})(?!\d)"),  # IMG-20240501-WA0001, 2024-05-01
 ]
 _NAME_STAMP = re.compile(r"(?<!\d)(1[2-9]\d{8})(\d{3})?(?!\d)")  # seconds (or milliseconds) since 1970
+_SEQ_TAIL = re.compile(r"(\d+)$")
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_APP_ID_NAME = re.compile(r"^(snapchat|snap|instagram|fb_img|received)[-_]", re.I)
+
+
+def ascii_name(name: str) -> str:
+    """Arabic and Persian digits become the usual digits, so a date in the name can be read."""
+    return name.translate(_ARABIC_DIGITS)
+
+
+def name_sequence(path: Path) -> tuple[str, int] | None:
+    """The running number in a camera, WhatsApp, or backup name, with its prefix."""
+    stem = ascii_name(path.stem)
+    if _APP_ID_NAME.match(stem):
+        return None  # Snapchat and similar names are media ids, not a shooting counter
+    if stem.isdigit():
+        return "", int(stem)
+    match = _SEQ_TAIL.search(stem)
+    if not match:
+        return None
+    return stem[:match.start()].upper(), int(match.group(1))
+
+
+def natural_name(name: str) -> list:
+    """Sort keys so 2 comes before 10, and names stay in shooting order."""
+    text = ascii_name(name)
+    return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", text)]
 
 
 def name_date(path: Path) -> datetime | None:
     """A date written in the file's name, or None. Midday when the name has no time."""
-    stem = path.stem
+    stem = ascii_name(path.stem)
     latest = datetime.now() + timedelta(days=2)
+    # A Snapchat number can look like a timestamp and still be only a media id.
+    if _APP_ID_NAME.match(stem):
+        stem_for_stamp = ""
+    else:
+        stem_for_stamp = stem
     for rx in _NAME_DATES:
         for m in rx.finditer(stem):
             parts = [int(x) for x in m.groups()]
@@ -252,7 +284,8 @@ def name_date(path: Path) -> datetime | None:
                 continue
             if datetime(2000, 1, 1) <= dt <= latest:
                 return dt
-    m = _NAME_STAMP.search(stem)
+    # A name that is only digits is usually an app id or a random number, not a date.
+    m = None if stem.isdigit() else (_NAME_STAMP.search(stem_for_stamp) if stem_for_stamp else None)
     if m:
         try:
             dt = datetime.fromtimestamp(int(m.group(1)))
@@ -289,6 +322,19 @@ def read_date(mf: MediaFile) -> None:
         mf.date_source = "file" if mf.taken else "none"
 
 
+def refresh_dates(assets: list[Asset]) -> None:
+    """Read dates again. An old saved analysis may have trusted a copy time or a Snapchat id."""
+    for asset in assets:
+        seen = set()
+        for member in (asset.primary, *asset.members):
+            if id(member) in seen or member.kind not in ("image", "video"):
+                continue
+            seen.add(id(member))
+            member.taken = None
+            member.date_source = "none"
+            read_date(member)
+
+
 # -------------------------------------------------------------- grouping
 
 def _group_key(path: Path) -> tuple[str, str]:
@@ -299,13 +345,28 @@ def _group_key(path: Path) -> tuple[str, str]:
     return path.stem.upper(), ""
 
 
+def program_owned(path: Path, root: Path) -> bool:
+    """True for files Sortify itself wrote: logs, the review bin, and app trash."""
+    try:
+        parts = path.relative_to(root).parts
+    except ValueError:
+        return False
+    folder = root
+    for part in parts[:-1]:
+        if part.startswith("_sortify"):
+            return True
+        folder = folder / part
+        if part.lower() == "trash" and (folder / ".sortify_trash.json").is_file():
+            return True
+    return False
+
+
 def scan(folder: str | os.PathLike, recursive: bool = False, progress=None) -> list[Asset]:
     """Read every file in *folder* and return the assets, oldest first."""
     root = Path(folder)
     it = root.rglob("*") if recursive else root.iterdir()
-    # Folders this program created (review bin, logs) are never scanned.
-    paths = sorted(p for p in it if p.is_file()
-                   and not any(part.startswith("_sortify") for part in p.relative_to(root).parts))
+    # Folders this program created (review bin, logs, trash) are never scanned.
+    paths = sorted(p for p in it if p.is_file() and not program_owned(p, root))
 
     files: list[MediaFile] = []
     for i, p in enumerate(paths):
@@ -326,7 +387,11 @@ def scan(folder: str | os.PathLike, recursive: bool = False, progress=None) -> l
     for (_, key), group in buckets.items():
         assets.extend(_split_bucket(key, group))
 
-    assets.sort(key=lambda a: (a.taken or datetime.max, a.primary.path.name))
+    assets.sort(key=lambda a: (
+        0 if a.primary.date_source in ("exif", "video", "name") else 1,
+        a.taken if a.primary.date_source in ("exif", "video", "name") and a.taken else datetime.max,
+        natural_name(a.primary.path.name),
+    ))
     return assets
 
 

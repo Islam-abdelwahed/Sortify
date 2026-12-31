@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -21,6 +21,8 @@ MAX_RESULTS = 1500
 
 
 class PeopleTab(QWidget):
+    worked = Signal(str)  # folder whose faces were read
+
     def __init__(self, task_class):
         super().__init__()
         self.Task = task_class
@@ -191,6 +193,7 @@ class PeopleTab(QWidget):
                                      + ("." if recursive else ". جرّب تعلّم على «وكل الفولدرات اللي تحته»."))
                 return
             self.fill_people()
+            self.worked.emit(self.folder.text().strip().strip('"'))
 
         self.task = self.Task(work)
         self.task.progress.connect(self.on_progress)
