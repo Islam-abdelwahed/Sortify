@@ -1,0 +1,14 @@
+*.spec
+dist
+build
+.venv/
+__pycache__/
+*.pyc
+.cache/
+
+_iphone_delete_test/
+
+# Nuitka build output
+build_exe/
+build_exe.log
+nuitka-crash-report.xml
