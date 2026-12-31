@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, QStandardPaths, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
@@ -594,6 +594,65 @@ def sub(*widgets) -> QFrame:
         lay.addWidget(QLabel(w) if isinstance(w, str) else w)
     lay.addStretch(1)
     return frame
+
+
+class PercentRing(QWidget):
+    """A round progress dial: the ring fills from 0 to 100, and an inner arc keeps turning."""
+
+    def __init__(self):
+        super().__init__()
+        self._percent = 0
+        self._angle = 0
+        self._spinning = False
+        self.setFixedSize(196, 196)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+
+    def set_percent(self, value: int) -> None:
+        self._percent = max(0, min(100, int(value)))
+        self.update()
+
+    def percent(self) -> int:
+        return self._percent
+
+    def set_spinning(self, on: bool) -> None:
+        self._spinning = on
+        if on:
+            self._timer.start(30)
+        else:
+            self._timer.stop()
+        self.update()
+
+    def _tick(self) -> None:
+        self._angle = (self._angle + 8) % 360
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        side = min(self.width(), self.height())
+        box = QRect((self.width() - side) // 2 + 14, (self.height() - side) // 2 + 14, side - 28, side - 28)
+        track = QPen(QColor(c["border"]), 10)
+        track.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(track)
+        painter.drawArc(box, 0, 360 * 16)
+        fill = QPen(QColor(c["accent"]), 10)
+        fill.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(fill)
+        painter.drawArc(box, 90 * 16, -int(self._percent * 3.6 * 16))
+        if self._spinning:
+            inner = box.adjusted(22, 22, -22, -22)
+            spin = QPen(QColor(c["accent_hi"]), 4)
+            spin.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(spin)
+            painter.drawArc(inner, -self._angle * 16, 80 * 16)
+        painter.setPen(QColor(c["text"]))
+        font = QFont(self.font())
+        font.setPixelSize(28)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"{self._percent}%")
+        painter.end()
 
 
 class Steps(QWidget):
