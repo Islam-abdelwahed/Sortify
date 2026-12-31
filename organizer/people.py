@@ -1,7 +1,7 @@
 """Group the faces found in a folder into people, and search photos by them.
 
 Everything stays on this computer: face prints and the names the user gives
-are kept in ~/.sortify.
+are kept in the user's AppData Sortify folder.
 """
 from __future__ import annotations
 

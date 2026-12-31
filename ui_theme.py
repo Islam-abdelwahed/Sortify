@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, QStandardPaths, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtCore import QPoint, QRect, QSize, QStandardPaths, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
@@ -13,7 +13,9 @@ from PySide6.QtWidgets import (
     QSizePolicy,
 )
 
-UI_DIR = Path.home() / ".sortify" / "ui"
+from app_paths import app_root
+
+UI_DIR = app_root() / "ui"
 SETTINGS = UI_DIR / "settings.json"
 
 # Palette from the user: navy, blue, sky, ice. Light uses it as sent.
@@ -596,6 +598,65 @@ def sub(*widgets) -> QFrame:
     return frame
 
 
+class PercentRing(QWidget):
+    """A round progress dial: the ring fills from 0 to 100, and an inner arc keeps turning."""
+
+    def __init__(self):
+        super().__init__()
+        self._percent = 0
+        self._angle = 0
+        self._spinning = False
+        self.setFixedSize(196, 196)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+
+    def set_percent(self, value: int) -> None:
+        self._percent = max(0, min(100, int(value)))
+        self.update()
+
+    def percent(self) -> int:
+        return self._percent
+
+    def set_spinning(self, on: bool) -> None:
+        self._spinning = on
+        if on:
+            self._timer.start(30)
+        else:
+            self._timer.stop()
+        self.update()
+
+    def _tick(self) -> None:
+        self._angle = (self._angle + 8) % 360
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        side = min(self.width(), self.height())
+        box = QRect((self.width() - side) // 2 + 14, (self.height() - side) // 2 + 14, side - 28, side - 28)
+        track = QPen(QColor(c["border"]), 10)
+        track.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(track)
+        painter.drawArc(box, 0, 360 * 16)
+        fill = QPen(QColor(c["accent"]), 10)
+        fill.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(fill)
+        painter.drawArc(box, 90 * 16, -int(self._percent * 3.6 * 16))
+        if self._spinning:
+            inner = box.adjusted(22, 22, -22, -22)
+            spin = QPen(QColor(c["accent_hi"]), 4)
+            spin.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(spin)
+            painter.drawArc(inner, -self._angle * 16, 80 * 16)
+        painter.setPen(QColor(c["text"]))
+        font = QFont(self.font())
+        font.setPixelSize(28)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, f"{self._percent}%")
+        painter.end()
+
+
 class Steps(QWidget):
     """The 1 - 2 - 3 indicator at the top of a step-by-step page."""
 
@@ -883,6 +944,38 @@ class HintList(QListWidget):
             painter.end()
 
 
+class _ThumbLoad(QThread):
+    """Read thumbnail files off the window thread."""
+
+    loaded = Signal(int, str, object)
+
+    def __init__(self, generation: int, jobs: list, side: int):
+        super().__init__()
+        self.generation = generation
+        self.jobs = jobs
+        self.side = side
+
+    def run(self):
+        for path, source in self.jobs:
+            if self.isInterruptionRequested():
+                return
+            image = QImage()
+            if source:
+                image = QImage(str(source))
+            if image.isNull() and path:
+                reader = QImageReader(str(path))
+                reader.setAutoTransform(True)
+                reader.setScaledSize(QSize(self.side, self.side))
+                image = reader.read()
+            elif not image.isNull():
+                image = image.scaled(
+                    self.side, self.side,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            self.loaded.emit(self.generation, str(path), image)
+
+
 class PhotoGrid(HintList):
     """Every panel that shows photos as thumbnails behaves the same way:
 
@@ -919,6 +1012,105 @@ class PhotoGrid(HintList):
         self.itemDoubleClicked.connect(self._open)
         easy_deselect(self)
         self.hint = "الصور هتظهر هنا"
+        self._lazy = False
+        self._thumb_source = None
+        self._thumb_gen = 0
+        self._thumb_job = None
+        self._thumb_cache: dict[str, QIcon] = {}
+        self._thumb_wait = QTimer(self)
+        self._thumb_wait.setSingleShot(True)
+        self._thumb_wait.timeout.connect(self._load_visible_thumbs)
+        self.verticalScrollBar().valueChanged.connect(lambda _v: self._thumb_wait.start(30))
+
+    def use_lazy_thumbs(self, source) -> None:
+        """Load pictures as they scroll into view, instead of all at once."""
+        self._lazy = True
+        self._thumb_source = source
+
+    def placeholder_icon(self) -> QIcon:
+        side = max(self.iconSize().width(), 96)
+        pix = QPixmap(side, side)
+        pix.fill(QColor(c["raised"]))
+        return QIcon(pix)
+
+    def request_thumbs(self) -> None:
+        if self._lazy:
+            self._thumb_wait.start(0)
+
+    def clear(self) -> None:
+        self._thumb_gen += 1
+        if self._thumb_job is not None and self._thumb_job.isRunning():
+            self._thumb_job.requestInterruption()
+        super().clear()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._lazy:
+            self._thumb_wait.start(30)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._lazy:
+            self._thumb_wait.start(0)
+
+    def _visible_items(self) -> list:
+        view = self.viewport().rect().adjusted(0, -self.viewport().height(), 0, self.viewport().height())
+        found = []
+        for i in range(self.count()):
+            item = self.item(i)
+            if item is not None and self.visualItemRect(item).intersects(view):
+                found.append(item)
+        return found
+
+    def _load_visible_thumbs(self) -> None:
+        if not self._lazy or self._thumb_source is None:
+            return
+        if self._thumb_job is not None and self._thumb_job.isRunning():
+            self._thumb_wait.start(40)
+            return
+        jobs = []
+        for item in self._visible_items():
+            path = self._path(item)
+            if path is None:
+                continue
+            key = str(path)
+            cached = self._thumb_cache.get(key)
+            if cached is not None:
+                item.setIcon(cached)
+                continue
+            source = self._thumb_source(path)
+            jobs.append((path, source))
+        if not jobs:
+            return
+        side = max(self.iconSize().width(), 96)
+        job = _ThumbLoad(self._thumb_gen, jobs[:1], side)
+        self._thumb_job = job
+        job.loaded.connect(self._thumb_arrived)
+        job.finished.connect(self._thumb_batch_done)
+        job.start()
+
+    def _thumb_arrived(self, generation: int, path: str, image) -> None:
+        if generation != self._thumb_gen:
+            return
+        if image is None or image.isNull():
+            icon = self.placeholder_icon()
+        else:
+            icon = QIcon(QPixmap.fromImage(image))
+        self._thumb_cache[path] = icon
+        if len(self._thumb_cache) > 500:
+            keep = {str(self._path(item)) for item in self._visible_items() if self._path(item)}
+            for old in list(self._thumb_cache):
+                if old not in keep and len(self._thumb_cache) > 400:
+                    self._thumb_cache.pop(old, None)
+        for i in range(self.count()):
+            item = self.item(i)
+            got = self._path(item)
+            if got is not None and str(got) == path:
+                item.setIcon(icon)
+
+    def _thumb_batch_done(self) -> None:
+        if self._lazy:
+            self._thumb_wait.start(0)
 
     def _path(self, item) -> Path | None:
         got = self.path_of(item) if item is not None else None

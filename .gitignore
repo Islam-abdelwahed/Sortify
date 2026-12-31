@@ -12,6 +12,6 @@ _iphone_delete_test/
 build_exe/
 build_exe.log
 nuitka-crash-report.xml
-scripts/__pycache__
-dist
-build
+
+# Home page photos and other per-user files live in AppData, not in the repository
+assets/home/

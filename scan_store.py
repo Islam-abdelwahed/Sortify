@@ -3,13 +3,31 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
+import os
+import shutil
+from datetime import date, datetime
 from pathlib import Path
 
+from organizer.plan import Event, Item, _assign_names
 from organizer.scan import Asset, MediaFile
-from ui_theme import UI_DIR
+from app_paths import app_root
 
-SCAN_DIR = UI_DIR / "scans"
+OLD_SCAN_DIR = Path.home() / ".sortify" / "ui" / "scans"
+
+
+def _scan_dir() -> Path:
+    """Previous analyses live in the Windows AppData folder."""
+    folder = app_root() / "scans"
+    folder.mkdir(parents=True, exist_ok=True)
+    if OLD_SCAN_DIR.is_dir():
+        for old in OLD_SCAN_DIR.glob("*.json"):
+            dest = folder / old.name
+            if not dest.exists():
+                try:
+                    shutil.copy2(old, dest)
+                except OSError:
+                    pass
+    return folder
 
 
 def _key(folder: str, dest: str) -> str:
@@ -18,7 +36,7 @@ def _key(folder: str, dest: str) -> str:
 
 
 def _path(folder: str, dest: str) -> Path:
-    return SCAN_DIR / f"{_key(folder, dest)}.json"
+    return _scan_dir() / f"{_key(folder, dest)}.json"
 
 
 def _media_out(item: MediaFile) -> dict:
@@ -52,11 +70,11 @@ def _media_in(row: dict) -> MediaFile:
 
 
 def save(folder: str, dest: str, assets: list[Asset], faces: dict, scenes: dict,
-         extras, already, recursive: bool) -> None:
+         extras, already, recursive: bool, items=None, events=None) -> None:
     """Keep the last finished analysis for this source and destination."""
     if not folder:
         return
-    SCAN_DIR.mkdir(parents=True, exist_ok=True)
+    _scan_dir()
     blob = {
         "folder": folder,
         "dest": dest,
@@ -71,6 +89,24 @@ def save(folder: str, dest: str, assets: list[Asset], faces: dict, scenes: dict,
         "extras": [str(path) for path in extras or []],
         "already": [str(path) for path in already or []],
     }
+    if items is not None:
+        blob["plan"] = [
+            {"path": str(item.asset.primary.path), "folder": item.folder, "people": item.people}
+            for item in items
+        ]
+    if events is not None:
+        blob["events"] = [
+            {
+                "key": event.key,
+                "day": event.day.isoformat(),
+                "accepted": event.accepted,
+                "folder": event.folder,
+                "place": event.place,
+                "reliable": event.reliable,
+                "paths": [str(asset.primary.path) for asset in event.assets],
+            }
+            for event in events
+        ]
     _path(folder, dest).write_text(json.dumps(blob), "utf-8")
 
 
@@ -80,8 +116,12 @@ def kept(folder: str, dest: str) -> bool:
 
 def load(folder: str, dest: str) -> dict | None:
     """The saved analysis, or None when this scan was never kept or its files moved."""
+    path = _path(folder, dest)
+    if not path.is_file():
+        old = OLD_SCAN_DIR / path.name
+        path = old if old.is_file() else path
     try:
-        blob = json.loads(_path(folder, dest).read_text("utf-8"))
+        blob = json.loads(path.read_text("utf-8"))
     except (OSError, ValueError):
         return None
     assets = []
@@ -104,4 +144,38 @@ def load(folder: str, dest: str) -> dict | None:
         "extras": frozenset(Path(path) for path in blob.get("extras") or []),
         "already": frozenset(Path(path) for path in blob.get("already") or []),
         "recursive": bool(blob.get("recursive", True)),
+        "plan": blob.get("plan") or [],
+        "events": blob.get("events") or [],
     }
+
+
+def restore_plan(saved: dict) -> tuple[list[Item], list[Event]] | None:
+    """Rebuild the saved folder tree without reading the photos again."""
+    rows = saved.get("plan") or []
+    if not rows:
+        return None
+    by_path = {asset.primary.path: asset for asset in saved["assets"]}
+    items = []
+    for row in rows:
+        asset = by_path.get(Path(row.get("path") or ""))
+        if asset is None:
+            continue
+        items.append(Item(asset, row.get("folder") or "", int(row.get("people", -1)), []))
+    if not items:
+        return None
+    _assign_names(items)
+    events = []
+    for row in saved.get("events") or []:
+        shots = [by_path[Path(path)] for path in row.get("paths") or [] if Path(path) in by_path]
+        if not shots:
+            continue
+        try:
+            day = date.fromisoformat(row.get("day") or "")
+        except ValueError:
+            day = date.today()
+        event = Event(row.get("key") or "", day, shots, bool(row.get("accepted", True)))
+        event.folder = row.get("folder") or ""
+        event.place = row.get("place") or ""
+        event.reliable = bool(row.get("reliable", True))
+        events.append(event)
+    return items, events

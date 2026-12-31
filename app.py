@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 """Sortify - photo library organizer (GUI).
 
 Workflow: pick a folder -> Analyze (nothing is moved) -> review the proposed
@@ -67,158 +66,11 @@ class Task(QThread):
             self.done.emit(self.fn(self.progress.emit, lambda: self._cancel))
         except Exception:
             self.failed.emit(traceback.format_exc())
-=======
-import sys
-import os
-import traceback
-from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QComboBox, QFileDialog, QStackedWidget,
-    QMessageBox, QSpinBox, QColorDialog, QGroupBox, QRadioButton,
-    QDialog, QProgressBar, QTextEdit
-)
-from PyQt6.QtGui import QColor
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
-
-# Safe imports (no heavy deps)
-from scripts.duplicate_split import find_and_move_duplicates as run_duplicate_split
-# from scripts.duplicate_temp import find_and_move_duplicates_to_temp as run_duplicate_temp
-from scripts.date_move import move_photos_by_oldest_year as run_date_move
-from scripts.color_move import move_by_color as run_color_move
-from scripts.pdf_duplicates import find_and_move_duplicate_pdfs as run_pdf_duplicates
-from scripts.folder_compare import compare_folders_and_move_duplicates as run_folder_compare
-from scripts.ocr_move import ocr_move_images as run_ocr_move
-
-class Worker(QThread):
-    log_signal = pyqtSignal(str)
-    finished_signal = pyqtSignal(bool, str)
-
-    def __init__(self, tool, params):
-        super().__init__()
-        self.tool = tool
-        self.params = params
-
-    def run(self):
-        self.log_signal.emit(f"=== Processing started: {self.tool} ===\n")
-        success = True
-        msg = "Completed successfully."
-
-        try:
-            source = self.params.get('source', '')
-
-            if self.tool == "Gender Filter":
-                try:
-                    from scripts.gender_filter import load_model, collect_gender_images
-                    model = load_model()
-                    collect_gender_images(source, self.params['men'], self.params['women'], model)
-                except ImportError as ie:
-                    raise ImportError("TensorFlow not installed. Run: pip install tensorflow") from ie
-
-            elif self.tool == "Paper Filter":
-                try:
-                    from scripts.paper_filter import load_model, collect_paper_images
-                    model = load_model()
-                    collect_paper_images(source, self.params['paper'], model)
-                except ImportError as ie:
-                    raise ImportError("TensorFlow not installed. Run: pip install tensorflow") from ie
-
-            elif self.tool == "Move by Color":
-                run_color_move(
-                    source,
-                    self.params['target'],
-                    self.params['color'],
-                    self.params['delta'],
-                    self.params['threshold']
-                )
-
-            elif self.tool == "OCR Move":
-                run_ocr_move(source, self.params['dest'], self.params['titles'])
-
-            elif self.tool == "Move by Date":
-                run_date_move(source)
-
-            elif self.tool == "Deduplication":
-                if self.params['dedupe_type'] == 'split':
-                    run_duplicate_split(source, self.params['best'], self.params['dupes'])
-                else:
-                    run_duplicate_temp(source, self.params['temp'])
-
-            elif self.tool == "PDF Duplicates":
-                run_pdf_duplicates(
-                    source,
-                    self.params['target'],
-                    self.params['dup'],
-                    self.params['log']
-                )
-
-            elif self.tool == "Folder Compare":
-                run_folder_compare(
-                    source,
-                    self.params['target'],
-                    self.params['dup'],
-                    self.params['log'],
-                    self.params['threshold']
-                )
-
-        except ImportError as ie:
-            success = False
-            msg = str(ie)
-            self.log_signal.emit(f"\nERROR: {msg}\nPlease install missing packages and restart.")
-        except Exception as e:
-            success = False
-            msg = str(e)
-            self.log_signal.emit(f"\n{traceback.format_exc()}")
-        finally:
-            self.log_signal.emit("\n=== Processing finished ===\n")
-
-        self.finished_signal.emit(success, msg)
-
-
-class ProgressDialog(QDialog):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Processing...")
-        self.setModal(True)
-        self.resize(700, 450)
-
-        layout = QVBoxLayout()
-
-        self.log_text = QTextEdit()
-        self.log_text.setReadOnly(True)
-        layout.addWidget(self.log_text)
-
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 0)  # Indeterminate
-        layout.addWidget(self.progress)
-
-        self.btn_cancel = QPushButton("Cancel")
-        self.btn_cancel.clicked.connect(self.reject)
-        layout.addWidget(self.btn_cancel)
-
-        self.setLayout(layout)
-        self.append_log("Initializing tool...\nPlease wait.\n")
-
-    def append_log(self, text):
-        self.log_text.append(text)
-        self.log_text.ensureCursorVisible()
-
-    def on_finished(self, success, msg):
-        self.progress.setRange(0, 1)
-        self.progress.setValue(1)
-        if success:
-            self.append_log("\nSUCCESS: Operation completed!")
-        else:
-            self.append_log(f"\nERROR: {msg}")
-        self.btn_cancel.setText("Close")
-        self.btn_cancel.clicked.disconnect()
-        self.btn_cancel.clicked.connect(self.accept)
->>>>>>> caa09ff865db347f0d6c86e17e21fd86542b4e6d
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-<<<<<<< HEAD
         self.setWindowTitle("Sortify — منظّم الصور")
         self.resize(1320, 840)
         self.assets = None
@@ -463,101 +315,94 @@ class MainWindow(QMainWindow):
         self.event_gap = self._spin(5, 720, Options.event_gap)
         self.nature_min = self._spin(10, 100, int(Options.nature_min * 100))
         self.nature_min.setSuffix(" %")
+        self.q_decide = ui.Choice(
+            "مين يظبط الإعدادات",
+            [("me", "أنا أحدد"), ("app", "التطبيق يحدد")],
+            {"me": "كل سؤال تحت بيتنفذ زي ما انت اخترته.",
+             "app": "بعد التحليل التطبيق يختار التقسيم من الصور. النقل أو النسخ يفضل اختيارك."})
         self.q_library = ui.Choice(
             "فولدر الناتج فيه صور مترتبة من قبل كده",
-            [("auto", "التطبيق يحدد"), ("add", "كمّل على المكتبة"), ("fresh", "اعتبره فولدر جديد")],
+            [("add", "كمّل على المكتبة"), ("fresh", "اعتبره فولدر جديد")],
             {"add": "الصور الجديدة هتتوزع على نفس الفولدرات الموجودة. الصورة اللي موجودة في المكتبة أصلًا مش هتتنسخ تاني "
                     "وهتفضل في فولدر الصور، والصورة اللي من خروجة ليها فولدر هتروح فولدرها. قراءة المكتبة أول مرة بتاخد وقت.",
-             "fresh": "مش هيبص على اللي في فولدر الناتج: ممكن صور تتكرر، وكل خروجة هتتعمل فولدر جديد.",
-             "auto": "بعد ما يشوف فولدر الناتج: لو فيه ترتيب سابق يكمّل عليه، ولو فاضي يعتبره فولدر جديد."})
+             "fresh": "مش هيبص على اللي في فولدر الناتج: ممكن صور تتكرر، وكل خروجة هتتعمل فولدر جديد."})
         self.q_events = ui.Choice(
             "الخروجات والرحلات والمناسبات",
-            [("auto", "التطبيق يحدد"), ("on", "كل خروجة في فولدر"), ("off", "من غير فولدرات خروجات")],
+            [("on", "كل خروجة في فولدر"), ("off", "من غير فولدرات خروجات")],
             {"on": "كل صور وفيديوهات الخروجة هتتلم في فولدر جوه «1 - Events». لو التاريخ معروف الفولدر بياخد التاريخ، ولو مش معروف بياخد اسم زي «خروجة». هتراجعهم واحدة واحدة قبل التنفيذ.",
-             "off": "مفيش فولدرات خروجات. كل الصور هتتوزع حسب اللي فيها (أشخاص، طبيعة…).",
-             "auto": "بعد التحليل التطبيق يقرر يعمل فولدرات خروجات ولا لأ، ويختار عدد الصور والمدة والفاصل حسب اللي لقاه."},
+             "off": "مفيش فولدرات خروجات. كل الصور هتتوزع حسب اللي فيها (أشخاص، طبيعة…)."},
             extra=ui.sub("الخروجة هي:", self.event_min, "صورة أو أكتر، على مدى", self.event_span,
                          "دقيقة أو أكتر، ومفيش بين صورة واللي بعدها أكتر من", self.event_gap, "دقيقة"),
             extra_for=("on",))
         self.q_smart = ui.Choice(
             "تجميع أذكى للخروجات",
-            [("auto", "التطبيق يحدد"), ("on", "شغّال"), ("off", "الوقت بس")],
+            [("on", "شغّال"), ("off", "الوقت بس")],
             {"on": "البرنامج يركز على الناس. لو نفس الأشخاص ظاهرين، أو الصور شبه بعض ومن نفس الخروجة، يلمّها في فولدر "
                    "باسم زي «خروجة» حتى لو التاريخ مش متسجل ومن غير ما يستنى عدد كبير. الصورة اللي فيها ناس ومكانها Other ترجع مع الناس.",
-             "off": "الخروجة تتحسب بالوقت والتاريخ المسجّل جوه الصورة بس، زي القواعد اللي فوق.",
-             "auto": "بعد ما يشوف التواريخ والوشوش والصور المستلمة، يقرر يشغّل التجميع الأذكى أو يكتفي بالوقت."})
+             "off": "الخروجة تتحسب بالوقت والتاريخ المسجّل جوه الصورة بس، زي القواعد اللي فوق."})
         self.q_place = ui.Choice(
             "اسم فولدر الخروجة",
-            [("auto", "التطبيق يحدد"), ("on", "التاريخ والمكان"), ("off", "التاريخ بس")],
+            [("on", "التاريخ والمكان"), ("off", "التاريخ بس")],
             {"on": "لو صور الخروجة متسجل فيها المكان (GPS)، اسم المدينة هيتكتب جنب التاريخ، زي «2026-06-10 Alexandria». "
                    "اللي مفيهاش مكان هتتسمى بالتاريخ بس. المكان بيتعرف من قايمة مدن على الجهاز، من غير إنترنت.",
-             "off": "كل خروجة باسم تاريخها بس.",
-             "auto": "لو صور كتير فيها مكان، الاسم يبقى التاريخ والمكان. غير كده التاريخ بس."})
+             "off": "كل خروجة باسم تاريخها بس."})
         self.q_received = ui.Choice(
             "الصور اللي مش من كاميرتك",
-            [("auto", "التطبيق يحدد"), ("on", "افصلها في فولدر"), ("off", "سيبها مع الباقي")],
+            [("on", "افصلها في فولدر"), ("off", "سيبها مع الباقي")],
             {"on": "أي صورة أو فيديو مش متصور بكاميرتك (محفوظ من واتساب أو النت أو تطبيق، أو مبعوتلك من تليفون تاني) "
                    "هيروح «10 - Saved and received». ده بيتعرف من بيانات الملف نفسه مش من اسمه، فما يقدرش يقول "
                    "جاية من أنهي تطبيق. اللي مبعوتلك وتاريخه جوه خروجة بيفضل في الخروجة.",
-             "off": "هتتوزع زي أي صورة تانية حسب اللي فيها.",
-             "auto": "لو الصور المستلمة كتير، تتفصل في فولدر. لو قليلة، تتوزع مع الباقي."})
+             "off": "هتتوزع زي أي صورة تانية حسب اللي فيها."})
         self.q_selfies = ui.Choice(
             "صور السيلفي",
-            [("auto", "التطبيق يحدد"), ("off", "وزّعها زي باقي الصور"), ("on", "في فولدر Selfies")],
+            [("off", "وزّعها زي باقي الصور"), ("on", "في فولدر Selfies")],
             {"off": "السيلفي هيتصنف حسب اللي فيه: لوحدك يروح «Me»، مع حد يروح «Two people»، وهكذا.",
              "on": "أي صورة متصورة بالكاميرا الأمامية هتروح «11 - Selfies»، سواء إنت لوحدك أو معاك ناس، "
                    "وبكده مش هتظهر في فولدرات الأشخاص. اللي جوه خروجة بيفضل في الخروجة. "
-                   "ده بيتعرف من بيانات الصورة، وبيشتغل على الصور مش الفيديوهات.",
-             "auto": "لو السيلفي كتير يتعمل لها فولدر. لو قليلة تتوزع زي باقي الصور."})
+                   "ده بيتعرف من بيانات الصورة، وبيشتغل على الصور مش الفيديوهات."})
         self.q_people = ui.Choice(
             "الصور اللي فيها ناس",
-            [("auto", "التطبيق يحدد"), ("on", "قسّمها بعدد الأشخاص"), ("off", "من غير تقسيم")],
+            [("on", "قسّمها بعدد الأشخاص"), ("off", "من غير تقسيم")],
             {"on": "3 فولدرات: «2 - One person» و«3 - Two people» و«4 - Group» (تلاتة أو أكتر).",
-             "off": "صور الناس مش هتتفصل: هتروح «9 - Other» مع باقي الصور.",
-             "auto": "لو التحليل لقى ناس في الصور، يتقسموا بعددهم. لو مفيش وشوش واضحة، من غير تقسيم."})
+             "off": "صور الناس مش هتتفصل: هتروح «9 - Other» مع باقي الصور."})
         self.q_me = ui.Choice(
             "صورك إنت لوحدك",
-            [("auto", "التطبيق يحدد"), ("on", "في فولدر Me"), ("names", "أنا وكل شخص سمّيته"), ("off", "مع باقي صور الشخص الواحد")],
+            [("on", "في فولدر Me"), ("names", "أنا وكل شخص سمّيته"), ("off", "مع باقي صور الشخص الواحد")],
             {"on": "فولدر الشخص الواحد هيتقسم: «Me» لصورك و«Others» لصور أي حد تاني لوحده.",
              "names": "زي اللي قبله، وكمان كل شخص سمّيته في صفحة «بحث بالأشخاص» صوره لوحده هتروح فولدر باسمه. "
                       "اللي مش متسمّي يفضل في «Others».",
-             "off": "صورك وصور غيرك لوحدهم هيبقوا مع بعض في «2 - One person».",
-             "auto": "لو قدر يتعرّف على وشك من الصور، صورك لوحدك تروح فولدر Me. غير كده تفضل مع صور الشخص الواحد."})
+             "off": "صورك وصور غيرك لوحدهم هيبقوا مع بعض في «2 - One person»."})
         self.q_nature = ui.Choice(
             "صور الطبيعة (سما، شجر، بحر…)",
-            [("auto", "التطبيق يحدد"), ("on", "في فولدر Nature"), ("off", "سيبها مع Other")],
+            [("on", "في فولدر Nature"), ("off", "سيبها مع Other")],
             {"on": "أي صورة من غير ناس والبرنامج متأكد إنها منظر طبيعي بالنسبة اللي تحت هتروح «7 - Nature».",
-             "off": "صور الطبيعة مش هتتفصل: هتروح «9 - Other».",
-             "auto": "الموديل يبص على الصور اللي من غير ناس. لو لقى مناظر واضحة، يعمل فولدر Nature ويختار نسبة التأكد."},
+             "off": "صور الطبيعة مش هتتفصل: هتروح «9 - Other»."},
             extra=ui.sub("تتحسب طبيعة لو البرنامج متأكد بنسبة", self.nature_min, "أو أكتر (نسبة أعلى = صور أقل وأدق)"),
             extra_for=("on",))
         self.q_buildings = ui.Choice(
             "صور المباني والمعالم (مسجد، برج، كوبري…)",
-            [("auto", "التطبيق يحدد"), ("nature", "مع الطبيعة"), ("own", "في فولدر Buildings"), ("other", "سيبها مع Other")],
+            [("nature", "مع الطبيعة"), ("own", "في فولدر Buildings"), ("other", "سيبها مع Other")],
             {"nature": "المباني بتتحسب جزء من المنظر: صورة مبنى قدام سما هتروح «7 - Nature».",
              "own": "الصور اللي المبنى واضح فيها هتروح فولدر لوحدها «8 - Buildings»، والطبيعة الصافية تفضل في Nature.",
-             "other": "المباني مش بتتحسب: صورة المبنى هتروح «9 - Other»، والطبيعة الصافية بس هي اللي تروح Nature.",
-             "auto": "الموديل يعدّ صور المباني. لو كتير تاخد فولدر لوحدها، ولو الطبيعة متقسمة تنضم لها، وغير كده تروح Other."})
+             "other": "المباني مش بتتحسب: صورة المبنى هتروح «9 - Other»، والطبيعة الصافية بس هي اللي تروح Nature."})
         self.q_videos = ui.Choice(
             "الفيديوهات",
-            [("auto", "التطبيق يحدد"), ("on", "في فولدر Videos"), ("off", "وزّعها زي الصور")],
+            [("on", "في فولدر Videos"), ("off", "وزّعها زي الصور")],
             {"on": "كل الفيديوهات اللي بره الخروجات هتروح «5 - Videos».",
-             "off": "الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه.",
-             "auto": "لو الفيديوهات كتير تروح فولدر Videos. لو قليلة تتوزع زي الصور."})
+             "off": "الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه."})
         self.q_dates = ui.Choice(
             "تاريخ الملف على الكمبيوتر",
-            [("auto", "التطبيق يحدد"), ("keep", "سيبه زي ما هو"), ("fix", "خليه تاريخ التصوير")],
+            [("keep", "سيبه زي ما هو"), ("fix", "خليه تاريخ التصوير")],
             {"keep": "تاريخ التعديل اللي ويندوز بيعرضه مش هيتغيّر. (توزيع الصور على السنين بيستعمل تاريخ التصوير "
                      "الحقيقي في الحالتين، ولو مش موجود جوه الصورة بياخده من اسم الملف لو مكتوب فيه.)",
              "fix": "كل ملف هيتختم بتاريخ تصويره، فلما ترتّب في ويندوز بالتاريخ يطلعوا صح حتى لو النسخ كان بوّظ التواريخ. "
-                    "اللي تاريخه مش معروف مش بيتلمس. التراجع بيرجّع التاريخ القديم.",
-             "auto": "لو تاريخ ويندوز بايظ في صور كتير بسبب النسخ، يتظبط على تاريخ التصوير. غير كده يفضل زي ما هو."})
+                    "اللي تاريخه مش معروف مش بيتلمس. التراجع بيرجّع التاريخ القديم."})
         self.q_mode = ui.Choice(
             "طريقة التنفيذ",
             [("move", "نقل"), ("copy", "نسخ")],
             {"move": "الملفات هتتنقل من فولدر الصور لفولدر الناتج. الفولدر الأصلي هيفضى، وتقدر تتراجع.",
              "copy": "الملفات هتتنسخ. الفولدر الأصلي يفضل زي ما هو، وهتحتاج مساحة قد حجم الصور."})
-        self.choices = (self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
+        self.choices = (self.q_decide, self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
                         self.q_videos, self.q_dates, self.q_mode)
         self._prefs_ready = False
         self._restore_sort_choices()
@@ -572,7 +417,7 @@ class MainWindow(QMainWindow):
         for q in self.choices:
             body_lay.addWidget(q)
         body_lay.addStretch(1)
-        body_lay.insertWidget(0, ui.label("لو اخترت «التطبيق يحدد»، بعد التحليل البرنامج يختار الأنسب من الصور. تقدر تغيّر أي اختيار بإيدك."))
+        body_lay.insertWidget(0, ui.label("الاختيار الأول ليك: تحدد كل حاجة بإيدك، أو تسيب التطبيق يختار بعد ما يشوف الصور. النقل أو النسخ يفضل قرارك."))
         scroll = QScrollArea()
         scroll.setObjectName("bare")
         scroll.setWidgetResizable(True)
@@ -601,18 +446,21 @@ class MainWindow(QMainWindow):
         self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.load_hint = ui.label("كل ضغطة على «حلّل» بتقرا الفولدر من الأول. تغيير الإعدادات بعد النتيجة بيعيد التقسيم من غير قراءة تانية.")
         self.load_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.ring = ui.PercentRing()
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setFixedWidth(460)
+        self.bar.hide()
+        self._progress_floor = 0
         self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         loading = QWidget()
         loading.setObjectName("plain")
         lay_l = QVBoxLayout(loading)
         lay_l.addStretch(2)
+        lay_l.addWidget(self.ring, 0, Qt.AlignmentFlag.AlignHCenter)
+        lay_l.addSpacing(12)
         lay_l.addWidget(self.load_text)
-        lay_l.addSpacing(10)
-        lay_l.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
         lay_l.addSpacing(6)
         lay_l.addWidget(self.load_hint)
         lay_l.addWidget(self.b_cancel, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -635,6 +483,7 @@ class MainWindow(QMainWindow):
         self.tree.customContextMenuRequested.connect(self.tree_menu)
         # no "cut" here: these files are waiting to be sorted by the plan on screen
         self.thumbs = ui.PhotoGrid(extra=self.thumb_menu, allow_cut=False)
+        self.thumbs.use_lazy_thumbs(self._thumb_source)
         self.thumbs.files_removed.connect(self.forget_deleted)
         self.thumbs.setUniformItemSizes(True)
         self.tree.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
@@ -718,17 +567,22 @@ class MainWindow(QMainWindow):
     def library_root(self) -> Path | None:
         """The output folder, when the user wants this sort added to what it already holds."""
         dst = Path(self.dst.text().strip().strip('"'))
-        wants_add = self.q_library.value() == "add" or (
-            self.q_library.value() == "auto" and library.looks_like_one(dst))
-        if wants_add and self.dst.text().strip() and library.looks_like_one(dst):
+        if not self.dst.text().strip() or not library.looks_like_one(dst):
+            return None
+        if self.q_decide.value() == "app" or self.q_library.value() == "add":
             return dst
         return None
 
     def refresh_library_question(self):
         dst = Path(self.dst.text().strip().strip('"'))
         there = bool(self.dst.text().strip()) and library.looks_like_one(dst)
-        self.q_library.setEnabled(there)
-        self.q_library.refresh(None if there else "مش مستخدم: فولدر الناتج فاضي أو ما اترتبش فيه حاجة قبل كده، فدي أول مرة.")
+        self.q_library.setEnabled(True)
+        if there:
+            self.q_library.refresh()
+        elif self.q_library.value() == "add":
+            self.q_library.refresh("فولدر الناتج لسه مفيهوش ترتيب سابق، فالاختيار ده هيكمل كأنه فولدر جديد لحد ما يترتب.")
+        else:
+            self.q_library.refresh()
 
     def check_folders(self) -> bool:
         """Light the wrong folder box red and say why. True when both are usable."""
@@ -768,8 +622,10 @@ class MainWindow(QMainWindow):
 
     def settings_changed(self):
         """Keep answers that depend on each other honest, then re-plan."""
-        people_on = self.q_people.value() in ("on", "auto")
-        events_on = self.q_events.value() in ("on", "auto")
+        if self.sender() is not self.q_decide and self.q_decide.value() == "app":
+            self.q_decide.set_value("me")
+        people_on = self._resolved("people", "on") == "on" or self.q_decide.value() == "app"
+        events_on = self._resolved("events", "on") == "on" or self.q_decide.value() == "app"
         self.q_place.setEnabled(events_on)
         self.q_place.refresh(None if events_on else "مش مستخدم: مفيش فولدرات خروجات أصلًا (السؤال اللي فوق).")
         self.q_smart.setEnabled(events_on)
@@ -781,6 +637,7 @@ class MainWindow(QMainWindow):
                                      "اختار «في فولدر Buildings» لو عايزها لوحدها.")
         else:
             self.q_buildings.refresh()
+        self.refresh_library_question()
         self._save_sort_prefs()
         self.replan()
 
@@ -790,6 +647,7 @@ class MainWindow(QMainWindow):
 
     def _sort_choice_map(self) -> dict:
         return {
+            "decide": self.q_decide,
             "library": self.q_library, "events": self.q_events, "smart": self.q_smart, "place": self.q_place,
             "received": self.q_received, "selfies": self.q_selfies, "people": self.q_people, "me": self.q_me,
             "nature": self.q_nature, "buildings": self.q_buildings, "videos": self.q_videos,
@@ -799,9 +657,20 @@ class MainWindow(QMainWindow):
     def _restore_sort_choices(self):
         prefs = ui.load_settings().get("sort_prefs") or {}
         choices = prefs.get("choices") or {}
+        fallback = {
+            "library": "add", "events": "on", "smart": "on", "place": "on", "received": "on",
+            "selfies": "off", "people": "on", "me": "on", "nature": "on", "buildings": "nature",
+            "videos": "on", "dates": "keep",
+        }
+        if "decide" not in choices and any(str(value) == "auto" for value in choices.values()):
+            self.q_decide.set_value("app")
         for name, widget in self._sort_choice_map().items():
-            if name in choices:
-                widget.set_value(str(choices[name]))
+            if name not in choices:
+                continue
+            value = str(choices[name])
+            if value == "auto":
+                value = fallback.get(name, value)
+            widget.set_value(value)
         for key, spin in (("event_min", self.event_min), ("event_span", self.event_span),
                           ("event_gap", self.event_gap), ("nature_min", self.nature_min)):
             if key in prefs:
@@ -1097,11 +966,11 @@ class MainWindow(QMainWindow):
         self.event_names.clear()
         self.places.clear()
         self.go(2)
-        self.status.setText("بيحمّل نتيجة التحليل والصور…")
+        self.status.setText("بيفتح التحليل السابق…")
         lib_root = self.library_root()
         want_scene = self._want_scene()
         recursive = self.chk_sub.isChecked()
-        choices = {name: widget.value() for name, widget in self._sort_choice_map().items()}
+        choices = self._decision_choices()
         spins = {
             "event_min": self.event_min.value(),
             "event_span": self.event_span.value(),
@@ -1115,6 +984,12 @@ class MainWindow(QMainWindow):
         def work(progress, cancelled):
             progress("بيحمّل نتيجة التحليل…", 0, 3)
             saved = scan_store.load(folder, dest) if folder else None
+            restored = scan_store.restore_plan(saved) if saved else None
+            if restored is not None:
+                assets = saved["assets"]
+                items, events = restored
+                return (assets, saved["faces"], saved["scenes"], saved["extras"], saved["already"],
+                        None, saved["recursive"], items, events, cancelled(), {"choices": {}, "numbers": {}, "note": ""})
             if saved is None:
                 progress("بيقرا الصور…", 1, 3)
                 assets = scan(src, recursive=recursive)
@@ -1202,12 +1077,12 @@ class MainWindow(QMainWindow):
             self.items, self.events = items, events
             self._draw_plan()
             self._show_first_folder()
-            if saved_missing:
-                scan_store.save(self.analyzed_src, dest, assets, found, scenes, extras, already, recursive_used)
+            scan_store.save(self.analyzed_src, dest, assets, found, scenes, extras, already, recursive_used,
+                            items, events)
 
         saved_missing = not scan_store.kept(folder, dest)
         self.task = Task(work)
-        self.task.progress.connect(lambda text, done, total: self.status.setText(f"{text}  {done} / {total}"))
+        self.task.progress.connect(lambda text, done, total: self.status.setText(text))
         self.task.done.connect(finished)
         self.task.failed.connect(self.on_failed)
         self.task.start()
@@ -1370,7 +1245,17 @@ class MainWindow(QMainWindow):
     def _want_scene(self) -> bool:
         if self._scene_skipped:
             return False
-        return self.q_nature.value() in ("on", "auto") or self.q_buildings.value() in ("own", "auto")
+        if self.q_decide.value() == "app":
+            return True
+        return self.q_nature.value() == "on" or self.q_buildings.value() == "own"
+
+    def _decision_choices(self) -> dict:
+        choices = {name: widget.value() for name, widget in self._sort_choice_map().items()}
+        if self.q_decide.value() == "app":
+            for key in choices:
+                if key not in ("decide", "mode"):
+                    choices[key] = "auto"
+        return choices
 
     def _decide_auto(self):
         """After the scan values exist, resolve every setting left on auto."""
@@ -1378,7 +1263,7 @@ class MainWindow(QMainWindow):
             return
         from organizer.decide import decide
 
-        choices = {name: widget.value() for name, widget in self._sort_choice_map().items()}
+        choices = self._decision_choices()
         spins = {
             "event_min": self.event_min.value(),
             "event_span": self.event_span.value(),
@@ -1395,18 +1280,16 @@ class MainWindow(QMainWindow):
         self.auto_note = self.auto_decision.get("note") or ""
 
     def _resolved(self, key: str, fallback: str) -> str:
-        widget = self._sort_choice_map()[key]
-        if widget.value() != "auto":
-            return widget.value()
-        chosen = (self.auto_decision.get("choices") or {}).get(key)
-        return chosen or fallback
+        if key != "mode" and self.q_decide.value() == "app":
+            chosen = (self.auto_decision.get("choices") or {}).get(key)
+            return chosen or fallback
+        return self._sort_choice_map()[key].value()
 
     def _resolved_number(self, key: str, spin) -> int:
-        source = "events" if key != "nature_min" else "nature"
-        if self._sort_choice_map()[source].value() != "auto":
-            return spin.value()
-        numbers = self.auto_decision.get("numbers") or {}
-        return int(numbers.get(key, spin.value()))
+        if self.q_decide.value() == "app":
+            numbers = self.auto_decision.get("numbers") or {}
+            return int(numbers.get(key, spin.value()))
+        return spin.value()
 
     def options(self) -> Options:
         me = self._resolved("me", "off")
@@ -1456,16 +1339,41 @@ class MainWindow(QMainWindow):
             self.came_from = self.flow.currentIndex()
             self.flow.setCurrentIndex(2)
             self.status.setText("")
+            self._progress_floor = 0
+            self.ring.set_percent(0)
+            self.ring.set_spinning(True)
+            self.load_text.setText("بيبدأ التحليل…")
         elif self.flow.currentIndex() == 2:
             self.flow.setCurrentIndex(self.came_from)
         if not busy:
+            self.ring.set_spinning(False)
             self.bar.setRange(0, 1)
             self.bar.setValue(0)
 
     def on_progress(self, text: str, done: int, total: int):
-        self.bar.setRange(0, max(total, 1))
-        self.bar.setValue(done)
-        self.load_text.setText(f"{text}  {done} / {total}")
+        spans = {
+            "قراءة التواريخ…": (0, 18),
+            "البحث عن الأشخاص في الصور…": (18, 70),
+            "تحميل موديل فهم الصور (ميجا)…": (70, 76),
+            "البحث عن صور الطبيعة…": (76, 86),
+            "بدوّر على الصور المكررة…": (86, 94),
+            "قراءة المكتبة…": (94, 97),
+            "بدوّر على الصور اللي في المكتبة أصلًا…": (97, 99),
+            "بيحمّل نتيجة التحليل…": (0, 20),
+            "بيقرا الصور…": (20, 70),
+            "بيقرا المكتبة…": (70, 88),
+            "بيجهّز النتيجة…": (88, 100),
+            "جاري النقل…": (0, 100),
+            "جاري النسخ…": (0, 100),
+            "جاري التراجع…": (0, 100),
+        }
+        start, end = spans.get(text, (self._progress_floor, min(100, self._progress_floor + 8)))
+        share = 0 if total <= 0 else max(0, min(1, done / total))
+        percent = int(round(start + (end - start) * share))
+        percent = max(self._progress_floor, min(100, percent))
+        self._progress_floor = percent
+        self.ring.set_percent(percent)
+        self.load_text.setText(text.rstrip("…"))
 
     def on_failed(self, tb: str):
         self.set_busy(False)
@@ -1570,7 +1478,8 @@ class MainWindow(QMainWindow):
             dest = self.dst.text().strip().strip('"')
             self.remember("sort", self.analyzed_src, dest=dest)
             scan_store.save(self.analyzed_src, dest, self.assets, self.face_data, self.scene_data,
-                            self.duplicate_extras, self.already, self.chk_sub.isChecked())
+                            self.duplicate_extras, self.already, self.chk_sub.isChecked(),
+                            self.items, self.events)
             self.go(2)
 
         self.run_task(work, finished)
@@ -1685,22 +1594,11 @@ class MainWindow(QMainWindow):
             chosen = [it for it in self.items if id(it.asset) in inside]
         else:
             chosen = [it for it in self.items if it.folder == path or it.folder.startswith(path + "/")]
+        placeholder = self.thumbs.placeholder_icon()
         video_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay)
-        file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
-        for it in chosen[:MAX_THUMBS]:
+        for it in chosen:
             p = it.asset.primary.path
-            icon = video_icon if it.asset.kind == "video" else file_icon
-            if it.asset.kind in ("image", "video"):
-                t = faces.thumb_path(p)
-                if t.exists():
-                    icon = QIcon(QPixmap(str(t)))
-                elif it.asset.kind == "image":
-                    reader = QImageReader(str(p))
-                    reader.setAutoTransform(True)
-                    reader.setScaledSize(QSize(160, 160))
-                    image = reader.read()
-                    if not image.isNull():
-                        icon = QIcon(QPixmap.fromImage(image))
+            icon = video_icon if it.asset.kind == "video" else placeholder
             label = p.name if it.people < 0 else f"{p.name}  [{it.people}]"
             if it.asset.kind == "video":
                 label = "▶ " + label
@@ -1708,8 +1606,13 @@ class MainWindow(QMainWindow):
             entry.setData(Qt.ItemDataRole.UserRole, str(p))
             entry.setToolTip(f"{p}\n{it.asset.taken}  ({it.asset.primary.date_source})\n→ {it.folder}")
             self.thumbs.addItem(entry)
-        if len(chosen) > MAX_THUMBS:
-            self.thumbs.addItem(QListWidgetItem(f"… +{len(chosen) - MAX_THUMBS}"))
+        self.thumbs.request_thumbs()
+
+    def _thumb_source(self, path: Path):
+        thumb = faces.thumb_path(path)
+        if thumb.exists():
+            return thumb
+        return path if path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"} else None
 
     # ------------------------------------------------------------- events
     def event_toggled(self, node, column):
@@ -1952,384 +1855,12 @@ class MainWindow(QMainWindow):
             self.task.wait(5000)
         self._save_sort_prefs()
         event.accept()
-=======
-        self.setWindowTitle("File Management Dashboard")
-        self.setGeometry(100, 100, 800, 600)
-
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
-        main_layout = QVBoxLayout()
-        central_widget.setLayout(main_layout)
-
-        common_group = QGroupBox("Common Settings")
-        common_layout = QVBoxLayout()
-        self.source_folder = QLineEdit()
-        btn_source = QPushButton("Select Source Folder")
-        btn_source.clicked.connect(lambda: self.select_folder(self.source_folder))
-        common_layout.addWidget(QLabel("Source Folder:"))
-        common_layout.addWidget(self.source_folder)
-        common_layout.addWidget(btn_source)
-        common_group.setLayout(common_layout)
-        main_layout.addWidget(common_group)
-
-        selector_layout = QHBoxLayout()
-        selector_layout.addWidget(QLabel("Select Tool:"))
-        self.tool_selector = QComboBox()
-        self.tool_selector.addItems([
-            "Gender Filter",
-            "Paper Filter",
-            "Move by Color",
-            "OCR Move",
-            "Move by Date",
-            "Deduplication",
-            "PDF Duplicates",
-            "Folder Compare"
-        ])
-        self.tool_selector.currentIndexChanged.connect(self.update_tool_fields)
-        selector_layout.addWidget(self.tool_selector)
-        main_layout.addLayout(selector_layout)
-
-        self.tool_stack = QStackedWidget()
-        main_layout.addWidget(self.tool_stack)
-
-        self.add_gender_filter_widget()
-        self.add_paper_filter_widget()
-        self.add_color_move_widget()
-        self.add_ocr_move_widget()
-        self.add_date_move_widget()
-        self.add_deduplication_widget()
-        self.add_pdf_duplicates_widget()
-        self.add_folder_compare_widget()
-
-        self.btn_run = QPushButton("Run Selected Tool")
-        self.btn_run.clicked.connect(self.run_selected_tool)
-        main_layout.addWidget(self.btn_run)
-
-    def update_tool_fields(self, index):
-        self.tool_stack.setCurrentIndex(index)
-
-    def add_gender_filter_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        self.gender_men = QLineEdit()
-        self.gender_women = QLineEdit()
-        btn_men = QPushButton("Select Men Folder")
-        btn_men.clicked.connect(lambda: self.select_folder(self.gender_men))
-        btn_women = QPushButton("Select Women Folder")
-        btn_women.clicked.connect(lambda: self.select_folder(self.gender_women))
-        layout.addWidget(QLabel("Men Folder:"))
-        layout.addWidget(self.gender_men)
-        layout.addWidget(btn_men)
-        layout.addWidget(QLabel("Women Folder:"))
-        layout.addWidget(self.gender_women)
-        layout.addWidget(btn_women)
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-
-    def add_paper_filter_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        self.paper_paper = QLineEdit()
-        btn_paper = QPushButton("Select Paper Folder")
-        btn_paper.clicked.connect(lambda: self.select_folder(self.paper_paper))
-        layout.addWidget(QLabel("Paper Folder:"))
-        layout.addWidget(self.paper_paper)
-        layout.addWidget(btn_paper)
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-
-    def add_color_move_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        self.color_target = QLineEdit()
-        btn_target = QPushButton("Select Target Folder")
-        btn_target.clicked.connect(lambda: self.select_folder(self.color_target))
-        self.color_color = QLabel("Target Color: (0,0,0)")
-        self.color_color.setStyleSheet("background-color: rgb(0,0,0); color: white;")
-        btn_color = QPushButton("Choose Color")
-        btn_color.clicked.connect(self.choose_color)
-        self.color_delta = QSpinBox()
-        self.color_delta.setRange(0, 255)
-        self.color_delta.setValue(15)
-        self.color_threshold = QSpinBox()
-        self.color_threshold.setRange(0, 100)
-        self.color_threshold.setValue(50)
-        layout.addWidget(QLabel("Target Folder:"))
-        layout.addWidget(self.color_target)
-        layout.addWidget(btn_target)
-        layout.addWidget(QLabel("Target Color:"))
-        layout.addWidget(self.color_color)
-        layout.addWidget(btn_color)
-        layout.addWidget(QLabel("Color Delta:"))
-        layout.addWidget(self.color_delta)
-        layout.addWidget(QLabel("Percentage Threshold:"))
-        layout.addWidget(self.color_threshold)
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-        self.target_color = (0, 0, 0)
-
-    def choose_color(self):
-        color = QColorDialog.getColor()
-        if color.isValid():
-            self.target_color = (color.red(), color.green(), color.blue())
-            self.color_color.setText(f"Target Color: {self.target_color}")
-            self.color_color.setStyleSheet(f"background-color: rgb{self.target_color}; color: white;")
-
-    def add_ocr_move_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        self.ocr_dest = QLineEdit()
-        btn_dest = QPushButton("Select Destination Folder")
-        btn_dest.clicked.connect(lambda: self.select_folder(self.ocr_dest))
-        self.ocr_titles = QLineEdit()
-        layout.addWidget(QLabel("Destination Folder:"))
-        layout.addWidget(self.ocr_dest)
-        layout.addWidget(btn_dest)
-        layout.addWidget(QLabel("Search Titles (comma-separated):"))
-        layout.addWidget(self.ocr_titles)
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-
-    def add_date_move_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        layout.addWidget(QLabel("No additional settings needed. Files will be moved to year-based subfolders in source."))
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-
-    def add_deduplication_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        self.dedupe_type = QGroupBox("Deduplication Type")
-        type_layout = QVBoxLayout()
-        self.radio_split = QRadioButton("Split: Keep best in best folder, duplicates in duplicates folder")
-        self.radio_temp = QRadioButton("To Temp: Keep best in source, move duplicates to temp folder")
-        self.radio_split.setChecked(True)
-        type_layout.addWidget(self.radio_split)
-        type_layout.addWidget(self.radio_temp)
-        self.dedupe_type.setLayout(type_layout)
-
-        self.dedupe_best = QLineEdit()
-        self.dedupe_dupes = QLineEdit()
-        self.dedupe_temp = QLineEdit()
-        btn_best = QPushButton("Select Best Folder")
-        btn_best.clicked.connect(lambda: self.select_folder(self.dedupe_best))
-        btn_dupes = QPushButton("Select Duplicates Folder")
-        btn_dupes.clicked.connect(lambda: self.select_folder(self.dedupe_dupes))
-        btn_temp = QPushButton("Select Temp Folder")
-        btn_temp.clicked.connect(lambda: self.select_folder(self.dedupe_temp))
-
-        self.split_options = QWidget()
-        split_layout = QVBoxLayout()
-        split_layout.addWidget(QLabel("Best Folder:"))
-        split_layout.addWidget(self.dedupe_best)
-        split_layout.addWidget(btn_best)
-        split_layout.addWidget(QLabel("Duplicates Folder:"))
-        split_layout.addWidget(self.dedupe_dupes)
-        split_layout.addWidget(btn_dupes)
-        self.split_options.setLayout(split_layout)
-
-        self.temp_options = QWidget()
-        temp_layout = QVBoxLayout()
-        temp_layout.addWidget(QLabel("Temp Folder:"))
-        temp_layout.addWidget(self.dedupe_temp)
-        temp_layout.addWidget(btn_temp)
-        self.temp_options.setLayout(temp_layout)
-        self.temp_options.setVisible(False)
-
-        self.radio_split.toggled.connect(self.update_dedupe_options)
-        self.radio_temp.toggled.connect(self.update_dedupe_options)
-
-        layout.addWidget(self.dedupe_type)
-        layout.addWidget(self.split_options)
-        layout.addWidget(self.temp_options)
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-
-    def update_dedupe_options(self):
-        if self.radio_split.isChecked():
-            self.split_options.setVisible(True)
-            self.temp_options.setVisible(False)
-        else:
-            self.split_options.setVisible(False)
-            self.temp_options.setVisible(True)
-
-    def add_pdf_duplicates_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        self.pdf_target = QLineEdit()
-        self.pdf_dup = QLineEdit()
-        self.pdf_log = QLineEdit()
-        btn_target = QPushButton("Select Target Folder")
-        btn_target.clicked.connect(lambda: self.select_folder(self.pdf_target))
-        btn_dup = QPushButton("Select Duplicate Folder")
-        btn_dup.clicked.connect(lambda: self.select_folder(self.pdf_dup))
-        btn_log = QPushButton("Select Log File")
-        btn_log.clicked.connect(lambda: self.select_file(self.pdf_log))
-        layout.addWidget(QLabel("Target Folder:"))
-        layout.addWidget(self.pdf_target)
-        layout.addWidget(btn_target)
-        layout.addWidget(QLabel("Duplicate Folder:"))
-        layout.addWidget(self.pdf_dup)
-        layout.addWidget(btn_dup)
-        layout.addWidget(QLabel("Log File:"))
-        layout.addWidget(self.pdf_log)
-        layout.addWidget(btn_log)
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-
-    def add_folder_compare_widget(self):
-        widget = QWidget()
-        layout = QVBoxLayout()
-        self.comp_target = QLineEdit()
-        self.comp_dup = QLineEdit()
-        self.comp_log = QLineEdit()
-        self.comp_threshold = QSpinBox()
-        self.comp_threshold.setRange(0, 100)
-        self.comp_threshold.setValue(5)
-        btn_target = QPushButton("Select Target Folder")
-        btn_target.clicked.connect(lambda: self.select_folder(self.comp_target))
-        btn_dup = QPushButton("Select Duplicate Folder")
-        btn_dup.clicked.connect(lambda: self.select_folder(self.comp_dup))
-        btn_log = QPushButton("Select Log File")
-        btn_log.clicked.connect(lambda: self.select_file(self.comp_log))
-        layout.addWidget(QLabel("Target Folder:"))
-        layout.addWidget(self.comp_target)
-        layout.addWidget(btn_target)
-        layout.addWidget(QLabel("Duplicate Folder:"))
-        layout.addWidget(self.comp_dup)
-        layout.addWidget(btn_dup)
-        layout.addWidget(QLabel("Log File:"))
-        layout.addWidget(self.comp_log)
-        layout.addWidget(btn_log)
-        layout.addWidget(QLabel("Hash Distance Threshold:"))
-        layout.addWidget(self.comp_threshold)
-        widget.setLayout(layout)
-        self.tool_stack.addWidget(widget)
-
-    def run_selected_tool(self):
-        tool = self.tool_selector.currentText()
-        source = self.source_folder.text().strip()
-        if not source:
-            QMessageBox.warning(self, "Error", "Please select source folder.")
-            return
-
-        params = {'source': source}
-
-        if tool == "Gender Filter":
-            men = self.gender_men.text().strip()
-            women = self.gender_women.text().strip()
-            if not (men and women):
-                QMessageBox.warning(self, "Error", "Please fill all fields.")
-                return
-            params['men'] = men
-            params['women'] = women
-
-        elif tool == "Paper Filter":
-            paper = self.paper_paper.text().strip()
-            if not paper:
-                QMessageBox.warning(self, "Error", "Please fill all fields.")
-                return
-            params['paper'] = paper
-
-        elif tool == "Move by Color":
-            target = self.color_target.text().strip()
-            if not target:
-                QMessageBox.warning(self, "Error", "Please fill all fields.")
-                return
-            params['target'] = target
-            params['color'] = self.target_color
-            params['delta'] = self.color_delta.value()
-            params['threshold'] = self.color_threshold.value()
-
-        elif tool == "OCR Move":
-            dest = self.ocr_dest.text().strip()
-            titles_str = self.ocr_titles.text().strip()
-            titles = [t.strip() for t in titles_str.split(',') if t.strip()]
-            if not (dest and titles):
-                QMessageBox.warning(self, "Error", "Please fill all fields.")
-                return
-            params['dest'] = dest
-            params['titles'] = titles
-
-        elif tool == "Move by Date":
-            pass
-
-        elif tool == "Deduplication":
-            if self.radio_split.isChecked():
-                best = self.dedupe_best.text().strip()
-                dupes = self.dedupe_dupes.text().strip()
-                if not (best and dupes):
-                    QMessageBox.warning(self, "Error", "Please fill all fields.")
-                    return
-                params['dedupe_type'] = 'split'
-                params['best'] = best
-                params['dupes'] = dupes
-            else:
-                temp = self.dedupe_temp.text().strip()
-                if not temp:
-                    QMessageBox.warning(self, "Error", "Please fill all fields.")
-                    return
-                params['dedupe_type'] = 'temp'
-                params['temp'] = temp
-
-        elif tool == "PDF Duplicates":
-            target = self.pdf_target.text().strip()
-            dup = self.pdf_dup.text().strip()
-            log = self.pdf_log.text().strip()
-            if not (target and dup and log):
-                QMessageBox.warning(self, "Error", "Please fill all fields.")
-                return
-            params['target'] = target
-            params['dup'] = dup
-            params['log'] = log
-
-        elif tool == "Folder Compare":
-            target = self.comp_target.text().strip()
-            dup = self.comp_dup.text().strip()
-            log = self.comp_log.text().strip()
-            threshold = self.comp_threshold.value()
-            if not (target and dup and log):
-                QMessageBox.warning(self, "Error", "Please fill all fields.")
-                return
-            params['target'] = target
-            params['dup'] = dup
-            params['log'] = log
-            params['threshold'] = threshold
-
-        self.btn_run.setEnabled(False)
-
-        dialog = ProgressDialog(self)
-        worker = Worker(tool, params)
-        worker.log_signal.connect(dialog.append_log)
-        worker.finished_signal.connect(dialog.on_finished)
-
-        dialog.exec()
-
-        self.btn_run.setEnabled(True)
-
-    def select_folder(self, line_edit):
-        folder = QFileDialog.getExistingDirectory(self, "Select Folder")
-        if folder:
-            line_edit.setText(folder)
-
-    def select_file(self, line_edit):
-        file, _ = QFileDialog.getSaveFileName(self, "Select File", "", "Text Files (*.txt)")
-        if file:
-            line_edit.setText(file)
->>>>>>> caa09ff865db347f0d6c86e17e21fd86542b4e6d
 
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-<<<<<<< HEAD
     apply_theme(app)
     app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
     win = MainWindow()
     win.show()
     sys.exit(app.exec())
-=======
-    window = MainWindow()
-    window.show()
-    sys.exit(app.exec())
->>>>>>> caa09ff865db347f0d6c86e17e21fd86542b4e6d

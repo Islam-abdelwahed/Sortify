@@ -100,9 +100,19 @@ def _sha1(path: Path) -> str:
 
 
 def looks_like_one(root: Path) -> bool:
-    """Has this folder been sorted into before?"""
+    """Has this folder been sorted into before? Trash alone does not count."""
     try:
-        return (root / LOG_DIR).is_dir() and any(p.is_dir() and not p.name.startswith("_") for p in root.iterdir())
+        if not root.is_dir():
+            return False
+        folders = [
+            p for p in root.iterdir()
+            if p.is_dir() and not p.name.startswith("_") and p.name.lower() != "trash"
+        ]
+        if not folders:
+            return False
+        if (root / LOG_DIR).is_dir():
+            return True
+        return any(p.name[:4].isdigit() for p in folders)
     except OSError:
         return False
 

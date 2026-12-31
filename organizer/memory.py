@@ -1,6 +1,6 @@
 """The app's face memory: people seen before, kept so old faces are not lost.
 
-Crops are copied into ~/.sortify/memory, and the face prints stay on this computer.
+Crops are copied into the user's AppData Sortify folder, and the face prints stay on this computer.
 """
 from __future__ import annotations
 

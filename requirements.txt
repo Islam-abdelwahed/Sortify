@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 PySide6-Essentials
 Pillow
 pillow-heif
@@ -16,13 +15,3 @@ winrt-Windows.Security.Credentials; sys_platform == "win32"
 winrt-Windows.Networking; sys_platform == "win32"
 winrt-Windows.Foundation; sys_platform == "win32"
 winrt-Windows.Foundation.Collections; sys_platform == "win32"
-=======
-PyQt6
-Pillow
-imagehash
-tensorflow
-numpy
-opencv-python
-PyPDF2
-pytesseract
->>>>>>> caa09ff865db347f0d6c86e17e21fd86542b4e6d

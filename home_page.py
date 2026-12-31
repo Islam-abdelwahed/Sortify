@@ -13,11 +13,11 @@ from PySide6.QtWidgets import (
 
 import recent_ops
 import ui_theme as ui
+from app_paths import home_dir
 from organizer.faces import THUMB_DIR
 
 ICON_STAR = "\uE734"
 ICON_STAR_ON = "\uE735"
-HOME_ASSETS = Path(__file__).resolve().parent / "assets" / "home"
 
 INVENTORY_OPTIONS = [
     ("sort", "ترتيب وتقسيم", "حوّل فولدر ملخبط لسنين وخروجات وأشخاص", ui.ICON_SORT),
@@ -39,7 +39,7 @@ def _load(path: Path) -> QPixmap | None:
 def _stock(kind: str) -> list[QPixmap]:
     pics = []
     for i in (1, 2, 3):
-        pix = _load(HOME_ASSETS / f"{kind}_{i}.jpg")
+        pix = _load(home_dir() / f"{kind}_{i}.jpg")
         if pix is not None:
             pics.append(pix)
     return pics

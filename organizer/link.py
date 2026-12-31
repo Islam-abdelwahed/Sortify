@@ -22,6 +22,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from app_paths import app_root
+
 MAX_BODY = 4_000_000
 
 
@@ -61,7 +63,7 @@ def wifi_qr_text(ssid: str, password: str) -> str:
 
 # ------------------------------------------------------------- network
 
-LOG = Path.home() / ".sortify" / "link.log"
+LOG = app_root() / "link.log"
 
 
 def note(text: str) -> None:

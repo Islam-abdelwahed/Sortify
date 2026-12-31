@@ -1,6 +1,6 @@
 """Recently performed operations, so the home page can reopen them.
 
-The list lives in ~/.sortify/ui/recent.json. Only one operation can be
+The list lives in the user's AppData Sortify folder. Only one operation can be
 starred; that one stays visible even after newer work pushes it out of the
 latest six.
 """

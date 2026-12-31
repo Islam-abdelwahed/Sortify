@@ -24,9 +24,10 @@ if hasattr(cv2, "setLogLevel"):
 from PIL import Image, ImageOps
 
 from . import scan as _scan  # also registers the HEIC opener
+from app_paths import app_root
 
 MODEL = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
-CACHE_DIR = Path.home() / ".sortify"
+CACHE_DIR = app_root()
 THUMB_DIR = CACHE_DIR / "thumbs"
 CACHE_FILE = CACHE_DIR / "faces.json"
 CACHE_VERSION = 4
