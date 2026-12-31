@@ -12,3 +12,6 @@ _iphone_delete_test/
 build_exe/
 build_exe.log
 nuitka-crash-report.xml
+scripts/__pycache__
+dist
+build
