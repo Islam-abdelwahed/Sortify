@@ -12,6 +12,3 @@ _iphone_delete_test/
 build_exe/
 build_exe.log
 nuitka-crash-report.xml
-
-# Home page photos stay on this computer, not in the repository
-assets/home/*.jpg

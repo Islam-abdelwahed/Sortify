@@ -315,94 +315,101 @@ class MainWindow(QMainWindow):
         self.event_gap = self._spin(5, 720, Options.event_gap)
         self.nature_min = self._spin(10, 100, int(Options.nature_min * 100))
         self.nature_min.setSuffix(" %")
-        self.q_decide = ui.Choice(
-            "مين يظبط الإعدادات",
-            [("me", "أنا أحدد"), ("app", "التطبيق يحدد")],
-            {"me": "كل سؤال تحت بيتنفذ زي ما انت اخترته.",
-             "app": "بعد التحليل التطبيق يختار التقسيم من الصور. النقل أو النسخ يفضل اختيارك."})
         self.q_library = ui.Choice(
             "فولدر الناتج فيه صور مترتبة من قبل كده",
-            [("add", "كمّل على المكتبة"), ("fresh", "اعتبره فولدر جديد")],
+            [("auto", "التطبيق يحدد"), ("add", "كمّل على المكتبة"), ("fresh", "اعتبره فولدر جديد")],
             {"add": "الصور الجديدة هتتوزع على نفس الفولدرات الموجودة. الصورة اللي موجودة في المكتبة أصلًا مش هتتنسخ تاني "
                     "وهتفضل في فولدر الصور، والصورة اللي من خروجة ليها فولدر هتروح فولدرها. قراءة المكتبة أول مرة بتاخد وقت.",
-             "fresh": "مش هيبص على اللي في فولدر الناتج: ممكن صور تتكرر، وكل خروجة هتتعمل فولدر جديد."})
+             "fresh": "مش هيبص على اللي في فولدر الناتج: ممكن صور تتكرر، وكل خروجة هتتعمل فولدر جديد.",
+             "auto": "بعد ما يشوف فولدر الناتج: لو فيه ترتيب سابق يكمّل عليه، ولو فاضي يعتبره فولدر جديد."})
         self.q_events = ui.Choice(
             "الخروجات والرحلات والمناسبات",
-            [("on", "كل خروجة في فولدر"), ("off", "من غير فولدرات خروجات")],
+            [("auto", "التطبيق يحدد"), ("on", "كل خروجة في فولدر"), ("off", "من غير فولدرات خروجات")],
             {"on": "كل صور وفيديوهات الخروجة هتتلم في فولدر جوه «1 - Events». لو التاريخ معروف الفولدر بياخد التاريخ، ولو مش معروف بياخد اسم زي «خروجة». هتراجعهم واحدة واحدة قبل التنفيذ.",
-             "off": "مفيش فولدرات خروجات. كل الصور هتتوزع حسب اللي فيها (أشخاص، طبيعة…)."},
+             "off": "مفيش فولدرات خروجات. كل الصور هتتوزع حسب اللي فيها (أشخاص، طبيعة…).",
+             "auto": "بعد التحليل التطبيق يقرر يعمل فولدرات خروجات ولا لأ، ويختار عدد الصور والمدة والفاصل حسب اللي لقاه."},
             extra=ui.sub("الخروجة هي:", self.event_min, "صورة أو أكتر، على مدى", self.event_span,
                          "دقيقة أو أكتر، ومفيش بين صورة واللي بعدها أكتر من", self.event_gap, "دقيقة"),
             extra_for=("on",))
         self.q_smart = ui.Choice(
             "تجميع أذكى للخروجات",
-            [("on", "شغّال"), ("off", "الوقت بس")],
+            [("auto", "التطبيق يحدد"), ("on", "شغّال"), ("off", "الوقت بس")],
             {"on": "البرنامج يركز على الناس. لو نفس الأشخاص ظاهرين، أو الصور شبه بعض ومن نفس الخروجة، يلمّها في فولدر "
                    "باسم زي «خروجة» حتى لو التاريخ مش متسجل ومن غير ما يستنى عدد كبير. الصورة اللي فيها ناس ومكانها Other ترجع مع الناس.",
-             "off": "الخروجة تتحسب بالوقت والتاريخ المسجّل جوه الصورة بس، زي القواعد اللي فوق."})
+             "off": "الخروجة تتحسب بالوقت والتاريخ المسجّل جوه الصورة بس، زي القواعد اللي فوق.",
+             "auto": "بعد ما يشوف التواريخ والوشوش والصور المستلمة، يقرر يشغّل التجميع الأذكى أو يكتفي بالوقت."})
         self.q_place = ui.Choice(
             "اسم فولدر الخروجة",
-            [("on", "التاريخ والمكان"), ("off", "التاريخ بس")],
+            [("auto", "التطبيق يحدد"), ("on", "التاريخ والمكان"), ("off", "التاريخ بس")],
             {"on": "لو صور الخروجة متسجل فيها المكان (GPS)، اسم المدينة هيتكتب جنب التاريخ، زي «2026-06-10 Alexandria». "
                    "اللي مفيهاش مكان هتتسمى بالتاريخ بس. المكان بيتعرف من قايمة مدن على الجهاز، من غير إنترنت.",
-             "off": "كل خروجة باسم تاريخها بس."})
+             "off": "كل خروجة باسم تاريخها بس.",
+             "auto": "لو صور كتير فيها مكان، الاسم يبقى التاريخ والمكان. غير كده التاريخ بس."})
         self.q_received = ui.Choice(
             "الصور اللي مش من كاميرتك",
-            [("on", "افصلها في فولدر"), ("off", "سيبها مع الباقي")],
+            [("auto", "التطبيق يحدد"), ("on", "افصلها في فولدر"), ("off", "سيبها مع الباقي")],
             {"on": "أي صورة أو فيديو مش متصور بكاميرتك (محفوظ من واتساب أو النت أو تطبيق، أو مبعوتلك من تليفون تاني) "
                    "هيروح «10 - Saved and received». ده بيتعرف من بيانات الملف نفسه مش من اسمه، فما يقدرش يقول "
                    "جاية من أنهي تطبيق. اللي مبعوتلك وتاريخه جوه خروجة بيفضل في الخروجة.",
-             "off": "هتتوزع زي أي صورة تانية حسب اللي فيها."})
+             "off": "هتتوزع زي أي صورة تانية حسب اللي فيها.",
+             "auto": "لو الصور المستلمة كتير، تتفصل في فولدر. لو قليلة، تتوزع مع الباقي."})
         self.q_selfies = ui.Choice(
             "صور السيلفي",
-            [("off", "وزّعها زي باقي الصور"), ("on", "في فولدر Selfies")],
+            [("auto", "التطبيق يحدد"), ("off", "وزّعها زي باقي الصور"), ("on", "في فولدر Selfies")],
             {"off": "السيلفي هيتصنف حسب اللي فيه: لوحدك يروح «Me»، مع حد يروح «Two people»، وهكذا.",
              "on": "أي صورة متصورة بالكاميرا الأمامية هتروح «11 - Selfies»، سواء إنت لوحدك أو معاك ناس، "
                    "وبكده مش هتظهر في فولدرات الأشخاص. اللي جوه خروجة بيفضل في الخروجة. "
-                   "ده بيتعرف من بيانات الصورة، وبيشتغل على الصور مش الفيديوهات."})
+                   "ده بيتعرف من بيانات الصورة، وبيشتغل على الصور مش الفيديوهات.",
+             "auto": "لو السيلفي كتير يتعمل لها فولدر. لو قليلة تتوزع زي باقي الصور."})
         self.q_people = ui.Choice(
             "الصور اللي فيها ناس",
-            [("on", "قسّمها بعدد الأشخاص"), ("off", "من غير تقسيم")],
+            [("auto", "التطبيق يحدد"), ("on", "قسّمها بعدد الأشخاص"), ("off", "من غير تقسيم")],
             {"on": "3 فولدرات: «2 - One person» و«3 - Two people» و«4 - Group» (تلاتة أو أكتر).",
-             "off": "صور الناس مش هتتفصل: هتروح «9 - Other» مع باقي الصور."})
+             "off": "صور الناس مش هتتفصل: هتروح «9 - Other» مع باقي الصور.",
+             "auto": "لو التحليل لقى ناس في الصور، يتقسموا بعددهم. لو مفيش وشوش واضحة، من غير تقسيم."})
         self.q_me = ui.Choice(
             "صورك إنت لوحدك",
-            [("on", "في فولدر Me"), ("names", "أنا وكل شخص سمّيته"), ("off", "مع باقي صور الشخص الواحد")],
+            [("auto", "التطبيق يحدد"), ("on", "في فولدر Me"), ("names", "أنا وكل شخص سمّيته"), ("off", "مع باقي صور الشخص الواحد")],
             {"on": "فولدر الشخص الواحد هيتقسم: «Me» لصورك و«Others» لصور أي حد تاني لوحده.",
              "names": "زي اللي قبله، وكمان كل شخص سمّيته في صفحة «بحث بالأشخاص» صوره لوحده هتروح فولدر باسمه. "
                       "اللي مش متسمّي يفضل في «Others».",
-             "off": "صورك وصور غيرك لوحدهم هيبقوا مع بعض في «2 - One person»."})
+             "off": "صورك وصور غيرك لوحدهم هيبقوا مع بعض في «2 - One person».",
+             "auto": "لو قدر يتعرّف على وشك من الصور، صورك لوحدك تروح فولدر Me. غير كده تفضل مع صور الشخص الواحد."})
         self.q_nature = ui.Choice(
             "صور الطبيعة (سما، شجر، بحر…)",
-            [("on", "في فولدر Nature"), ("off", "سيبها مع Other")],
+            [("auto", "التطبيق يحدد"), ("on", "في فولدر Nature"), ("off", "سيبها مع Other")],
             {"on": "أي صورة من غير ناس والبرنامج متأكد إنها منظر طبيعي بالنسبة اللي تحت هتروح «7 - Nature».",
-             "off": "صور الطبيعة مش هتتفصل: هتروح «9 - Other»."},
+             "off": "صور الطبيعة مش هتتفصل: هتروح «9 - Other».",
+             "auto": "الموديل يبص على الصور اللي من غير ناس. لو لقى مناظر واضحة، يعمل فولدر Nature ويختار نسبة التأكد."},
             extra=ui.sub("تتحسب طبيعة لو البرنامج متأكد بنسبة", self.nature_min, "أو أكتر (نسبة أعلى = صور أقل وأدق)"),
             extra_for=("on",))
         self.q_buildings = ui.Choice(
             "صور المباني والمعالم (مسجد، برج، كوبري…)",
-            [("nature", "مع الطبيعة"), ("own", "في فولدر Buildings"), ("other", "سيبها مع Other")],
+            [("auto", "التطبيق يحدد"), ("nature", "مع الطبيعة"), ("own", "في فولدر Buildings"), ("other", "سيبها مع Other")],
             {"nature": "المباني بتتحسب جزء من المنظر: صورة مبنى قدام سما هتروح «7 - Nature».",
              "own": "الصور اللي المبنى واضح فيها هتروح فولدر لوحدها «8 - Buildings»، والطبيعة الصافية تفضل في Nature.",
-             "other": "المباني مش بتتحسب: صورة المبنى هتروح «9 - Other»، والطبيعة الصافية بس هي اللي تروح Nature."})
+             "other": "المباني مش بتتحسب: صورة المبنى هتروح «9 - Other»، والطبيعة الصافية بس هي اللي تروح Nature.",
+             "auto": "الموديل يعدّ صور المباني. لو كتير تاخد فولدر لوحدها، ولو الطبيعة متقسمة تنضم لها، وغير كده تروح Other."})
         self.q_videos = ui.Choice(
             "الفيديوهات",
-            [("on", "في فولدر Videos"), ("off", "وزّعها زي الصور")],
+            [("auto", "التطبيق يحدد"), ("on", "في فولدر Videos"), ("off", "وزّعها زي الصور")],
             {"on": "كل الفيديوهات اللي بره الخروجات هتروح «5 - Videos».",
-             "off": "الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه."})
+             "off": "الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه.",
+             "auto": "لو الفيديوهات كتير تروح فولدر Videos. لو قليلة تتوزع زي الصور."})
         self.q_dates = ui.Choice(
             "تاريخ الملف على الكمبيوتر",
-            [("keep", "سيبه زي ما هو"), ("fix", "خليه تاريخ التصوير")],
+            [("auto", "التطبيق يحدد"), ("keep", "سيبه زي ما هو"), ("fix", "خليه تاريخ التصوير")],
             {"keep": "تاريخ التعديل اللي ويندوز بيعرضه مش هيتغيّر. (توزيع الصور على السنين بيستعمل تاريخ التصوير "
                      "الحقيقي في الحالتين، ولو مش موجود جوه الصورة بياخده من اسم الملف لو مكتوب فيه.)",
              "fix": "كل ملف هيتختم بتاريخ تصويره، فلما ترتّب في ويندوز بالتاريخ يطلعوا صح حتى لو النسخ كان بوّظ التواريخ. "
-                    "اللي تاريخه مش معروف مش بيتلمس. التراجع بيرجّع التاريخ القديم."})
+                    "اللي تاريخه مش معروف مش بيتلمس. التراجع بيرجّع التاريخ القديم.",
+             "auto": "لو تاريخ ويندوز بايظ في صور كتير بسبب النسخ، يتظبط على تاريخ التصوير. غير كده يفضل زي ما هو."})
         self.q_mode = ui.Choice(
             "طريقة التنفيذ",
             [("move", "نقل"), ("copy", "نسخ")],
             {"move": "الملفات هتتنقل من فولدر الصور لفولدر الناتج. الفولدر الأصلي هيفضى، وتقدر تتراجع.",
              "copy": "الملفات هتتنسخ. الفولدر الأصلي يفضل زي ما هو، وهتحتاج مساحة قد حجم الصور."})
-        self.choices = (self.q_decide, self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
+        self.choices = (self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
                         self.q_videos, self.q_dates, self.q_mode)
         self._prefs_ready = False
         self._restore_sort_choices()
@@ -417,7 +424,7 @@ class MainWindow(QMainWindow):
         for q in self.choices:
             body_lay.addWidget(q)
         body_lay.addStretch(1)
-        body_lay.insertWidget(0, ui.label("الاختيار الأول ليك: تحدد كل حاجة بإيدك، أو تسيب التطبيق يختار بعد ما يشوف الصور. النقل أو النسخ يفضل قرارك."))
+        body_lay.insertWidget(0, ui.label("لو اخترت «التطبيق يحدد»، بعد التحليل البرنامج يختار الأنسب من الصور. تقدر تغيّر أي اختيار بإيدك."))
         scroll = QScrollArea()
         scroll.setObjectName("bare")
         scroll.setWidgetResizable(True)
@@ -446,21 +453,18 @@ class MainWindow(QMainWindow):
         self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.load_hint = ui.label("كل ضغطة على «حلّل» بتقرا الفولدر من الأول. تغيير الإعدادات بعد النتيجة بيعيد التقسيم من غير قراءة تانية.")
         self.load_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.ring = ui.PercentRing()
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setFixedWidth(460)
-        self.bar.hide()
-        self._progress_floor = 0
         self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         loading = QWidget()
         loading.setObjectName("plain")
         lay_l = QVBoxLayout(loading)
         lay_l.addStretch(2)
-        lay_l.addWidget(self.ring, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addSpacing(12)
         lay_l.addWidget(self.load_text)
+        lay_l.addSpacing(10)
+        lay_l.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
         lay_l.addSpacing(6)
         lay_l.addWidget(self.load_hint)
         lay_l.addWidget(self.b_cancel, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -566,22 +570,17 @@ class MainWindow(QMainWindow):
     def library_root(self) -> Path | None:
         """The output folder, when the user wants this sort added to what it already holds."""
         dst = Path(self.dst.text().strip().strip('"'))
-        if not self.dst.text().strip() or not library.looks_like_one(dst):
-            return None
-        if self.q_decide.value() == "app" or self.q_library.value() == "add":
+        wants_add = self.q_library.value() == "add" or (
+            self.q_library.value() == "auto" and library.looks_like_one(dst))
+        if wants_add and self.dst.text().strip() and library.looks_like_one(dst):
             return dst
         return None
 
     def refresh_library_question(self):
         dst = Path(self.dst.text().strip().strip('"'))
         there = bool(self.dst.text().strip()) and library.looks_like_one(dst)
-        self.q_library.setEnabled(True)
-        if there:
-            self.q_library.refresh()
-        elif self.q_library.value() == "add":
-            self.q_library.refresh("فولدر الناتج لسه مفيهوش ترتيب سابق، فالاختيار ده هيكمل كأنه فولدر جديد لحد ما يترتب.")
-        else:
-            self.q_library.refresh()
+        self.q_library.setEnabled(there)
+        self.q_library.refresh(None if there else "مش مستخدم: فولدر الناتج فاضي أو ما اترتبش فيه حاجة قبل كده، فدي أول مرة.")
 
     def check_folders(self) -> bool:
         """Light the wrong folder box red and say why. True when both are usable."""
@@ -621,10 +620,8 @@ class MainWindow(QMainWindow):
 
     def settings_changed(self):
         """Keep answers that depend on each other honest, then re-plan."""
-        if self.sender() is not self.q_decide and self.q_decide.value() == "app":
-            self.q_decide.set_value("me")
-        people_on = self._resolved("people", "on") == "on" or self.q_decide.value() == "app"
-        events_on = self._resolved("events", "on") == "on" or self.q_decide.value() == "app"
+        people_on = self.q_people.value() in ("on", "auto")
+        events_on = self.q_events.value() in ("on", "auto")
         self.q_place.setEnabled(events_on)
         self.q_place.refresh(None if events_on else "مش مستخدم: مفيش فولدرات خروجات أصلًا (السؤال اللي فوق).")
         self.q_smart.setEnabled(events_on)
@@ -636,7 +633,6 @@ class MainWindow(QMainWindow):
                                      "اختار «في فولدر Buildings» لو عايزها لوحدها.")
         else:
             self.q_buildings.refresh()
-        self.refresh_library_question()
         self._save_sort_prefs()
         self.replan()
 
@@ -646,7 +642,6 @@ class MainWindow(QMainWindow):
 
     def _sort_choice_map(self) -> dict:
         return {
-            "decide": self.q_decide,
             "library": self.q_library, "events": self.q_events, "smart": self.q_smart, "place": self.q_place,
             "received": self.q_received, "selfies": self.q_selfies, "people": self.q_people, "me": self.q_me,
             "nature": self.q_nature, "buildings": self.q_buildings, "videos": self.q_videos,
@@ -656,20 +651,9 @@ class MainWindow(QMainWindow):
     def _restore_sort_choices(self):
         prefs = ui.load_settings().get("sort_prefs") or {}
         choices = prefs.get("choices") or {}
-        fallback = {
-            "library": "add", "events": "on", "smart": "on", "place": "on", "received": "on",
-            "selfies": "off", "people": "on", "me": "on", "nature": "on", "buildings": "nature",
-            "videos": "on", "dates": "keep",
-        }
-        if "decide" not in choices and any(str(value) == "auto" for value in choices.values()):
-            self.q_decide.set_value("app")
         for name, widget in self._sort_choice_map().items():
-            if name not in choices:
-                continue
-            value = str(choices[name])
-            if value == "auto":
-                value = fallback.get(name, value)
-            widget.set_value(value)
+            if name in choices:
+                widget.set_value(str(choices[name]))
         for key, spin in (("event_min", self.event_min), ("event_span", self.event_span),
                           ("event_gap", self.event_gap), ("nature_min", self.nature_min)):
             if key in prefs:
@@ -969,7 +953,7 @@ class MainWindow(QMainWindow):
         lib_root = self.library_root()
         want_scene = self._want_scene()
         recursive = self.chk_sub.isChecked()
-        choices = self._decision_choices()
+        choices = {name: widget.value() for name, widget in self._sort_choice_map().items()}
         spins = {
             "event_min": self.event_min.value(),
             "event_span": self.event_span.value(),
@@ -1238,17 +1222,7 @@ class MainWindow(QMainWindow):
     def _want_scene(self) -> bool:
         if self._scene_skipped:
             return False
-        if self.q_decide.value() == "app":
-            return True
-        return self.q_nature.value() == "on" or self.q_buildings.value() == "own"
-
-    def _decision_choices(self) -> dict:
-        choices = {name: widget.value() for name, widget in self._sort_choice_map().items()}
-        if self.q_decide.value() == "app":
-            for key in choices:
-                if key not in ("decide", "mode"):
-                    choices[key] = "auto"
-        return choices
+        return self.q_nature.value() in ("on", "auto") or self.q_buildings.value() in ("own", "auto")
 
     def _decide_auto(self):
         """After the scan values exist, resolve every setting left on auto."""
@@ -1256,7 +1230,7 @@ class MainWindow(QMainWindow):
             return
         from organizer.decide import decide
 
-        choices = self._decision_choices()
+        choices = {name: widget.value() for name, widget in self._sort_choice_map().items()}
         spins = {
             "event_min": self.event_min.value(),
             "event_span": self.event_span.value(),
@@ -1273,16 +1247,18 @@ class MainWindow(QMainWindow):
         self.auto_note = self.auto_decision.get("note") or ""
 
     def _resolved(self, key: str, fallback: str) -> str:
-        if key != "mode" and self.q_decide.value() == "app":
-            chosen = (self.auto_decision.get("choices") or {}).get(key)
-            return chosen or fallback
-        return self._sort_choice_map()[key].value()
+        widget = self._sort_choice_map()[key]
+        if widget.value() != "auto":
+            return widget.value()
+        chosen = (self.auto_decision.get("choices") or {}).get(key)
+        return chosen or fallback
 
     def _resolved_number(self, key: str, spin) -> int:
-        if self.q_decide.value() == "app":
-            numbers = self.auto_decision.get("numbers") or {}
-            return int(numbers.get(key, spin.value()))
-        return spin.value()
+        source = "events" if key != "nature_min" else "nature"
+        if self._sort_choice_map()[source].value() != "auto":
+            return spin.value()
+        numbers = self.auto_decision.get("numbers") or {}
+        return int(numbers.get(key, spin.value()))
 
     def options(self) -> Options:
         me = self._resolved("me", "off")
@@ -1332,41 +1308,16 @@ class MainWindow(QMainWindow):
             self.came_from = self.flow.currentIndex()
             self.flow.setCurrentIndex(2)
             self.status.setText("")
-            self._progress_floor = 0
-            self.ring.set_percent(0)
-            self.ring.set_spinning(True)
-            self.load_text.setText("بيبدأ التحليل…")
         elif self.flow.currentIndex() == 2:
             self.flow.setCurrentIndex(self.came_from)
         if not busy:
-            self.ring.set_spinning(False)
             self.bar.setRange(0, 1)
             self.bar.setValue(0)
 
     def on_progress(self, text: str, done: int, total: int):
-        spans = {
-            "قراءة التواريخ…": (0, 18),
-            "البحث عن الأشخاص في الصور…": (18, 70),
-            "تحميل موديل فهم الصور (ميجا)…": (70, 76),
-            "البحث عن صور الطبيعة…": (76, 86),
-            "بدوّر على الصور المكررة…": (86, 94),
-            "قراءة المكتبة…": (94, 97),
-            "بدوّر على الصور اللي في المكتبة أصلًا…": (97, 99),
-            "بيحمّل نتيجة التحليل…": (0, 20),
-            "بيقرا الصور…": (20, 70),
-            "بيقرا المكتبة…": (70, 88),
-            "بيجهّز النتيجة…": (88, 100),
-            "جاري النقل…": (0, 100),
-            "جاري النسخ…": (0, 100),
-            "جاري التراجع…": (0, 100),
-        }
-        start, end = spans.get(text, (self._progress_floor, min(100, self._progress_floor + 8)))
-        share = 0 if total <= 0 else max(0, min(1, done / total))
-        percent = int(round(start + (end - start) * share))
-        percent = max(self._progress_floor, min(100, percent))
-        self._progress_floor = percent
-        self.ring.set_percent(percent)
-        self.load_text.setText(text.rstrip("…"))
+        self.bar.setRange(0, max(total, 1))
+        self.bar.setValue(done)
+        self.load_text.setText(f"{text}  {done} / {total}")
 
     def on_failed(self, tb: str):
         self.set_busy(False)
