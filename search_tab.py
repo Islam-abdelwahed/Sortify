@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
@@ -21,8 +21,6 @@ SHOWN = 600  # thumbnails drawn at once
 
 
 class SearchTab(QWidget):
-    worked = Signal(str, str)  # folder, query
-
     def __init__(self, task_class):
         super().__init__()
         self.Task = task_class
@@ -225,7 +223,6 @@ class SearchTab(QWidget):
             self.query_err.fail("موديل فهم الصور مش موجود على الجهاز. حمّله من صفحة الإعدادات.")
             return
         self.show_results()
-        self.worked.emit(self.folder.text().strip().strip('"'), text)
 
     def show_results(self, *_):
         if self.index is None or self.scores is None:

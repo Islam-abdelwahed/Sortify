@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import apply as fileops
-from . import clean, faces, scene, vision
+from . import faces, scene, vision
 from .plan import Options, build_plan, summarize
 from .scan import scan
 
@@ -54,11 +54,9 @@ def main(argv=None) -> int:
     assets = scan(args.source, progress=_bar("Reading dates"))
     photos = [a.primary.path for a in assets if a.kind in ("image", "video") and not a.primary.is_screenshot]
     found = faces.detect_many(photos, progress=_bar("Finding people"))
-    extras = clean.extra_copies(assets, progress=lambda _label, d, n: _bar("Finding duplicates")(d, n))
     opts = Options(event_min=args.event_min, event_gap=args.event_gap, event_span=args.event_span,
                    use_events=not args.no_events, split_people=not args.no_people,
-                   separate_videos=not args.mix_videos, split_me=not args.no_me,
-                   duplicate_extras=extras)
+                   separate_videos=not args.mix_videos, split_me=not args.no_me)
     empty = [p for p in photos if p.suffix.lower() not in faces._scan.VIDEO_EXTS and faces.count_people(found.get(p)) == 0]
     scenes = {}
     if vision.ready("images"):

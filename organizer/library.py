@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .apply import LOG_DIR
 from .plan import EVENTS
-from .scan import MediaFile, kind_of, program_owned, read_date
+from .scan import MediaFile, kind_of, read_date
 
 INDEX_NAME = "library.json"
 INDEX_VERSION = 1
@@ -119,7 +119,8 @@ def load(root: Path, progress=lambda done, total: None, cancelled=lambda: False)
     except (OSError, ValueError, KeyError):
         pass
     try:
-        paths = [p for p in root.rglob("*") if p.is_file() and not program_owned(p, root)]
+        paths = [p for p in root.rglob("*") if p.is_file()
+                 and not any(part.startswith("_sortify") for part in p.relative_to(root).parts)]
     except OSError:
         paths = []
     for n, p in enumerate(paths):

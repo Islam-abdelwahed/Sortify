@@ -12,8 +12,6 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .scan import program_owned
-
 
 @dataclass
 class Report:
@@ -31,7 +29,8 @@ class Report:
 
 
 def _files(root: Path) -> list[Path]:
-    return sorted(p for p in root.rglob("*") if p.is_file() and not program_owned(p, root))
+    return sorted(p for p in root.rglob("*") if p.is_file()
+                  and not any(part.startswith("_sortify") for part in p.relative_to(root).parts))
 
 
 def _sha1(path: Path) -> str:

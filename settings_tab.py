@@ -5,10 +5,10 @@ import json
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
-    QToolButton, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+    QVBoxLayout, QWidget,
 )
 
 import ui_theme as ui
@@ -21,7 +21,7 @@ STORES = [
     ("نتايج الجرد", "وضوح كل صورة وبصمتها للمقارنة.", [clean.CACHE_FILE]),
     ("بيانات البحث والطبيعة", "اللي الموديل فهمه من كل صورة.", [vision.VEC_FILE, vision.IDS_FILE]),
 ]
-UI_KEYS_KEPT = ("theme", "import_dest", "sort_dest", "delete_to", "sort_prefs")  # "reset the layout" leaves these alone
+UI_KEYS_KEPT = ("theme", "import_dest")  # "reset the layout" leaves these alone
 
 
 def size_of(path: Path) -> tuple[int, int]:
@@ -45,25 +45,13 @@ def mb(n: int) -> str:
 
 class SettingsTab(QWidget):
     theme_wanted = Signal(str)  # "light" | "dark"
-    import_wanted = Signal()
 
     def __init__(self, task_class):
         super().__init__()
         self.Task = task_class
         self.task = None
         outer = ui.page_layout(self)
-        head = QHBoxLayout()
-        head.setContentsMargins(0, 0, 0, 0)
-        head.addWidget(ui.header("الإعدادات", "شكل البرنامج، والحاجات اللي بيحفظها على جهازك. صورك نفسها مش بتتلمس من هنا."), 1)
-        self.b_import = QToolButton()
-        self.b_import.setObjectName("gearBtn")
-        self.b_import.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_import.setIcon(ui.import_phone_icon(20))
-        self.b_import.setIconSize(QSize(20, 20))
-        self.b_import.setToolTip("استيراد من التليفون")
-        self.b_import.clicked.connect(self.import_wanted.emit)
-        head.addWidget(self.b_import, 0, Qt.AlignmentFlag.AlignTop)
-        outer.addLayout(head)
+        outer.addWidget(ui.header("الإعدادات", "شكل البرنامج، والحاجات اللي بيحفظها على جهازك. صورك نفسها مش بتتلمس من هنا."))
 
         body = QWidget()
         body.setObjectName("plain")
@@ -77,23 +65,6 @@ class SettingsTab(QWidget):
             {"light": "خلفية فاتحة، أريح في النور.", "dark": "خلفية غامقة، أريح بالليل."}, value=ui.mode)
         self.q_theme.changed.connect(lambda: self.theme_wanted.emit(self.q_theme.value()))
         lay.addWidget(self.q_theme)
-        self.sort_dest = QLineEdit()
-        self.sort_dest.setPlaceholderText(str(ui.pictures_dir() / "Sortify"))
-        ui.browse(self.sort_dest, self.pick_sort_dest)
-        self.sort_dest.editingFinished.connect(self.save_sort_dest)
-        self.b_sort_dest_reset = ui.kind(QPushButton("رجّع لفولدر الصور"), "quiet")
-        self.b_sort_dest_reset.clicked.connect(self.reset_sort_dest)
-        dest_line = QHBoxLayout()
-        dest_line.addWidget(self.sort_dest, 1)
-        dest_line.addWidget(self.b_sort_dest_reset)
-        lay.addWidget(ui.card(
-            ui.label("لو ما اخترتش مكان تاني وقت الترتيب، الصور المترتبة بتتحفظ هنا. "
-                     "الافتراضي فولدر Sortify جوه فولدر الصور بتاع ويندوز، والبرنامج بيعمله لو مش موجود."),
-            dest_line, title="مكان الحفظ الافتراضي"))
-        lay.addWidget(ui.card(
-            ui.label("الصورة بتتمسح من مكانها على طول، وتروح لسلة محذوفات ويندوز. "
-                     "مفيش نقل لفولدر trash قبل المسح. الصور اللي اتنقلت للسلة قبل كده لسه تقدر تراجعها من أيقونة السلة."),
-            title="حذف الصور"))
         self.body_lay = lay
 
         # ---- the model
@@ -186,8 +157,6 @@ class SettingsTab(QWidget):
         """Read the state of everything again (cheap except the thumbnails folder)."""
         self.q_theme.seg.set(ui.mode)
         self.q_theme.refresh()
-        saved = str(ui.load_settings().get("sort_dest") or "").strip()
-        self.sort_dest.setText(saved or str(ui.default_sort_dest()))
         self.show_model()
         self.show_names()
         for paths, label, button in self.store_rows:
@@ -240,11 +209,7 @@ class SettingsTab(QWidget):
             self.bar.setRange(0, 1)
             self.bar.setValue(0)
         self.b_clear_all.setEnabled(not busy)
-        self.b_import.setEnabled(not busy)
         self.refresh()
-
-    def refresh_icons(self):
-        self.b_import.setIcon(ui.import_phone_icon(20))
 
     def get_model(self):
         def work(progress, cancelled):
@@ -303,21 +268,6 @@ class SettingsTab(QWidget):
             return
         people.forget_name(name)
         self.show_names()
-
-    def pick_sort_dest(self):
-        folder = QFileDialog.getExistingDirectory(self, "مكان الحفظ الافتراضي", self.sort_dest.text())
-        if folder:
-            self.sort_dest.setText(str(Path(folder)))
-            self.save_sort_dest()
-
-    def save_sort_dest(self):
-        text = self.sort_dest.text().strip().strip('"')
-        if text:
-            ui.save_setting("sort_dest", text)
-
-    def reset_sort_dest(self):
-        ui.save_setting("sort_dest", "")
-        self.sort_dest.setText(str(ui.default_sort_dest()))
 
     def reset_layout(self):
         data = {k: v for k, v in ui.load_settings().items() if k in UI_KEYS_KEPT}

@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar,
-    QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QStyle,
+    QPushButton, QScrollArea, QSplitter, QStackedWidget, QStyle,
     QVBoxLayout, QWidget,
 )
 
@@ -61,14 +61,9 @@ class Thumb(QLabel):
 
     def contextMenuEvent(self, event):
         ui.file_menu(self, [self.path], self.path, event.globalPos(), allow_cut=False)
-        if not self.path.exists():
-            self.hide()
 
 
 class CleanTab(QWidget):
-    worked = Signal(str)  # folder that was inventoried
-    step_changed = Signal(int)
-
     def __init__(self, task_class):
         super().__init__()
         self.Task = task_class
@@ -85,76 +80,45 @@ class CleanTab(QWidget):
 
         outer = ui.page_layout(self)
         outer.addWidget(ui.header(
-            "جرد وتنظيف",
+            "جرد وتنضيف",
             "بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. "
             "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه."))
-        self.steps = ui.Steps(["اختيار الفولدر", "أدوّر على إيه", "النتيجة"])
+        self.steps = ui.Steps(["الفولدر", "أدوّر على إيه", "النتيجة"])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
         outer.addWidget(self.flow, 1)
         self.status = ui.label("", "status")
         outer.addWidget(self.status)
 
-        # step 1: the folder, same shape as sorting setup
+        # step 1: the folder
+        row = QHBoxLayout()
+        row.setSpacing(10)
         self.folder = QLineEdit()
-        self.folder.setPlaceholderText("لسه ما اخترتش فولدر الصور")
-        self.folder.setReadOnly(True)
+        self.folder.setPlaceholderText("الفولدر اللي عايز تجرده")
+        ui.browse(self.folder, self.pick)
+        row.addWidget(ui.row_label("الفولدر", 60))
+        row.addWidget(self.folder, 1)
         self.folder_err = ui.FieldError(self.folder)
-        self.folder.textChanged.connect(self._refresh_setup)
         self.folder.returnPressed.connect(self.to_settings)
-        self.b_pick = QPushButton("اختيار فولدر الصور")
-        self.b_pick.setObjectName("pickBtn")
-        self.b_pick.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_pick.clicked.connect(self.pick)
-        self.chk_sub = QCheckBox("وكل الفولدرات اللي تحته")
-        self.chk_sub.setChecked(True)
-        self.chk_sub.toggled.connect(self._scope_from_check)
-        self.b_offer = ui.kind(QPushButton("استخدم فولدر آخر ترتيب"), "quiet")
-        self.b_offer.clicked.connect(self.use_offered)
-        self.b_offer.hide()
-        self._offered = ""
-        self.b_next = QPushButton("التالي")
-        self.b_next.setObjectName("nextBtn")
-        self.b_next.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_next.setEnabled(False)
+        self.b_next = ui.kind(QPushButton("التالي: أدوّر على إيه"), "primary")
         self.b_next.clicked.connect(self.to_settings)
         self.b_undo = ui.kind(QPushButton("تراجع عن آخر نقل في الفولدر ده"), "quiet")
         self.b_undo.clicked.connect(self.undo)
-        setup = ui.card(
-            ui.label("فين فولدر الصور اللي عايز تجرده؟", "ask"),
-            ui.label("اختار الفولدر. مفيش حاجة هتتنقل قبل ما تشوف النتيجة وتراجعها بنفسك."),
-            self.b_pick,
-            self.folder,
-            self.folder_err,
-            self.chk_sub,
-            self.b_offer,
-            title="اختيار الفولدر",
-        )
-        setup.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        next_row = QHBoxLayout()
-        next_row.addStretch(1)
-        next_row.addWidget(self.b_next)
-        next_row.addStretch(1)
-        box_row = QHBoxLayout()
-        box_row.setSpacing(0)
-        box_row.addStretch(20)
-        box_col = QVBoxLayout()
-        box_col.setSpacing(14)
-        box_col.addWidget(setup)
-        box_col.addLayout(next_row)
-        box_col.addWidget(self.b_undo, 0, Qt.AlignmentFlag.AlignCenter)
-        box_row.addLayout(box_col, 60)
-        box_row.addStretch(20)
+        nav1 = QHBoxLayout()
+        nav1.addWidget(self.b_next)
+        nav1.addStretch(1)
+        nav1.addWidget(self.b_undo)
         step1 = QWidget()
         step1.setObjectName("plain")
         lay1 = QVBoxLayout(step1)
         lay1.setContentsMargins(0, 6, 0, 0)
         lay1.setSpacing(12)
+        lay1.addWidget(ui.card(
+            ui.label("اختار الفولدر اللي عايز تجرده. مفيش حاجة هتتنقل قبل ما تراجع النتيجة بنفسك.", "ask"),
+            row, self.folder_err))
+        lay1.addLayout(nav1)
         lay1.addStretch(1)
-        lay1.addLayout(box_row)
-        lay1.addStretch(2)
         self.flow.addWidget(step1)
-        self._refresh_setup()
 
         # step 2: what to look for, each a question with explicit answers
         defaults = clean.Options()
@@ -213,7 +177,6 @@ class CleanTab(QWidget):
         body_lay = QVBoxLayout(body)
         body_lay.setContentsMargins(0, 0, 8, 0)
         body_lay.setSpacing(10)
-        self.q_scope.hide()
         for q in self.choices:
             body_lay.addWidget(q)
         body_lay.addStretch(1)
@@ -271,7 +234,6 @@ class CleanTab(QWidget):
         # no "cut" here: these files are waiting for the review move decided on this page
         self.flat = ui.PhotoGrid(path_of=self.flat_path, allow_cut=False)
         self.flat.itemChanged.connect(self.flat_changed)
-        self.flat.files_removed.connect(self.drop_missing)
         self.pages.addWidget(self.flat)
         self.dupe_scroll = QScrollArea()
         self.dupe_scroll.setWidgetResizable(True)
@@ -333,7 +295,6 @@ class CleanTab(QWidget):
         self.steps.set(step)
         if self.HINTS[step]:
             self.status.setText(self.HINTS[step])
-        self.step_changed.emit(step)
 
     def to_settings(self):
         if ui.folder_or_fail(self.folder_err) is not None:
@@ -348,34 +309,11 @@ class CleanTab(QWidget):
             self.analyze()
 
     # ------------------------------------------------------------ plumbing
-    def _refresh_setup(self):
-        ready = Path(self.folder.text().strip().strip('"')).is_dir() if self.folder.text().strip() else False
-        self.b_next.setEnabled(ready)
-
-    def _scope_from_check(self, checked: bool):
-        self.q_scope.seg.set("deep" if checked else "flat")
-
-    def offer_sorted(self, folder: str):
-        self._offered = folder if folder and Path(folder).is_dir() else ""
-        self.b_offer.setVisible(bool(self._offered) and self._offered != self.folder.text().strip())
-
-    def use_offered(self):
-        if self._offered:
-            self.use_folder(self._offered)
-
-    def use_folder(self, folder: str):
-        self.folder.setText(str(Path(folder)))
-        self.reset()
-        self.go(0)
-        self._refresh_setup()
-        self.offer_sorted(self._offered)
-
     def pick(self):
         folder = QFileDialog.getExistingDirectory(self, "اختيار فولدر", self.folder.text())
         if folder:
             self.folder.setText(str(Path(folder)))
             self.reset()
-            self._refresh_setup()
 
     def reset(self):
         self.shots, self.report = [], None
@@ -404,7 +342,7 @@ class CleanTab(QWidget):
         self.task.start()
 
     def set_busy(self, busy: bool):
-        for w in (self.b_analyze, self.b_next, self.b_undo, self.folder, self.b_pick, self.b_offer, self.b_all, self.b_none):
+        for w in (self.b_analyze, self.b_next, self.b_undo, self.folder, self.b_all, self.b_none):
             w.setEnabled(not busy)
         self.b_move.setEnabled(not busy and bool(self.selected()))
         self.b_cancel.setVisible(busy)
@@ -417,7 +355,6 @@ class CleanTab(QWidget):
         if not busy:
             self.bar.setRange(0, 1)
             self.bar.setValue(0)
-            self._refresh_setup()
 
     def on_progress(self, text: str, done: int, total: int):
         self.bar.setRange(0, max(total, 1))
@@ -454,7 +391,6 @@ class CleanTab(QWidget):
                 return
             self.root, self.shots, self.analyzed = root, shots, key
             self.rejudge()
-            self.worked.emit(str(root))
             self.go(2)
 
         self.run_task(work, finished)
@@ -499,18 +435,6 @@ class CleanTab(QWidget):
 
     def selected(self) -> list[clean.Shot]:
         return [s for s in self.shots if self.is_on(s)]
-
-    def drop_missing(self):
-        """Forget photos whose files were deleted from this page."""
-        if not any(not s.path.exists() for s in self.shots):
-            return
-        self.shots = [s for s in self.shots if s.path.exists()]
-        if self.shots:
-            self.rejudge()
-        else:
-            self.report = None
-            self.cats.clear()
-            self.flat.clear()
 
     def category_of(self, shot: clean.Shot) -> str:
         return self.suggested.get(id(shot)) or self.current_key() or clean.MISC

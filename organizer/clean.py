@@ -11,9 +11,6 @@ import json
 import os
 import re
 import struct
-
-os.environ.setdefault("OPENCV_LOG_LEVEL", "SILENT")
-os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "-8")
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -255,11 +252,7 @@ def inspect(folder: str | os.PathLike, recursive: bool = True, progress=None, ca
         return (lambda d, n: progress(label, d, n)) if progress else None
 
     assets = scan(folder, recursive=recursive, progress=step("scan"))
-    return measure_shots([Shot(a) for a in assets], progress=progress, cancelled=cancelled)
-
-
-def measure_shots(shots: list[Shot], progress=None, cancelled=None) -> list[Shot]:
-    """Fill size, sharpness and picture hash on shots that were already scanned."""
+    shots = [Shot(a) for a in assets]
     cache = _load_cache()
     todo: list[tuple[Shot, str]] = []
     for s in shots:
@@ -303,16 +296,6 @@ def measure_shots(shots: list[Shot], progress=None, cancelled=None) -> list[Shot
         s.sharp, s.mean, s.std = m["sharp"], m["mean"], m["std"]
         s.hash = np.array(m["hash"], dtype=np.uint64)
     return shots
-
-
-def extra_copies(assets, progress=None, cancelled=None, distance: int = 12) -> frozenset:
-    """Primary paths of duplicate copies. The best copy of each group is left out."""
-    shots = measure_shots([Shot(a) for a in assets if a.kind in ("image", "video")],
-                          progress=progress, cancelled=cancelled)
-    extras = []
-    for group in find_dupes(shots, distance):
-        extras.extend(s.path for s in group.shots if s is not group.best)
-    return frozenset(extras)
 
 
 # ------------------------------------------------------------ judging

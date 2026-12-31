@@ -12,15 +12,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-# ffmpeg prints AAC warnings for some phone videos. They are not useful here.
-os.environ.setdefault("OPENCV_LOG_LEVEL", "SILENT")
-os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "-8")
-
 import cv2
 import numpy as np
-
-if hasattr(cv2, "setLogLevel"):
-    cv2.setLogLevel(0)
 from PIL import Image, ImageOps
 
 from . import scan as _scan  # also registers the HEIC opener
@@ -29,7 +22,7 @@ MODEL = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
 CACHE_DIR = Path.home() / ".sortify"
 THUMB_DIR = CACHE_DIR / "thumbs"
 CACHE_FILE = CACHE_DIR / "faces.json"
-CACHE_VERSION = 4
+CACHE_VERSION = 3
 REC_MODEL = Path(__file__).parent / "models" / "face_recognition_sface_2021dec.onnx"
 ME_FILE = CACHE_DIR / "me.json"
 ME_PICTURE = CACHE_DIR / "me.jpg"  # the face the user picked, shown back to them
@@ -37,14 +30,9 @@ ME_PICTURE = CACHE_DIR / "me.jpg"  # the face the user picked, shown back to the
 DETECT_SIDE = 1280  # longest side fed to the detector
 THUMB_SIDE = 256
 SCORE_MIN = 0.85  # detector confidence
-# Night shots and harsh flash often land a little under the strict score.
-# Those faces still count when the strict pass found nobody, or as a companion
-# next to a clear face.
-SCORE_SOFT = 0.70
 # A face counts as a "person in the photo" if it is big enough on its own and
 # not tiny next to the main face (which filters strangers in the background).
 MIN_FACE_FRAC = 0.035  # face height / image short side
-MIN_FACE_SOFT = 0.03
 MIN_REL_TO_LARGEST = 0.35
 MAX_PRINTS = 6  # face prints kept per photo (largest faces first)
 # Two SFace prints of the same person usually have cosine similarity above
@@ -112,28 +100,10 @@ def detect(path: Path) -> list[list] | None:
     except Exception:
         return None
 
-    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-    faces = _faces_in(bgr, path)
-    if count_people(faces) == 0:
-        boosted = _brighter(bgr)
-        again = _faces_in(boosted, path)
-        if count_people(again) > count_people(faces):
-            faces = again
-    return faces
-
-
-def _brighter(bgr: np.ndarray) -> np.ndarray:
-    """Lift dark faces so a night photo can still be read."""
-    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
-    light, a, b = cv2.split(lab)
-    light = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(light)
-    return cv2.cvtColor(cv2.merge((light, a, b)), cv2.COLOR_LAB2BGR)
-
-
-def _faces_in(bgr: np.ndarray, path: Path) -> list[list]:
-    h, w = bgr.shape[:2]
+    h, w = rgb.shape[:2]
     det = _detector()
     det.setInputSize((w, h))
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     _, found = det.detect(bgr)
     short = min(w, h)
     faces = []
@@ -141,7 +111,7 @@ def _faces_in(bgr: np.ndarray, path: Path) -> list[list]:
         rows = sorted(found, key=lambda r: -float(r[3]))
         for n, row in enumerate(rows):
             face = [round(float(row[3]) / short, 4), round(float(row[14]), 3)]
-            if n < MAX_PRINTS and face[1] >= SCORE_SOFT and face[0] >= MIN_FACE_SOFT:
+            if n < MAX_PRINTS and face[1] >= SCORE_MIN and face[0] >= MIN_FACE_FRAC:
                 try:
                     rec = _recognizer()
                     crop = rec.alignCrop(bgr, row)
@@ -174,35 +144,23 @@ def _video_frame(path: Path) -> Image.Image | None:
         cap.release()
 
 
-def counted_rows(faces: list[list] | None) -> list[list]:
-    """Faces that count as people in the photo, largest first."""
-    if not faces:
-        return []
-    usable = [f for f in faces if len(f) >= 2 and f[1] >= SCORE_SOFT and f[0] >= MIN_FACE_SOFT]
-    if not usable:
-        return []
-    strict = [f for f in usable if f[1] >= SCORE_MIN and f[0] >= MIN_FACE_FRAC]
-    if strict:
-        biggest_strict = max(f[0] for f in strict)
-        pool = [f for f in usable
-                if (f[1] >= SCORE_MIN and f[0] >= MIN_FACE_FRAC)
-                or f[0] >= biggest_strict * MIN_REL_TO_LARGEST]
-    else:
-        pool = usable
-    biggest = max(f[0] for f in pool)
-    return [f for f in pool if f[0] >= biggest * MIN_REL_TO_LARGEST]
-
-
 def count_people(faces: list[list[float]] | None) -> int:
-    return len(counted_rows(faces))
+    if not faces:
+        return 0
+    good = [f[0] for f in faces if f[1] >= SCORE_MIN and f[0] >= MIN_FACE_FRAC]
+    if not good:
+        return 0
+    biggest = max(good)
+    return sum(1 for hgt in good if hgt >= biggest * MIN_REL_TO_LARGEST)
 
 
 # ------------------------------------------------------------ who is "me"
 
 def main_print(faces: list[list] | None) -> np.ndarray | None:
     """Face print of the main (largest counted) person in a photo."""
-    for f in counted_rows(faces):  # rows are stored largest first
-        return np.asarray(f[2], dtype=np.float32) if len(f) > 2 else None
+    for f in faces or []:  # rows are stored largest first
+        if f[1] >= SCORE_MIN and f[0] >= MIN_FACE_FRAC:
+            return np.asarray(f[2], dtype=np.float32) if len(f) > 2 else None
     return None
 
 
@@ -333,17 +291,11 @@ class FaceCache:
         os.replace(tmp, self.file)
 
 
-def detect_many(paths: list[Path], progress=None, cancelled=None, refresh: bool = False) -> dict[Path, list | None]:
-    """Detect faces in many photos, using and updating the cache.
-
-    *refresh* reads the photos again even when a previous result is cached,
-    so a new scan is not stuck with an old miss.
-    """
+def detect_many(paths: list[Path], progress=None, cancelled=None) -> dict[Path, list | None]:
+    """Detect faces in many photos, using and updating the cache."""
     cache = FaceCache()
     ids = {p: file_id(p) for p in paths}
-    out = {} if refresh else {
-        p: cache.data[i] for p, i in ids.items() if i in cache.data and thumb_path(p).exists()
-    }
+    out = {p: cache.data[i] for p, i in ids.items() if i in cache.data and thumb_path(p).exists()}
     todo = [p for p in paths if p not in out]
     done = len(out)
     if progress:

@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, QStandardPaths, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
@@ -16,22 +16,19 @@ from PySide6.QtWidgets import (
 UI_DIR = Path.home() / ".sortify" / "ui"
 SETTINGS = UI_DIR / "settings.json"
 
-# Palette from the user: navy, blue, sky, ice. Light uses it as sent.
-# Dark keeps the same hues and flips the light and dark roles.
 THEMES = {
+    # Colours follow DESIGN.md (Apple): one action blue, near-black ink, parchment and hairlines, no shadows.
     "dark": dict(
-        bg="#12243f", side="#0e1c33", surface="#1b365d", raised="#244872", pearl="#1e4068", border="#2f5d88",
-        line="#5aa4c0", text="#e7f8fc", muted="#a0e0ef", faint="#6eabc0", accent="#60c1e5", accent_hi="#a0e0ef",
-        focus="#60c1e5", ok="#60c1e5", ok_hi="#a0e0ef", bad="#ff8d86", select="#244872", hover="#244872",
-        handle="#3d6a94", handle_hi="#60c1e5", on_accent="#1b365d", card_line="#60c1e5", shadow="#06101c",
-        grad_top="#0e1c33", grad_mid="#1b365d", grad_bottom="#005a9c",
+        bg="#1d1d1f", side="#161617", surface="#1d1d1f", raised="#2a2a2c", pearl="#323234", border="#3a3a3c",
+        line="#6e6e73", text="#f5f5f7", muted="#a1a1a6", faint="#6e6e73", accent="#2997ff", accent_hi="#52abff",
+        focus="#2997ff", ok="#2997ff", ok_hi="#52abff", bad="#ff6961", select="#1f3550", hover="#2a2a2c",
+        handle="#48484a", handle_hi="#6e6e73",
     ),
     "light": dict(
-        bg="#a0e0ef", side="#d7f3f8", surface="#ffffff", raised="#e7f6fb", pearl="#f4fcfe", border="#8ec9dc",
-        line="#5f93ad", text="#1b365d", muted="#3e6480", faint="#6d97ad", accent="#005a9c", accent_hi="#0074c0",
-        focus="#005a9c", ok="#005a9c", ok_hi="#0074c0", bad="#c4334a", select="#d5f2f8", hover="#d8f3f9",
-        handle="#8ec9dc", handle_hi="#005a9c", on_accent="#ffffff", card_line="#005a9c", shadow="#1b365d",
-        grad_top="#a0e0ef", grad_mid="#7fd0e8", grad_bottom="#60c1e5",
+        bg="#ffffff", side="#f5f5f7", surface="#ffffff", raised="#f5f5f7", pearl="#fafafc", border="#e0e0e0",
+        line="#b8b8bd", text="#1d1d1f", muted="#6e6e73", faint="#a1a1a6", accent="#0066cc", accent_hi="#0071e3",
+        focus="#0071e3", ok="#0066cc", ok_hi="#0071e3", bad="#d70015", select="#e8f1fb", hover="#ececf0",
+        handle="#d2d2d7", handle_hi="#a1a1a6",
     ),
 }
 c = dict(THEMES["dark"])  # the colours in use; updated by apply_theme
@@ -45,13 +42,10 @@ ICON_SETTINGS = "\uE713"
 ICON_FOLDER, ICON_FIND = "\uE838", "\uE721"
 ICON_BACKUP = "\uE73E"  # a tick: "is it all there?"
 ICON_SUN, ICON_MOON = "\uE706", "\uE708"
-ICON_BACK = "\uE72B"
-ICON_TRASH = "\uE74D"
 
 _QSS = """
 * { font-family: "Segoe UI Variable Text", "Segoe UI", "Tahoma"; font-size: 10pt; color: @text; }
-QMainWindow { background: @bg; }
-QWidget#shell, QWidget#page, QStackedWidget, QWidget#plain, QWidget#topBar { background: transparent; }
+QMainWindow, QWidget#shell, QWidget#page, QStackedWidget, QWidget#plain { background: @bg; }
 QToolTip { background: @surface; color: @text; border: 1px solid @border; padding: 6px 8px; }
 
 QFrame#sidebar { background: @side; border: none; }
@@ -66,9 +60,8 @@ QLabel#outcome { color: @muted; }
 QLabel#big { font-size: 14pt; font-weight: 600; }
 QLabel#face { background: @raised; border: 1px solid @border; border-radius: 8px; color: @muted; font-size: 16pt; }
 QLabel#stepOn { color: @text; font-weight: 600; }
-QLabel#stepDone { color: @muted; }
 QLabel#stepOff { color: @faint; }
-QLabel#dotOn { background: @accent; color: @on_accent; border-radius: 12px; font-weight: 600; }
+QLabel#dotOn { background: @accent; color: white; border-radius: 12px; font-weight: 600; }
 QLabel#dotDone { background: @text; color: @bg; border-radius: 12px; font-weight: 600; }
 QLabel#dotOff { background: @raised; color: @muted; border-radius: 12px; }
 QFrame#stepLine { background: @border; max-height: 1px; min-height: 1px; border: none; }
@@ -80,28 +73,6 @@ QListWidget#nav::item:selected { background: @hover; color: @text; font-weight: 
 
 QFrame#card { background: @surface; border: 1px solid @border; border-radius: 18px; }
 QFrame#card QLabel, QFrame#card QCheckBox, QFrame#card QRadioButton { background: transparent; }
-QFrame#featureCard { background: @surface; border: 3px solid @card_line; border-radius: 22px; }
-QFrame#featureCard[hot="true"] { border: 3px solid @accent_hi; background: @surface; }
-QFrame#featureCard QLabel { background: transparent; }
-QFrame#choiceCard { background: @surface; border: 3px solid @card_line; border-radius: 18px; }
-QFrame#choiceCard[hot="true"] { border: 3px solid @accent_hi; background: @surface; }
-QFrame#choiceCard QLabel { background: transparent; }
-QLabel#choiceIcon { background: @raised; border-radius: 12px; }
-QFrame#peoplePane { background: @surface; border: 1px solid @border; border-radius: 18px; }
-QFrame#peoplePane QLabel, QFrame#peoplePane QRadioButton, QFrame#peoplePane QCheckBox { background: transparent; }
-QFrame#peoplePane QListWidget { border: none; border-radius: 12px; background: transparent; }
-QFrame#choiceSeg { background: @raised; border: 1px solid @border; border-radius: 11px; }
-QFrame#choiceSeg QPushButton[seg="true"] { padding: 6px 10px; color: @text; }
-QFrame#choiceSeg QPushButton[seg="true"]:checked { background: @accent; border-color: @accent; color: @on_accent; font-weight: 600; }
-QFrame#recentCard { background: @surface; border: 1px solid @border; border-radius: 14px; }
-QFrame#recentCard:hover { background: @raised; }
-QFrame#recentCard QLabel { background: transparent; }
-QGraphicsView#recentDeck { background: transparent; border: none; }
-QToolButton#gearBtn, QToolButton#starBtn, QToolButton#backBtn, QToolButton#slideBtn { background: transparent; border: 1px solid transparent; border-radius: 11px; padding: 6px; }
-QToolButton#gearBtn:hover, QToolButton#starBtn:hover, QToolButton#backBtn:hover, QToolButton#slideBtn:hover { background: @hover; }
-QToolButton#slideBtn { background: @raised; border: 1px solid @border; border-radius: 16px; }
-QToolButton#slideBtn:disabled { color: @faint; }
-QWidget#topBar { background: transparent; }
 QFrame#sub { background: @raised; border: none; border-radius: 11px; }
 QFrame#sub QLabel { background: transparent; color: @muted; }
 QFrame#dupeGroup { border: none; border-bottom: 1px solid @border; border-radius: 0; background: transparent; }
@@ -115,20 +86,10 @@ QPushButton { background: @pearl; border: 1px solid @border; border-radius: 11px
 QPushButton:hover { background: @raised; }
 QPushButton:pressed { background: @hover; }
 QPushButton:disabled { color: @faint; }
-QPushButton[kind="primary"], QPushButton[kind="go"] { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 18px; padding: 8px 22px; }
+QPushButton[kind="primary"], QPushButton[kind="go"] { background: @accent; border: 1px solid @accent; color: white; border-radius: 18px; padding: 8px 22px; }
 QPushButton[kind="primary"]:hover, QPushButton[kind="go"]:hover { background: @accent_hi; border-color: @accent_hi; }
 QPushButton[kind="primary"]:pressed, QPushButton[kind="go"]:pressed { background: @accent; border-color: @accent; }
 QPushButton[kind="primary"]:disabled, QPushButton[kind="go"]:disabled { background: @raised; border-color: @raised; color: @faint; }
-QPushButton#backBtn { background: @surface; border: 1px solid @border; border-radius: 11px; padding: 6px 14px 6px 10px; color: @text; font-weight: 600; }
-QPushButton#backBtn:hover { background: @raised; border-color: @card_line; }
-QPushButton#backBtn:pressed { background: @hover; }
-QPushButton#backBtn:disabled { color: @faint; }
-QPushButton#pickBtn { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 16px; padding: 14px 22px; min-height: 28px; font-size: 12pt; font-weight: 600; }
-QPushButton#pickBtn:hover { background: @accent_hi; border-color: @accent_hi; }
-QPushButton#pickBtn:pressed { background: @accent; border-color: @accent; }
-QPushButton#nextBtn { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 18px; padding: 10px 28px; min-height: 24px; font-weight: 600; }
-QPushButton#nextBtn:hover { background: @accent_hi; border-color: @accent_hi; }
-QPushButton#nextBtn:disabled { background: @raised; border-color: @raised; color: @faint; }
 QPushButton[kind="quiet"] { background: transparent; border: 1px solid transparent; color: @accent; padding: 7px 8px; }
 QPushButton[kind="quiet"]:hover { color: @accent_hi; text-decoration: underline; background: transparent; }
 QPushButton[kind="quiet"]:disabled { color: @faint; }
@@ -142,12 +103,10 @@ QPushButton[seg="true"]:checked { background: @surface; border-color: @focus; co
 QPushButton[seg="true"]:disabled { color: @faint; }
 QPushButton[seg="true"]:checked:disabled { border-color: @border; color: @muted; }
 
-QLineEdit, QSpinBox, QDoubleSpinBox { background: @surface; border: 1px solid @border; border-radius: 11px; padding: 7px 12px; min-height: 20px; selection-background-color: @accent; selection-color: @on_accent; }
+QLineEdit, QSpinBox, QDoubleSpinBox { background: @surface; border: 1px solid @border; border-radius: 11px; padding: 7px 12px; min-height: 20px; selection-background-color: @accent; selection-color: white; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border: 2px solid @focus; padding: 6px 11px; }
 QLineEdit#search { border-radius: 18px; padding: 8px 16px; }
 QLineEdit#search:focus { padding: 7px 15px; }
-QLineEdit#findBar { border-radius: 24px; padding: 12px 18px; font-size: 12pt; min-height: 28px; }
-QLineEdit#findBar:focus { padding: 11px 17px; }
 QLineEdit:disabled { color: @faint; background: @raised; }
 QLineEdit[bad="true"], QLineEdit[bad="true"]:focus { border: 2px solid @bad; padding: 6px 11px; }
 QLabel#warnBox { color: @bad; font-weight: 600; border: 1px solid @bad; border-radius: 11px; padding: 10px 12px; background: @surface; }
@@ -192,7 +151,7 @@ QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::su
 
 QMenu { background: @surface; border: 1px solid @border; border-radius: 11px; padding: 6px; }
 QMenu::item { padding: 7px 22px; border-radius: 8px; }
-QMenu::item:selected { background: @accent; color: @on_accent; }
+QMenu::item:selected { background: @accent; color: white; }
 QMenu::item:disabled { color: @faint; }
 QMenu::separator { height: 1px; background: @border; margin: 5px 10px; }
 QMessageBox, QInputDialog { background: @surface; }
@@ -206,50 +165,6 @@ def load_settings() -> dict:
         return json.loads(SETTINGS.read_text("utf-8"))
     except (OSError, ValueError):
         return {}
-
-
-def pictures_dir() -> Path:
-    """The Windows Pictures folder. Created when it is missing."""
-    raw = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
-    path = Path(raw) if raw else Path.home() / "Pictures"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def default_sort_dest() -> Path:
-    """Where sorted photos go unless the user picks another folder.
-
-    The saved settings path wins. Otherwise the folder is Pictures\\Sortify,
-    and that folder is created if it is not there yet.
-    """
-    saved = str(load_settings().get("sort_dest") or "").strip().strip('"')
-    path = Path(saved) if saved else pictures_dir() / "Sortify"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def sort_dest_for(source: str = "") -> Path:
-    """Default output folder, moved aside when it would land inside the photos folder."""
-    dest = default_sort_dest()
-    text = source.strip().strip('"')
-    if not text:
-        return dest
-    src = Path(text)
-    try:
-        src_r, dest_r = src.resolve(), dest.resolve()
-    except OSError:
-        return dest
-    if dest_r != src_r and src_r not in dest_r.parents:
-        return dest
-    alt = src_r.parent / "Sortify"
-    try:
-        alt_r = alt.resolve()
-    except OSError:
-        alt_r = alt
-    if alt_r == src_r or src_r in alt_r.parents:
-        alt = src_r.with_name(src_r.name + " - sorted")
-    alt.mkdir(parents=True, exist_ok=True)
-    return alt
 
 
 def save_setting(key: str, value) -> None:
@@ -284,7 +199,7 @@ def apply_theme(app: QApplication, wanted: str | None = None) -> str:
         (QPalette.ColorRole.PlaceholderText, "muted"),
     ):
         pal.setColor(role, QColor(c[key]))
-    pal.setColor(QPalette.ColorRole.HighlightedText, QColor(c["on_accent"]))
+    pal.setColor(QPalette.ColorRole.HighlightedText, QColor("white"))
     for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText):
         pal.setColor(QPalette.ColorGroup.Disabled, role, QColor(c["faint"]))
     app.setPalette(pal)
@@ -293,8 +208,6 @@ def apply_theme(app: QApplication, wanted: str | None = None) -> str:
     for key in sorted(c, key=len, reverse=True):
         qss = qss.replace("@" + key, c[key])
     app.setStyleSheet(qss)
-    for widget in app.topLevelWidgets():
-        widget.update()
     return mode
 
 
@@ -306,7 +219,7 @@ def _check_image() -> str:
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     pen = painter.pen()
-    pen.setColor(QColor(c["on_accent"]))
+    pen.setColor(QColor("white"))
     pen.setWidthF(4.2)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -333,24 +246,6 @@ def _grip_image() -> str:
     return path.as_posix()
 
 
-class GradientCanvas(QWidget):
-    """Window background: a soft wash through the current theme colours."""
-
-    def __init__(self):
-        super().__init__()
-        self.setObjectName("shell")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
-
-    def paintEvent(self, _event):
-        painter = QPainter(self)
-        wash = QLinearGradient(0, 0, self.width() * 0.18, self.height())
-        wash.setColorAt(0.0, QColor(c["grad_top"]))
-        wash.setColorAt(0.48, QColor(c["grad_mid"]))
-        wash.setColorAt(1.0, QColor(c["grad_bottom"]))
-        painter.fillRect(self.rect(), wash)
-        painter.end()
-
-
 # ------------------------------------------------------ building blocks
 
 def kind(button: QPushButton, name: str) -> QPushButton:
@@ -370,54 +265,6 @@ def glyph_icon(glyph: str, size: int = 22, colour: str | None = None) -> QIcon:
     painter.setFont(font)
     painter.setPen(QColor(colour or c["text"]))
     painter.drawText(QRect(0, 0, size * 2, size * 2), Qt.AlignmentFlag.AlignCenter, glyph)
-    painter.end()
-    return QIcon(pix)
-
-
-def memory_icon(size: int = 22, colour: str | None = None) -> QIcon:
-    """A small photo frame: the app's saved faces."""
-    side = size * 2
-    pix = QPixmap(side, side)
-    pix.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pix)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    ink = QColor(colour or c["text"])
-    pen = QPen(ink, max(2.2, size * 0.12))
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    painter.setPen(pen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    frame = QRect(int(side * 0.14), int(side * 0.16), int(side * 0.72), int(side * 0.68))
-    painter.drawRoundedRect(frame, side * 0.08, side * 0.08)
-    painter.drawEllipse(QRect(int(side * 0.38), int(side * 0.28), int(side * 0.24), int(side * 0.24)))
-    painter.drawArc(QRect(int(side * 0.28), int(side * 0.50), int(side * 0.44), int(side * 0.28)), 20 * 16, 140 * 16)
-    painter.end()
-    return QIcon(pix)
-
-
-def import_phone_icon(size: int = 22, colour: str | None = None) -> QIcon:
-    """A phone with an arrow coming out of it: import photos from the phone."""
-    side = size * 2
-    pix = QPixmap(side, side)
-    pix.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pix)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    ink = QColor(colour or c["text"])
-    pen = QPen(ink, max(2.2, size * 0.12))
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    painter.setPen(pen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    phone = QRect(int(side * 0.10), int(side * 0.08), int(side * 0.46), int(side * 0.78))
-    painter.drawRoundedRect(phone, side * 0.08, side * 0.08)
-    painter.drawLine(int(side * 0.24), int(side * 0.18), int(side * 0.42), int(side * 0.18))
-    # Arrow leaving the phone, pointing down-right: photos coming onto the computer.
-    painter.drawLine(int(side * 0.50), int(side * 0.52), int(side * 0.86), int(side * 0.52))
-    head = QPainterPath()
-    head.moveTo(side * 0.72, side * 0.38)
-    head.lineTo(side * 0.90, side * 0.52)
-    head.lineTo(side * 0.72, side * 0.66)
-    painter.drawPath(head)
     painter.end()
     return QIcon(pix)
 
@@ -528,7 +375,6 @@ class Segmented(QFrame):
             b.setCheckable(True)
             b.setProperty("seg", "true")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             self.group.addButton(b)
             self.buttons[key] = b
             lay.addWidget(b)
@@ -556,12 +402,12 @@ class Choice(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 12, 16, 12)
         lay.setSpacing(8)
-        lay.addWidget(label(question, "ask", wrap=True))
-        answers = QHBoxLayout()
+        top = QHBoxLayout()
+        top.addWidget(label(question, "ask", wrap=False))
+        top.addStretch(1)
         self.seg = Segmented(options, value)
-        answers.addWidget(self.seg)
-        answers.addStretch(1)
-        lay.addLayout(answers)
+        top.addWidget(self.seg)
+        lay.addLayout(top)
         self.result = label("", "outcome")
         lay.addWidget(self.result)
         if extra is not None:
@@ -571,11 +417,6 @@ class Choice(QFrame):
 
     def value(self) -> str:
         return self.seg.value()
-
-    def set_value(self, key: str) -> None:
-        if key in self.seg.buttons:
-            self.seg.set(key)
-            self.refresh()
 
     def refresh(self, note: str | None = None) -> None:
         self.result.setText("← " + (note or self.outcome[self.value()]))
@@ -624,7 +465,7 @@ class Steps(QWidget):
         for i, (dot, name) in enumerate(zip(self.dots, self.names)):
             dot.setObjectName("dotOn" if i == current else "dotDone" if i < current else "dotOff")
             dot.setText("✓" if i < current else str(i + 1))
-            name.setObjectName("stepOn" if i == current else "stepDone" if i < current else "stepOff")
+            name.setObjectName("stepOn" if i <= current else "stepOff")
             for w in (dot, name):
                 w.style().unpolish(w)
                 w.style().polish(w)
@@ -824,7 +665,7 @@ def easy_deselect(grid: QListWidget) -> None:
 
 
 def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: bool = True, extra=None,
-              select_all=None, deselect=None, allow_delete: bool = True) -> None:
+              select_all=None, deselect=None) -> None:
     """The right-click menu of a photo. *paths* are the selected files,
     *clicked* the one under the mouse (None on empty space). *extra(menu)*
     may add a page's own entries on top and returns {action: function}."""
@@ -845,9 +686,6 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
         if allow_cut:
             acts[menu.addAction(f"قص{n}{GAP}\tCtrl+X")] = lambda: files_to_clipboard(paths, cut=True)
         acts[menu.addAction(f"نسخ العنوان{n}{GAP}\tCtrl+Shift+C")] = lambda: paths_to_clipboard(paths)
-        if allow_delete:
-            menu.addSeparator()
-            acts[menu.addAction(f"حذف{n}{GAP}\tDel")] = lambda: _delete_photos(parent, paths)
     if select_all:
         menu.addSeparator()
         acts[menu.addAction(f"تحديد الكل{GAP}\tCtrl+A")] = select_all
@@ -859,13 +697,6 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
     chosen = menu.exec(where)
     if chosen in acts:
         acts[chosen]()
-
-
-def _delete_photos(parent, paths) -> None:
-    from trash_page import ask_delete
-
-    after = parent.drop_missing if hasattr(parent, "drop_missing") else None
-    ask_delete(parent, paths, after)
 
 
 class HintList(QListWidget):
@@ -888,21 +719,18 @@ class PhotoGrid(HintList):
 
     click, Ctrl+click, Shift+click, drag a box or Ctrl+A to select; double
     click or Enter to open; right-click for open / open with / show in
-    folder / copy / cut / copy address / delete; Ctrl+C, Ctrl+X, Ctrl+Shift+C, Del.
+    folder / copy / cut / copy address; Ctrl+C, Ctrl+X, Ctrl+Shift+C.
 
     *path_of(item)* says which file an item stands for (default: the text
     kept in the item's user data). *extra(menu, item)* lets a page add its
     own menu entries; it returns {action: function}.
     """
 
-    files_removed = Signal()
-
-    def __init__(self, path_of=None, extra=None, allow_cut: bool = True, allow_delete: bool = True):
+    def __init__(self, path_of=None, extra=None, allow_cut: bool = True):
         super().__init__()
         self.path_of = path_of or (lambda item: item.data(Qt.ItemDataRole.UserRole))
         self.extra = extra
         self.allow_cut = allow_cut
-        self.allow_delete = allow_delete
         self.setViewMode(QListWidget.ViewMode.IconMode)
         self.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.setMovement(QListWidget.Movement.Static)
@@ -940,22 +768,8 @@ class PhotoGrid(HintList):
             self.clearSelection()
             item.setSelected(True)
         extra = (lambda menu: self.extra(menu, item) or {}) if self.extra else None
-        watched = self.paths()
-        file_menu(self, watched, self._path(item), self.viewport().mapToGlobal(pos),
-                  self.allow_cut, extra, self.selectAll if self.count() else None, self.clearSelection,
-                  self.allow_delete)
-        self.drop_missing(watched)
-
-    def drop_missing(self, watched: list | None = None) -> None:
-        """Take photos whose files were deleted off the grid."""
-        gone = False
-        for i in range(self.count() - 1, -1, -1):
-            path = self._path(self.item(i))
-            if path is not None and not path.exists():
-                self.takeItem(i)
-                gone = True
-        if gone or (watched and any(not Path(p).exists() for p in watched)):
-            self.files_removed.emit()
+        file_menu(self, self.paths(), self._path(item), self.viewport().mapToGlobal(pos),
+                  self.allow_cut, extra, self.selectAll if self.count() else None, self.clearSelection)
 
     def keyPressEvent(self, event) -> None:
         ctrl = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
@@ -965,8 +779,6 @@ class PhotoGrid(HintList):
             paths_to_clipboard(paths) if shift else files_to_clipboard(paths)
         elif ctrl and event.key() == Qt.Key.Key_X and paths and self.allow_cut:
             files_to_clipboard(paths, cut=True)
-        elif event.key() == Qt.Key.Key_Delete and paths and self.allow_delete:
-            _delete_photos(self, paths)
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentItem() is not None:
             self._open(self.currentItem())
         else:
