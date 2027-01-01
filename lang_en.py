@@ -1522,6 +1522,8 @@ EN = {
         "Cut{0}{1}\tCtrl+X",
     "حذف{0}{1}\tDel":
         "Delete{0}{1}\tDel",
+    "اختار…":
+        "Browse…",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

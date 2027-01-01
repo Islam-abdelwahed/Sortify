@@ -109,6 +109,9 @@ QPushButton[kind="outline"]:disabled { border-color: @border; color: @faint; }
 QPushButton[kind="quiet"] { background: transparent; border: 1px solid transparent; color: @accent; padding: 7px 8px; }
 QPushButton[kind="quiet"]:hover { color: @accent_hi; text-decoration: underline; background: transparent; }
 QPushButton[kind="quiet"]:disabled { color: @faint; }
+QPushButton#browse { background: transparent; border: none; border-radius: 0; color: @accent; font-weight: 600; padding: 0 14px; }
+QPushButton#browse:hover { color: @accent_hi; text-decoration: underline; }
+QPushButton#browse:disabled { color: @faint; }
 QToolButton#fold { background: transparent; border: none; color: @muted; font-size: 9pt; font-weight: 600; padding: 2px; }
 QToolButton#fold:hover { color: @text; }
 
@@ -288,11 +291,30 @@ def glyph_icon(glyph: str, size: int = 22, colour: str | None = None) -> QIcon:
 
 
 def browse(edit: QLineEdit, slot, tip: str = T("اختيار فولدر…")) -> QLineEdit:
-    """A folder icon inside the field opens the chooser: no separate button beside it."""
-    act = edit.addAction(glyph_icon(ICON_FOLDER, 18, c["muted"]), QLineEdit.ActionPosition.TrailingPosition)
-    act.setToolTip(tip)
-    act.triggered.connect(lambda *_: slot())
-    edit._browse = act
+    """A worded button at the end of the field opens the chooser. It says what it does: a bare
+    folder icon was too easy to miss."""
+    button = QPushButton(T("اختار…"), edit)
+    button.setObjectName("browse")
+    button.setToolTip(tip)
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.clicked.connect(lambda *_: slot())
+    edit._browse = button
+
+    class _Place(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutDirectionChange, QEvent.Type.Show):
+                place()
+            return False
+
+    def place():
+        width = button.sizeHint().width()
+        rtl = edit.layoutDirection() == Qt.LayoutDirection.RightToLeft
+        button.setGeometry(1 if rtl else edit.width() - width - 1, 1, width, edit.height() - 2)
+        edit.setTextMargins(width if rtl else 0, 0, 0 if rtl else width, 0)  # the path never runs under it
+
+    edit._browse_place = _Place(edit)
+    edit.installEventFilter(edit._browse_place)
+    place()
     return edit
 
 
