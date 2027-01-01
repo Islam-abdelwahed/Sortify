@@ -9,9 +9,9 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-import licence
-import ui_theme as ui
 from lang import T
+import licence
+import ui
 
 FIRST, ENDED = "welcomed", "welcomed_end"  # settings: each of the two openings happens once
 _shown = False  # in a preview nothing is saved: the window opens once every run
@@ -22,7 +22,7 @@ def mark(which: str) -> None:
     global _shown
     _shown = True
     if not licence.DEMO:
-        ui.save_setting(which, True)
+        ui.store.save_setting(which, True)
 
 
 def due() -> str | None:
@@ -31,7 +31,7 @@ def due() -> str | None:
         return None
     if licence.DEMO:
         return None if _shown else (ENDED if licence.DEMO == "ended" else FIRST)  # a preview: once a run
-    seen = ui.load_settings()
+    seen = ui.store.load_settings()
     if not seen.get(FIRST):
         return FIRST
     found = licence.state()

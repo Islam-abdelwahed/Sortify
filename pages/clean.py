@@ -6,8 +6,6 @@ can be undone.
 """
 from __future__ import annotations
 
-from lang import T
-
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -17,8 +15,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-import ui_theme as ui
-from steps_page import StepsPage
+from lang import T
+import ui
+from pages.steps_page import StepsPage
 from organizer import apply as fileops
 from organizer import clean, faces
 
@@ -40,7 +39,7 @@ def mb(n: int) -> str:
     return f"{n / 1048576:.1f} MB" if n >= 104858 else f"{n / 1024:.0f} KB"
 
 
-class CleanTab(StepsPage):
+class CleanPage(StepsPage):
     """Stock-take and clean: the folder, what to look for, then what was found to review."""
 
     def __init__(self):
@@ -231,7 +230,7 @@ class CleanTab(StepsPage):
     # ------------------------------------------------------------ plumbing
     def sorted_folder(self) -> str:
         """The output folder of the last sort, while it is still there."""
-        folder = ui.load_settings().get("last_sort_dest") or ""
+        folder = ui.store.load_settings().get("last_sort_dest") or ""
         return folder if folder and Path(folder).is_dir() else ""
 
     def offer_sorted(self, *_):

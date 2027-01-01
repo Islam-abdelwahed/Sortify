@@ -88,5 +88,8 @@ Command line (dry run unless `--apply` is given):
 - `organizer/people.py` – grouping faces into people, search
 - `organizer/vision.py` – the picture-understanding model: download, photo and text numbers, cache
 - `organizer/scene.py` – scenery / building / other, from the model
-- `organizer/search.py`, `search_tab.py` – search by typed words
-- `app.py` and the `*_tab.py` files – the PyQt6 window, one file per page
+- `organizer/search.py` – search by typed words
+- `app.py` – the window, its pages and the way between them
+- `pages/` – one file per page; the pages that work in steps share `pages/steps_page.py`
+- `ui/` – the shared interface kit: theme, saved settings, controls, the picture grid
+- `tests/` – checks of the interface, run with `python tests/run.py`

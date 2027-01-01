@@ -2,8 +2,8 @@ import tempfile, os, sys, shutil
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 import numpy as np
-import ui_theme as ui
-ui.save_setting = lambda *a, **k: None; ui.load_settings = lambda: {}
+import ui
+ui.store.save_setting = lambda *a, **k: None; ui.store.load_settings = lambda: {}
 from organizer import faces, people, memory
 tmp = Path(tempfile.mkdtemp())
 people.NAMES_FILE = tmp / "people.json"; memory.MEMORY_FILE = tmp / "memory.json"; memory.MEMORY_DIR = tmp / "memory"; faces.CACHE_DIR = tmp
@@ -37,8 +37,8 @@ people.load_names_real = people.load_names
 import app as A
 w = A.MainWindow(); w.show(); app.processEvents()
 print("pages:", list(w.page_of))
-page = next(w.pages.widget(i) for i in range(w.pages.count()) if type(w.pages.widget(i)).__name__ == "MemoryPage")
+page = next(w.pages.widget(i) for i in range(w.pages.count()) if type(w.pages.widget(i)).__name__ == "PeoplePage")
 w.open("people"); app.processEvents()
 print("page shows:", page.grid.count(), "people:", [page.grid.item(i).text().replace("\n", " / ") for i in range(page.grid.count())])
-print("settings has no names card:", not hasattr(w.settings_tab, "names_box"), "| on people page:", w.pages.currentWidget() is page)
+print("settings has no names card:", not hasattr(w.settings_page, "names_box"), "| on people page:", w.pages.currentWidget() is page)
 w.close(); shutil.rmtree(tmp, ignore_errors=True); print("closed")

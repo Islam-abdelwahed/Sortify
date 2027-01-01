@@ -5,8 +5,6 @@ doing both shows the chosen people in photos that match the words.
 """
 from __future__ import annotations
 
-from lang import T
-
 import shutil
 import time
 from pathlib import Path
@@ -19,9 +17,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from lang import T
 import app_log
-import ui_theme as ui
-from steps_page import StepsPage
+import ui
+from pages.steps_page import StepsPage
 from organizer import faces, memory, people, search, vision
 from organizer.plan import _clean_name
 from organizer.scan import scan
@@ -82,10 +81,10 @@ class FindPage(StepsPage):
         self.strict = QSlider(Qt.Orientation.Horizontal)
         self.strict.setRange(35, 90)
         self.strict.setFixedWidth(150)
-        self.strict.setValue(int(ui.load_settings().get("search_strict", 60)))
+        self.strict.setValue(int(ui.store.load_settings().get("search_strict", 60)))
         self.strict.setToolTip(T("ناحية «أكتر»: صور أكتر وفيها غلط أكتر. ناحية «أدق»: صور أقل وأقرب للمطلوب."))
         self.strict.valueChanged.connect(self.show_results)
-        self.strict.sliderReleased.connect(lambda: ui.save_setting("search_strict", self.strict.value()))
+        self.strict.sliderReleased.connect(lambda: ui.store.save_setting("search_strict", self.strict.value()))
         self.strict_box = QWidget()
         strict_lay = QHBoxLayout(self.strict_box)
         strict_lay.setContentsMargins(4, 0, 0, 0)

@@ -2,8 +2,8 @@
 import tempfile, os, sys, shutil, time
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
-import ui_theme as ui
-ui.save_setting = lambda k, v: None; ui.load_settings = lambda: {}
+import ui
+ui.store.save_setting = lambda k, v: None; ui.store.load_settings = lambda: {}
 tmp = Path(tempfile.mkdtemp())
 from organizer import faces
 faces.CACHE_DIR = tmp; faces.THUMB_DIR = tmp / "thumbs"

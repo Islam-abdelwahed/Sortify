@@ -3,8 +3,8 @@ import sys, os, tempfile, time
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 out = Path(sys.argv[1]); out.mkdir(exist_ok=True); tmp = Path(tempfile.mkdtemp())
-import lang, ui_theme as ui, app_log
-ui.save_setting = lambda k, v: None; ui.load_settings = lambda: {}
+import lang, ui, app_log
+ui.store.save_setting = lambda k, v: None; ui.store.load_settings = lambda: {}
 app_log.write = lambda m: None
 import recent; recent.STORE = tmp / "r.json"
 from organizer import faces, people, trash, memory, scan

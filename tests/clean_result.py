@@ -3,8 +3,8 @@ import sys, os, tempfile, time, shutil
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 out = Path(sys.argv[1]); out.mkdir(exist_ok=True); tmp = Path(tempfile.mkdtemp())
-import lang, ui_theme as ui, app_log
-ui.save_setting = lambda k, v: None; ui.load_settings = lambda: {}
+import lang, ui, app_log
+ui.store.save_setting = lambda k, v: None; ui.store.load_settings = lambda: {}
 app_log.write = lambda m: None
 import recent; recent.STORE = tmp / "r.json"
 from organizer import faces, people, trash, memory, scan, clean
@@ -23,14 +23,14 @@ for i in range(N):
     Image.fromarray(small).resize((1280, 960), Image.NEAREST).save(d / f"IMG_{i:04}.jpg", quality=92)
     shutil.copy2(d / f"IMG_{i:04}.jpg", d / f"IMG_{i:04} (copy).jpg")
 Image.new("RGB", (1280, 960), (2, 2, 2)).save(d / "dark.jpg")
-w = A.MainWindow(); w.resize(1180, 720); w.show(); app.processEvents(); c = w.clean_tab
+w = A.MainWindow(); w.resize(1180, 720); w.show(); app.processEvents(); c = w.clean_page
 w.open_fresh("clean"); c.folder.setText(str(d)); c.go(1); app.processEvents(); c.b_analyze.click()
 t = time.time()
 while time.time() - t < 120:
     app.processEvents(); time.sleep(0.02)
     if c.task is not None and not c.task.isRunning() and c.step == 2: break
 for _ in range(10): app.processEvents(); time.sleep(0.02)
-rep = c.report; print("sections:", {k: len(c.shots_in(k)) for k, _ in __import__("clean_tab").CATEGORIES}); print(lang.current, "analysed: duplicate groups:", len(rep.dupes), "| on the result step:", c.step == 2)
+rep = c.report; print("sections:", {k: len(c.shots_in(k)) for k, _ in __import__("pages.clean", fromlist=["CATEGORIES"]).CATEGORIES}); print(lang.current, "analysed: duplicate groups:", len(rep.dupes), "| on the result step:", c.step == 2)
 print("result: title and steps hidden:", not c.head.isVisible() and not c.steps.isVisible())
 g = c.flat; print("the grid is the shared photo grid:", type(g).__name__ == "PhotoGrid" and g.isVisible(), "| all", len(rep.dupes), "groups in it at once (no pages):", g.count() == sum(len(x.shots) for x in rep.dupes), g.count())
 res = c.flow.currentWidget(); print("no tick boxes, no scroll page, no buttons but the main one:", not res.findChildren(QCheckBox) and not res.findChildren(QScrollArea), [b.text() for b in res.findChildren(QPushButton) if b.isVisible()])

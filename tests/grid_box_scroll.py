@@ -1,8 +1,8 @@
 """Drawn squares only: a selection box dragged past the edge scrolls the grid."""
 import sys, os, time
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
-import lang, ui_theme as ui
-ui.save_setting = lambda k, v: None; ui.load_settings = lambda: {}
+import lang, ui
+ui.store.save_setting = lambda k, v: None; ui.store.load_settings = lambda: {}
 from PySide6.QtWidgets import QApplication, QListWidgetItem
 from PySide6.QtGui import QPixmap, QIcon, QColor, QMouseEvent
 from PySide6.QtCore import Qt, QSize, QPoint, QPointF, QEvent

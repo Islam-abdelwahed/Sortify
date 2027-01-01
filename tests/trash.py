@@ -1,9 +1,9 @@
 import tempfile, os, sys, shutil
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
-import ui_theme as ui
+import ui
 SET = {"delete_to": "app"}
-ui.save_setting = lambda k, v: SET.__setitem__(k, v); ui.load_settings = lambda: dict(SET)
+ui.store.save_setting = lambda k, v: SET.__setitem__(k, v); ui.store.load_settings = lambda: dict(SET)
 from organizer import faces, people, trash
 from organizer.scan import scan
 faces.load_me_refs = lambda: []; people.load_names = lambda: []
@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QPixmap, QColor, QPainter, QKeyEvent
 app = QApplication([]); ui.apply_theme(app, "light")
-import app as A, trash_page
+import app as A; from pages import trash as trash_page
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent)); import waitplan; waitplan.install(A, app)
 ui.show_failure = lambda parent, tb, doing="": print("FAILURE:", tb[-1200:], flush=True)
 trash_page.confirm = lambda parent, n, to: (print("  asked about", n, "->", to), True)[1]
@@ -36,7 +36,7 @@ print("restore: errors", err, "| back under a free name:", (d / "IMG_1000 (2).jp
 # ---- through the window
 w = A.MainWindow(); w.resize(1280, 800); w.show(); app.processEvents()
 def wait_task():
-    w.sort.task.wait(120000)
+    w.sort_page.task.wait(120000)
     for _ in range(20): app.processEvents()
 def wait_delete():
     for j in list(trash_page._jobs): j.wait(60000)
@@ -44,19 +44,19 @@ def wait_delete():
 def press(widget, key):
     app.sendEvent(widget, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
 print("pages:", w.pages.count())
-w.open("sort"); w.sort.src.setText(str(d)); w.sort.to_settings(); w.sort.b_analyze.click(); wait_task()
-print("plan:", len(w.sort.items), "shots | thumbs:", w.sort.thumbs.count())
-if not w.sort.thumbs.count():
-    w.sort.tree.setCurrentItem(w.sort.tree.topLevelItem(0)); app.processEvents()
-    it = w.sort.tree.topLevelItem(0)
+w.open("sort"); w.sort_page.src.setText(str(d)); w.sort_page.to_settings(); w.sort_page.b_analyze.click(); wait_task()
+print("plan:", len(w.sort_page.items), "shots | thumbs:", w.sort_page.thumbs.count())
+if not w.sort_page.thumbs.count():
+    w.sort_page.tree.setCurrentItem(w.sort_page.tree.topLevelItem(0)); app.processEvents()
+    it = w.sort_page.tree.topLevelItem(0)
     while it.childCount(): it = it.child(0)
-    w.sort.tree.setCurrentItem(it); app.processEvents(); print("thumbs after picking a folder:", w.sort.thumbs.count())
-w.sort.thumbs.item(0).setSelected(True); first = w.sort.thumbs.paths()[0]
-press(w.sort.thumbs, Qt.Key.Key_Delete); wait_delete()
-print("Del on one photo: file gone:", not first.exists(), "| plan:", len(w.sort.items), "| in bin:", len(trash.held()))
-w.sort.thumbs.clearSelection(); w.sort.thumbs.item(0).setSelected(True); w.sort.thumbs.item(1).setSelected(True); two = w.sort.thumbs.paths()
-w.sort.thumbs.delete(two); wait_delete()
-print("delete two: gone:", all(not p.exists() for p in two), "| plan:", len(w.sort.items), "| in bin:", len(trash.held()))
+    w.sort_page.tree.setCurrentItem(it); app.processEvents(); print("thumbs after picking a folder:", w.sort_page.thumbs.count())
+w.sort_page.thumbs.item(0).setSelected(True); first = w.sort_page.thumbs.paths()[0]
+press(w.sort_page.thumbs, Qt.Key.Key_Delete); wait_delete()
+print("Del on one photo: file gone:", not first.exists(), "| plan:", len(w.sort_page.items), "| in bin:", len(trash.held()))
+w.sort_page.thumbs.clearSelection(); w.sort_page.thumbs.item(0).setSelected(True); w.sort_page.thumbs.item(1).setSelected(True); two = w.sort_page.thumbs.paths()
+w.sort_page.thumbs.delete(two); wait_delete()
+print("delete two: gone:", all(not p.exists() for p in two), "| plan:", len(w.sort_page.items), "| in bin:", len(trash.held()))
 page = w.page_of["trash"]; w.open("trash"); app.processEvents()
 print("bin page:", type(page).__name__, "| shown:", page.grid.count(), "| summary:", page.summary.text(), "| restore enabled:", page.b_restore.isEnabled())
 page.grid.item(0).setSelected(True); app.processEvents(); name = page.chosen()[0]["name"]
@@ -71,5 +71,5 @@ victim = d / name; err = trash.delete([victim], trash_page.target())
 print("straight to the Recycle Bin: errors", err, "| gone:", not victim.exists())
 page.refresh(); print("hint when Windows bin is the target:", page.grid.hint[:48])
 # ---- settings
-st = w.settings_tab; st.q_delete.seg.buttons["app"].click(); print("settings choice saved:", SET["delete_to"])
+st = w.settings_page; st.q_delete.seg.buttons["app"].click(); print("settings choice saved:", SET["delete_to"])
 w.close(); shutil.rmtree(tmp, ignore_errors=True); print("closed")

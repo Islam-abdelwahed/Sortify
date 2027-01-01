@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 LANGS = {"ar": "العربية", "en": "English"}
-SETTINGS = Path.home() / ".sortify" / "ui" / "settings.json"  # the same file ui_theme keeps
+SETTINGS = Path.home() / ".sortify" / "ui" / "settings.json"  # the same file ui/store.py keeps
 
 
 def _windows_language() -> str:
@@ -60,7 +60,8 @@ def _texts() -> dict[str, str]:
 
     here = Path(__file__).parent
     found = {}
-    for name in sorted(glob.glob(str(here / "*.py")) + glob.glob(str(here / "organizer" / "*.py"))):
+    folders = (here, here / "pages", here / "ui", here / "organizer")
+    for name in sorted(path for folder in folders for path in glob.glob(str(folder / "*.py"))):
         for node in ast.walk(ast.parse(Path(name).read_text("utf-8"))):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "T" \
                     and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):

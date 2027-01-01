@@ -1,8 +1,6 @@
 """Sortify - photo library organizer: the window, its pages and the way between them."""
 from __future__ import annotations
 
-from lang import T
-
 import sys
 from pathlib import Path
 
@@ -13,24 +11,25 @@ from PySide6.QtWidgets import (
     QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-import ui_theme as ui
-from sort_page import SortPage
-from steps_page import StepsPage
-from task import Task
-from clean_tab import CleanTab
-from find_page import FindPage
-from home_page import PAID_PAGES, HomePage, TopBar
-from settings_tab import SettingsTab
-import app_log
-import welcome
+from lang import T
 import lang
-import thumbs
+import app_log
 import licence
-from licence_page import LicencePage
-from memory_page import MemoryPage
-from trash_page import TrashPage, ask_delete
-from backup_tab import BackupTab
-from import_tab import ImportTab
+import thumbs
+import ui
+from ui.task import Task
+from pages import welcome
+from pages.backup import BackupPage
+from pages.clean import CleanPage
+from pages.find import FindPage
+from pages.home import PAID_PAGES, HomePage, TopBar
+from pages.people import PeoplePage
+from pages.phone_import import ImportPage
+from pages.settings import SettingsPage
+from pages.sort import SortPage
+from pages.steps_page import StepsPage
+from pages.subscription import SubscriptionPage
+from pages.trash import TrashPage, ask_delete
 from organizer import faces
 
 apply_theme = ui.apply_theme
@@ -42,19 +41,19 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(T("Sortify — منظّم الصور"))
         self.resize(1320, 840)
         self.licence_job = None
-        self.sort = SortPage()
-        self.sort.busy_changed.connect(lambda busy: self.top.setEnabled(not busy))
-        self.sort.me_changed.connect(self.update_me_bar)
-        self.clean_tab = CleanTab()
+        self.sort_page = SortPage()
+        self.sort_page.busy_changed.connect(lambda busy: self.top.setEnabled(not busy))
+        self.sort_page.me_changed.connect(self.update_me_bar)
+        self.clean_page = CleanPage()
         self.find_page = FindPage()
-        self.import_tab = ImportTab()
-        self.import_tab.sort_requested.connect(self.sort_folder)
+        self.import_page = ImportPage()
+        self.import_page.sort_requested.connect(self.sort_folder)
         self.pages = QStackedWidget()
         self.pages.setObjectName("pages")
-        self.backup_tab = BackupTab()
-        self.settings_tab = SettingsTab()
-        self.settings_tab.theme_wanted.connect(self.set_theme)
-        ui.delete_handler = ask_delete
+        self.backup_page = BackupPage()
+        self.settings_page = SettingsPage()
+        self.settings_page.theme_wanted.connect(self.set_theme)
+        ui.set_delete_handler(ask_delete)
         thumbs.install()
         self.home = HomePage()
         self.home.open_page.connect(self.open_fresh)
@@ -64,10 +63,10 @@ class MainWindow(QMainWindow):
         self.top.back.connect(self.back)
         self.trail: list[str] = []  # the pages passed through since the home page, for the back button
         self.shown = "home"
-        self.page_of = {"home": self.home, "sort": self.sort, "clean": self.clean_tab, "find": self.find_page,
-                        "import": self.import_tab, "backup": self.backup_tab, "people": MemoryPage(),
-                        "trash": TrashPage(), "settings": self.settings_tab,
-                        "licence": LicencePage(self.licence_changed)}
+        self.page_of = {"home": self.home, "sort": self.sort_page, "clean": self.clean_page, "find": self.find_page,
+                        "import": self.import_page, "backup": self.backup_page, "people": PeoplePage(),
+                        "trash": TrashPage(), "settings": self.settings_page,
+                        "licence": SubscriptionPage(self.licence_changed)}
         for page in self.page_of.values():
             self.pages.addWidget(page)
 
@@ -91,7 +90,7 @@ class MainWindow(QMainWindow):
         me_top.addWidget(self.me_text, 1)
         me_top.addWidget(b_me)
         me_top.addWidget(self.b_me_clear)
-        self.settings_tab.add_section(1, ui.card(
+        self.settings_page.add_section(1, ui.card(
             ui.label(T("البرنامج بيستعمل وشّك عشان يفصل صورك لوحدك عن صور باقي الناس في الترتيب.")),
             me_top, title=T("صاحب الصور")))
         self.refresh_icons()
@@ -110,7 +109,7 @@ class MainWindow(QMainWindow):
         if licence.due():
             QTimer.singleShot(0, self.check_licence)
         QTimer.singleShot(0, self.greet)
-        saved = ui.load_settings().get("window")
+        saved = ui.store.load_settings().get("window")
         if saved:
             self.resize(*saved)
         self.fit_to_screen()
@@ -132,22 +131,22 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self.isVisible() and not self.isMaximized():
-            if not getattr(self.settings_tab, "was_reset", False):  # "reset the layout" must not be undone here
-                ui.save_setting("window", [self.width(), self.height()])
+            if not getattr(self.settings_page, "was_reset", False):  # "reset the layout" must not be undone here
+                ui.store.save_setting("window", [self.width(), self.height()])
 
     def sort_folder(self, folder: str):
         """Jump to the sorting page with *folder* already filled in (used after an import)."""
-        self.sort.take_folder(folder)
+        self.sort_page.take_folder(folder)
         self.open("sort")
-        self.sort.to_settings()
+        self.sort_page.to_settings()
 
     def toggle_theme(self):
-        self.set_theme("light" if ui.mode == "dark" else "dark")
+        self.set_theme("light" if ui.theme.mode == "dark" else "dark")
 
     def set_theme(self, new: str):
-        if new == ui.mode:
+        if new == ui.theme.mode:
             return
-        ui.save_setting("theme", new)
+        ui.store.save_setting("theme", new)
         ui.apply_theme(QApplication.instance(), new)
         self.refresh_icons()
 
@@ -200,7 +199,7 @@ class MainWindow(QMainWindow):
         left alone and goes on working; a sort is not asked about, since the home page offers
         to carry it on."""
         on_the_way = set(self.trail) | {self.shown}
-        find, clean = self.find_page, self.clean_tab
+        find, clean = self.find_page, self.clean_page
         close_find = "find" in on_the_way and find.holds_result() and not find.working()
         close_clean = "clean" in on_the_way and getattr(clean, "step", 0) == 2 and not clean.working()
         if not (close_find or close_clean):
@@ -234,7 +233,7 @@ class MainWindow(QMainWindow):
     def licence_changed(self):
         """What the program may do has changed: the locks follow, and so does the plan."""
         self.home.refresh()
-        self.sort.settings_changed()
+        self.sort_page.settings_changed()
         self.greet()
 
     def greet(self):
@@ -269,9 +268,9 @@ class MainWindow(QMainWindow):
 
     def open_recent(self, row: dict):
         """Back to the result of a sort analysed before, with what was decided about it."""
-        self.sort.take_folder(row["folder"], row.get("dest", ""))
+        self.sort_page.take_folder(row["folder"], row.get("dest", ""))
         self.open("sort")
-        self.sort.to_result()
+        self.sort_page.to_result()
 
     # ----------------------------------------------------------------- me
     def update_me_bar(self):
@@ -290,7 +289,7 @@ class MainWindow(QMainWindow):
             self.me_text.setText(T("مش محدد. البرنامج هيخمّن إنه أكتر وش بيظهر لوحده."))
 
     def pick_me(self):
-        start = self.sort.src.text().strip() or str(Path.home())
+        start = self.sort_page.src.text().strip() or str(Path.home())
         files, _ = QFileDialog.getOpenFileNames(
             self, T("اختار من 3 إلى 5 صور ليك ووشّك واضح فيها"), start,
             "Photos (*.jpg *.jpeg *.png *.heic *.heif *.webp *.bmp)")
@@ -312,23 +311,23 @@ class MainWindow(QMainWindow):
             lines.append(T("الوش في دول شكله شخص تاني فاتسابوا: ") + T("، ").join(p.name for p in result["odd"]))
         QMessageBox.information(self, T("صاحب الصور"), "\n\n".join(lines))
         self.update_me_bar()
-        self.sort.replan()
+        self.sort_page.replan()
 
     def clear_me(self):
         faces.clear_me()
         self.update_me_bar()
-        self.sort.replan()
+        self.sort_page.replan()
 
     def closeEvent(self, event):
-        self.clean_tab.stop()
+        self.clean_page.stop()
         self.page_of["licence"].stop()
         if self.licence_job is not None:
             self.licence_job.wait(licence.TIMEOUT * 1000 + 2000)
         self.find_page.stop()
-        self.import_tab.stop()
-        self.backup_tab.stop()
-        self.settings_tab.stop()
-        self.sort.stop()
+        self.import_page.stop()
+        self.backup_page.stop()
+        self.settings_page.stop()
+        self.sort_page.stop()
         app_log.write("Sortify closed")
         event.accept()
 

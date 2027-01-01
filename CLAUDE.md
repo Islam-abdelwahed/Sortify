@@ -3,15 +3,24 @@
 Read `DESIGN.md` before any change to the interface, and follow it.
 
 The rule that is easiest to forget: **a change to one control is a change to
-every control of that kind.** Before editing, search all the pages (`app.py`,
-`clean_tab.py`, `find_page.py`, `import_tab.py`, `backup_tab.py`,
-`trash_page.py`, `memory_page.py`, `settings_tab.py`, `licence_page.py`,
-`home_page.py`, `welcome.py`) for the same thing and change them together,
-through the shared control in `ui_theme.py`. Finish with the checklist at the
+every control of that kind.** Before editing, search every file in `pages/` for
+the same thing and change them together, through the shared control in `ui/`
+(or `pages/steps_page.py` for steps, loading and results). Finish with the checklist at the
 end of `DESIGN.md`, and report which pages changed and which were left out and why.
 
 Every interface text goes in `T("…")` with its English in `lang_en.py`;
 `python lang.py` must report nothing missing or unused.
+
+## Where things are
+
+- `app.py` – the window, its pages and the way between them.
+- `pages/` – one file per page. The pages that work in steps inherit
+  `pages/steps_page.py`.
+- `ui/` – the shared kit, used as `import ui`: `theme`, `store` (saved settings),
+  `controls`, `photo_grid`, `task`.
+- `organizer/` – the logic, with no interface code in it.
+- `lang.py`, `lang_en.py`, `licence.py`, `recent.py`, `thumbs.py`, `app_log.py` –
+  services the pages share.
 
 ## Checks
 

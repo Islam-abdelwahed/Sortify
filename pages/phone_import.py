@@ -1,8 +1,6 @@
 """The "import from iPhone" page: find the phone, pick months, copy them to a folder."""
 from __future__ import annotations
 
-from lang import T
-
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
@@ -13,9 +11,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from lang import T
 import app_log
-import ui_theme as ui
-from steps_page import StepsPage
+import ui
+from pages.steps_page import StepsPage
 from organizer import iphone, link
 
 FOLDERS = Qt.ItemDataRole.UserRole
@@ -25,7 +24,7 @@ def mb(n: int) -> str:
     return T("{0:.2f} جيجا").format(n / 1e9) if n >= 1e9 else T("{0:.0f} ميجا").format(n / 1e6)
 
 
-class ImportTab(StepsPage):
+class ImportPage(StepsPage):
     """Import from the phone: find it, choose what to bring, then see what came."""
 
     sort_requested = Signal(str)  # the folder the photos were imported into
@@ -230,7 +229,7 @@ class ImportTab(StepsPage):
         lay3.addStretch(1)
         self.set_pages(step1, holder2, step3)
 
-        self.folder.setText(ui.load_settings().get("import_dest", ""))
+        self.folder.setText(ui.store.load_settings().get("import_dest", ""))
         self.go(0)
 
     # --------------------------------------------------------------- steps
@@ -366,7 +365,7 @@ class ImportTab(StepsPage):
             self.q_mode.seg.set("copy")
             self.mode_changed()
             return
-        ui.save_setting("import_dest", str(dest))
+        ui.store.save_setting("import_dest", str(dest))
         self.dest = dest
 
         def work(progress, cancelled):
@@ -497,7 +496,7 @@ class ImportTab(StepsPage):
             self.q_mode.seg.set("copy")
             self.mode_changed()
             return
-        ui.save_setting("import_dest", str(dest))
+        ui.store.save_setting("import_dest", str(dest))
         self.dest = dest
         albums = [(title, list(files)) for title, files in self.albums.items()]
         self.stop_link()  # the names are here; the copy itself comes over the cable

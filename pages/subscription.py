@@ -1,21 +1,20 @@
 """The subscription page: what this copy may do now, and where a licence key goes in."""
 from __future__ import annotations
 
-from lang import T
-
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
+from lang import T
 import licence
-import ui_theme as ui
-from task import Task
+import ui
+from ui.task import Task
 
 PRIVACY = (T("للتفعيل، البرنامج بيبعت لسيرفر التفعيل المفتاح ورقم بيمثّل الجهاز ده بس. "
            "ولا صورة ولا اسم ملف ولا فولدر بيطلع من جهازك."))
 
 
-class LicencePage(QWidget):
+class SubscriptionPage(QWidget):
     def __init__(self, changed):
         """*changed()* is called whenever what the program may do has changed."""
         super().__init__()

@@ -1,8 +1,6 @@
 """Deleting a photo from any panel, and the page of the program's own bin."""
 from __future__ import annotations
 
-from lang import T
-
 from datetime import datetime
 from pathlib import Path
 
@@ -10,7 +8,8 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QHBoxLayout, QListWidgetItem, QMessageBox, QPushButton, QWidget
 
-import ui_theme as ui
+from lang import T
+import ui
 from organizer import trash
 
 ROW = Qt.ItemDataRole.UserRole
@@ -19,7 +18,7 @@ ASK_ABOVE = 1  # one photo goes without a question, like in Explorer; more than 
 
 def target() -> str:
     """Where deleted photos go: the user's choice in the settings, the Recycle Bin unless they changed it."""
-    return trash.TO_APP if ui.load_settings().get("delete_to") == trash.TO_APP else trash.TO_RECYCLE
+    return trash.TO_APP if ui.store.load_settings().get("delete_to") == trash.TO_APP else trash.TO_RECYCLE
 
 
 def confirm(parent, count: int, to: str) -> bool:

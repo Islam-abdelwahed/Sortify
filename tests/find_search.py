@@ -2,10 +2,10 @@ import tempfile, os, sys, shutil
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 import numpy as np
-import ui_theme as ui
+import ui
 tmp = Path(tempfile.mkdtemp())
 SET = {"delete_to": "app"}
-ui.save_setting = lambda k, v: SET.__setitem__(k, v); ui.load_settings = lambda: dict(SET)
+ui.store.save_setting = lambda k, v: SET.__setitem__(k, v); ui.store.load_settings = lambda: dict(SET)
 import recent; recent.STORE = tmp / "recent.json"
 from organizer import faces, people, scan as S, trash, memory, search, vision
 S.DATE_CACHE = tmp / "dates.json"; trash.INDEX = tmp / "trash.json"
@@ -37,7 +37,7 @@ class FakeIndex:
 vision.ready = lambda *a: True; vision.embed_images = lambda photos, cancelled=None, progress=None: {}; vision.unload = lambda: None; vision.embed_text = lambda t: None
 search.Index = lambda vecs: FakeIndex()
 search.pick = lambda ps, scores, strict: ([(p, float(s)) for p, s in sorted(zip(ps, scores), key=lambda x: -x[1]) if s > 0.5], False)
-import app as A, trash_page
+import app as A; from pages import trash as trash_page
 ui.show_failure = lambda parent, tb, doing="": print("FAILURE:", tb[-1500:], flush=True)
 trash_page.confirm = lambda *a: True
 import faulthandler; faulthandler.dump_traceback_later(120, exit=True)

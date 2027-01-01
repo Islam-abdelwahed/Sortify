@@ -1,9 +1,6 @@
 """The settings page: look, the picture-understanding model, saved data."""
 from __future__ import annotations
 
-import lang
-from lang import T
-
 import json
 import shutil
 from pathlib import Path
@@ -14,8 +11,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-import ui_theme as ui
-from task import Task
+from lang import T
+import lang
+import ui
+from ui.task import Task
 from organizer import clean, faces, scan, vision
 
 # what the program keeps on disk to avoid redoing work: (title, what it is for, paths)
@@ -48,7 +47,7 @@ def mb(n: int) -> str:
     return T("{0:.0f} ميجا").format(n / 1048576) if n >= 1048576 else (T("{0:.0f} كيلو").format(n / 1024) if n else T("فاضي"))
 
 
-class SettingsTab(QWidget):
+class SettingsPage(QWidget):
     theme_wanted = Signal(str)  # "light" | "dark"
 
     def __init__(self):
@@ -69,11 +68,11 @@ class SettingsTab(QWidget):
             T("اللغة"), list(lang.LANGS.items()),
             {code: T("لغة كل صفحات البرنامج.") if code == lang.current else waits for code in lang.LANGS},
             value=lang.current)
-        self.q_lang.changed.connect(lambda: ui.save_setting("lang", self.q_lang.value()))
+        self.q_lang.changed.connect(lambda: ui.store.save_setting("lang", self.q_lang.value()))
         lay.addWidget(self.q_lang)
         self.q_theme = ui.Choice(
             T("شكل البرنامج"), [("light", T("فاتح")), ("dark", T("غامق"))],
-            {"light": T("خلفية فاتحة، أريح في النور."), "dark": T("خلفية غامقة، أريح بالليل.")}, value=ui.mode)
+            {"light": T("خلفية فاتحة، أريح في النور."), "dark": T("خلفية غامقة، أريح بالليل.")}, value=ui.theme.mode)
         self.q_theme.changed.connect(lambda: self.theme_wanted.emit(self.q_theme.value()))
         lay.addWidget(self.q_theme)
         self.q_delete = ui.Choice(
@@ -81,8 +80,8 @@ class SettingsTab(QWidget):
             {"recycle": T("الصورة بتروح لسلة محذوفات ويندوز على طول، وترجّعها من هناك زي أي ملف."),
              "app": T("الصورة بتستنى في صفحة «المحذوفات» جوه البرنامج لحد ما ترجّعها أو تبعتها لسلة ويندوز. "
                     "بتفضل على نفس الهارد في فولدر «_sortify_trash» جنب مكانها، فالمساحة مش بتفضى غير لما تبعتها.")},
-            value="app" if ui.load_settings().get("delete_to") == "app" else "recycle")
-        self.q_delete.changed.connect(lambda: ui.save_setting("delete_to", self.q_delete.value()))
+            value="app" if ui.store.load_settings().get("delete_to") == "app" else "recycle")
+        self.q_delete.changed.connect(lambda: ui.store.save_setting("delete_to", self.q_delete.value()))
         lay.addWidget(self.q_delete)
         self.body_lay = lay
 
@@ -167,7 +166,7 @@ class SettingsTab(QWidget):
 
     def refresh(self):
         """Read the state of everything again (cheap except the thumbnails folder)."""
-        self.q_theme.seg.set(ui.mode)
+        self.q_theme.seg.set(ui.theme.mode)
         self.q_theme.refresh()
         self.show_model()
         for paths, label, button in self.store_rows:
@@ -252,9 +251,9 @@ class SettingsTab(QWidget):
         self.refresh()
 
     def reset_layout(self):
-        data = {k: v for k, v in ui.load_settings().items() if k in UI_KEYS_KEPT}
-        ui.UI_DIR.mkdir(parents=True, exist_ok=True)
-        ui.SETTINGS.write_text(json.dumps(data), "utf-8")
+        data = {k: v for k, v in ui.store.load_settings().items() if k in UI_KEYS_KEPT}
+        ui.store.UI_DIR.mkdir(parents=True, exist_ok=True)
+        ui.store.SETTINGS.write_text(json.dumps(data), "utf-8")
         self.was_reset = True
         self.reset_note.setText(T("اتعمل. هتشوف الأحجام الأصلية أول ما تقفل البرنامج وتفتحه."))
 

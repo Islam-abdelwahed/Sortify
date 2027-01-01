@@ -2,8 +2,8 @@ import sys, os, tempfile
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 tmp = Path(tempfile.mkdtemp())
-import ui_theme as ui
-saved = {}; ui.save_setting = lambda k, v: saved.__setitem__(k, v); ui.load_settings = lambda: dict(saved)
+import ui
+saved = {}; ui.store.save_setting = lambda k, v: saved.__setitem__(k, v); ui.store.load_settings = lambda: dict(saved)
 import recent; recent.STORE = tmp / "r.json"
 from organizer import faces, people, trash, memory
 faces.CACHE_DIR = tmp; faces.load_me_refs = lambda: []; people.load_names = lambda: []; trash.INDEX = tmp / "t.json"; memory.MEMORY_FILE = tmp / "m.json"; memory.MEMORY_DIR = tmp / "m"

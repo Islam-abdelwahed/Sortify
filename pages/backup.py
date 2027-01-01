@@ -1,8 +1,6 @@
 """Backup check page: is everything here also over there, before you delete it?"""
 from __future__ import annotations
 
-from lang import T
-
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
@@ -12,8 +10,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-import ui_theme as ui
-from steps_page import StepsPage
+from lang import T
+import ui
+from pages.steps_page import StepsPage
 from organizer import backup
 
 MAX_LISTED = 2000
@@ -25,7 +24,7 @@ def mb(n: int) -> str:
     return T("{0:.1f} ميجا").format(n / 1e6) if n >= 1e5 else T("{0} كيلو").format(max(1, round(n / 1e3)))
 
 
-class BackupTab(StepsPage):
+class BackupPage(StepsPage):
     """Check a backup: what to compare, then what is missing from it."""
 
     def __init__(self):

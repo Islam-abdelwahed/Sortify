@@ -15,9 +15,9 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
-import ui_theme as ui
 from lang import T
-from task import Task
+import ui
+from ui.task import Task
 
 
 class StepsPage(QWidget):

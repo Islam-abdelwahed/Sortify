@@ -12,7 +12,7 @@ import os
 import time
 from pathlib import Path
 
-from ui_theme import UI_DIR
+from ui.store import UI_DIR
 
 STORE = UI_DIR / "recent_sorts.json"
 KEEP = 12

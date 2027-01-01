@@ -2,8 +2,6 @@
 and their photos, then copy or move. Nothing is moved before the result is approved."""
 from __future__ import annotations
 
-from lang import T
-
 import re
 from pathlib import Path
 
@@ -16,12 +14,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-import ui_theme as ui
-from steps_page import StepsPage
-from task import Task
+from lang import T
 import app_log
 import licence
 import recent
+import ui
+from ui.task import Task
+from pages.steps_page import StepsPage
 from organizer import apply as fileops
 from organizer import faces, library, people, scene, vision
 from organizer.decide import decide
@@ -387,13 +386,13 @@ class SortPage(StepsPage):
         """Remember how the questions were answered, for the next time the program opens."""
         if not self._answers_ready:
             return
-        ui.save_setting("sort_answers", {
+        ui.store.save_setting("sort_answers", {
             "choices": {name: q.value() for name, q in self.kept_answers.items()},
             "numbers": {name: sp.value() for name, sp in self.spins.items()},
             "src": self.src.text().strip().strip('"'), "dst": self.dst.text().strip().strip('"')})
 
     def restore_answers(self):
-        saved = ui.load_settings().get("sort_answers") or {}
+        saved = ui.store.load_settings().get("sort_answers") or {}
         for name, value in (saved.get("choices") or {}).items():
             q = self.kept_answers.get(name)
             if q is not None and value in q.seg.buttons:  # an answer that no longer exists is skipped
@@ -1107,7 +1106,7 @@ class SortPage(StepsPage):
             self.tree.clear()
             self.thumbs.clear()
             self.go(0)
-            ui.save_setting("last_sort_dest", dst)  # the cleaning page offers to go through it next
+            ui.store.save_setting("last_sort_dest", dst)  # the cleaning page offers to go through it next
             self.status.setText(T("تم التنفيذ. الصور دلوقتي في فولدر الناتج. سجل العملية: {0}").format(log_path.name))
 
         self.run_task(work, finished)

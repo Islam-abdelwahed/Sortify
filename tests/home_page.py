@@ -2,10 +2,10 @@ import tempfile, os, sys, shutil
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 from datetime import datetime, timedelta
-import ui_theme as ui
+import ui
 tmp = Path(tempfile.mkdtemp())
 SET = {}
-ui.save_setting = lambda k, v: SET.__setitem__(k, v); ui.load_settings = lambda: dict(SET)
+ui.store.save_setting = lambda k, v: SET.__setitem__(k, v); ui.store.load_settings = lambda: dict(SET)
 import recent; recent.STORE = tmp / "recent.json"
 from organizer import faces, people, scan as S, trash, memory
 S.DATE_CACHE = tmp / "dates.json"; trash.INDEX = tmp / "trash.json"
@@ -37,23 +37,23 @@ for key in ("people", "trash", "settings"):
     print(f"  icon {key}: {type(w.pages.currentWidget()).__name__} | lit: {w.top.icons[key][0].isChecked()} | others off: {sum(b.isChecked() for b, _ in w.top.icons.values()) == 1}")
 if RENDER:
     w.open("find"); app.processEvents(); w.grab().save(str(out / "find_light.png"))
-w.settings_tab.q_theme.seg.buttons["dark"].click(); app.processEvents(); print("dark theme:", ui.mode, "| still on settings:", w.pages.currentWidget() is w.settings_tab)
+w.settings_page.q_theme.seg.buttons["dark"].click(); app.processEvents(); print("dark theme:", ui.theme.mode, "| still on settings:", w.pages.currentWidget() is w.settings_page)
 if RENDER:
     w.open("home"); app.processEvents(); w.grab().save(str(out / "home_dark.png"))
-w.settings_tab.q_theme.seg.buttons["light"].click(); app.processEvents()
+w.settings_page.q_theme.seg.buttons["light"].click(); app.processEvents()
 # a recent sort, made with drawn pictures
 d = tmp / "Trip photos"; d.mkdir()
 for i in range(30):
     im = Image.new("RGB", (320, 240), (30 + 7 * i, 200 - 5 * i, 90)); ex = im.getexif(); ex.get_ifd(0x8769)[0x9003] = (datetime(2024, 5, 1, 18) + timedelta(minutes=3 * i)).strftime("%Y:%m:%d %H:%M:%S"); im.save(d / f"IMG_{2000 + i}.jpg", exif=ex)
-w.open("sort"); w.sort.src.setText(str(d)); w.sort.dst.setText(str(tmp / "Sorted")); w.sort.to_settings(); w.sort.b_analyze.click(); w.sort.task.wait(120000)
+w.open("sort"); w.sort_page.src.setText(str(d)); w.sort_page.dst.setText(str(tmp / "Sorted")); w.sort_page.to_settings(); w.sort_page.b_analyze.click(); w.sort_page.task.wait(120000)
 for _ in range(20): app.processEvents()
-key = w.sort.events[0].key; w.sort.event_names[key] = "Sea"; w.sort.replan()
-print("bar locked while busy: n/a now | analysed:", len(w.sort.items), "| recent:", len(recent.load()))
+key = w.sort_page.events[0].key; w.sort_page.event_names[key] = "Sea"; w.sort_page.replan()
+print("bar locked while busy: n/a now | analysed:", len(w.sort_page.items), "| recent:", len(recent.load()))
 w.open("home"); app.processEvents()
 links = [w.home.recent_rows.itemAt(i).layout().itemAt(0).widget() for i in range(w.home.recent_rows.count())]
 print("home shows recent:", vis(w.home.recent_card), [b.text() for b in links])
-w.sort.src.setText(""); w.sort.dst.setText(""); w.sort.assets = None; w.sort.event_names.clear()
-links[0].click(); w.sort.task.wait(120000)
+w.sort_page.src.setText(""); w.sort_page.dst.setText(""); w.sort_page.assets = None; w.sort_page.event_names.clear()
+links[0].click(); w.sort_page.task.wait(120000)
 for _ in range(20): app.processEvents()
-print("reopened: on sort page:", w.pages.currentWidget() is w.page_of["sort"], "| result step:", w.sort.flow.currentIndex() == 3, "| items:", len(w.sort.items), "| name back:", w.sort.event_names == {key: "Sea"}, "| folders:", [e.folder for e in w.sort.events])
+print("reopened: on sort page:", w.pages.currentWidget() is w.page_of["sort"], "| result step:", w.sort_page.flow.currentIndex() == 3, "| items:", len(w.sort_page.items), "| name back:", w.sort_page.event_names == {key: "Sea"}, "| folders:", [e.folder for e in w.sort_page.events])
 w.close(); shutil.rmtree(tmp, ignore_errors=True); print("closed")

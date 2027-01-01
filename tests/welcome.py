@@ -4,9 +4,9 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.par
 from pathlib import Path
 out = Path(sys.argv[1]); out.mkdir(exist_ok=True); tmp = Path(tempfile.mkdtemp())
 import lang
-import ui_theme as ui
+import ui
 saved = {}
-ui.save_setting = lambda k, v: saved.__setitem__(k, v); ui.load_settings = lambda: dict(saved)
+ui.store.save_setting = lambda k, v: saved.__setitem__(k, v); ui.store.load_settings = lambda: dict(saved)
 import recent; recent.STORE = tmp / "r.json"
 from organizer import faces, people, trash, memory
 faces.CACHE_DIR = tmp; faces.THUMB_DIR = tmp / "th"; faces.load_me_refs = lambda: []; people.load_names = lambda: []; trash.INDEX = tmp / "t.json"
@@ -16,7 +16,7 @@ L.FILE = tmp / "l.json"; L.due = lambda: False
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
 app = QApplication([]); app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if lang.RTL else Qt.LayoutDirection.LeftToRight); ui.apply_theme(app, "light")
-import app as A, welcome
+import app as A; from pages import welcome
 def spin():
     for _ in range(5): app.processEvents()
 def window():

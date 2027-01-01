@@ -3,8 +3,8 @@ import sys, os, tempfile, time
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 tmp = Path(tempfile.mkdtemp())
-import lang, ui_theme as ui, app_log
-ui.save_setting = lambda k, v: None; ui.load_settings = lambda: {}
+import lang, ui, app_log
+ui.store.save_setting = lambda k, v: None; ui.store.load_settings = lambda: {}
 logged = []; app_log.write = lambda m: logged.append(m)
 import recent; recent.STORE = tmp / "r.json"
 from organizer import faces, people, trash, memory, scan
@@ -44,9 +44,9 @@ class Running:
 f.task = Running(); w.top.b_home.click(); app.processEvents(); print("job running: leaves without asking:", w.shown == "home" and n() == 4, "| not reset:", f.holds_result()); tile("find"); print("   opened from home while running: not reset:", f.holds_result()); f.task = None
 # the cleaning page on its result
 answer[0] = QMessageBox.StandardButton.No; w.top.b_home.click(); app.processEvents(); answer[0] = QMessageBox.StandardButton.Yes; w.top.b_home.click(); app.processEvents(); n0 = n()
-tile("clean"); c = w.clean_tab; c.go(1); w.top.b_home.click(); app.processEvents(); print("clean on the questions step: home without asking:", w.shown == "home" and n() == n0)
+tile("clean"); c = w.clean_page; c.go(1); w.top.b_home.click(); app.processEvents(); print("clean on the questions step: home without asking:", w.shown == "home" and n() == n0)
 tile("clean"); c.go(2); w.top.b_back.click(); app.processEvents(); print("clean on the result: back is a step back, no question:", c.step == 1 and n() == n0)
 c.go(2); answer[0] = QMessageBox.StandardButton.No; w.top.b_home.click(); app.processEvents(); print("   home from the result: asks:", n() == n0 + 1, "| No: stays on the result:", w.shown == "clean" and c.step == 2)
 answer[0] = QMessageBox.StandardButton.Yes; w.top.b_home.click(); app.processEvents(); print("   Yes: home, page at its first step:", w.shown == "home" and c.step == 0)
-tile("sort"); w.sort.go(2); w.top.b_home.click(); app.processEvents(); print("sort on its result: home without asking (it can be carried on from home):", w.shown == "home" and n() == n0 + 2)
+tile("sort"); w.sort_page.go(2); w.top.b_home.click(); app.processEvents(); print("sort on its result: home without asking (it can be carried on from home):", w.shown == "home" and n() == n0 + 2)
 w.close(); print("closed")

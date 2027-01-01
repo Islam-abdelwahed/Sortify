@@ -2,7 +2,7 @@
 
 Based on the Apple `DESIGN.md` from https://github.com/VoltAgent/awesome-design-md
 (`design-md/apple/DESIGN.md`), adapted to a Qt desktop app. The colours and the
-style sheet live in `ui_theme.py`; change them there, never inline in a page.
+style sheet live in `ui/theme.py`; change them there, never inline in a page.
 
 ## Principles
 
@@ -47,12 +47,17 @@ to one of them is a change to all of them.
 - A request about a control on one page ("make the back button an outline
   button", "give the copy button an arrow") means every page that has that kind
   of control. Find them all before changing any:
-  `app.py` (sort), `clean_tab.py`, `find_page.py`, `import_tab.py`,
-  `backup_tab.py`, `trash_page.py`, `memory_page.py`, `settings_tab.py`,
-  `licence_page.py`, `home_page.py`, `welcome.py`.
-- Build a control once, in `ui_theme.py`, and use it from there. Never style or
-  lay out a one-off on a page. If a page needs something the shared control
-  cannot do, extend the shared control.
+  every file in `pages/` (`sort`, `clean`, `find`, `phone_import`, `backup`,
+  `trash`, `people`, `settings`, `subscription`, `home`, `welcome`).
+- Build a control once, in the `ui/` package (`ui/controls.py`, or
+  `ui/photo_grid.py` for the picture grid), and use it as `ui.name`. Never
+  style or lay out a one-off on a page. If a page needs something the shared
+  control cannot do, extend the shared control.
+- A page that works in steps inherits `StepsPage` (`pages/steps_page.py`). The
+  title, the steps bar, the loading screen, the stop link and what happens on a
+  failure are built there and nowhere else: a page only builds one widget per
+  step and says which of its controls to lock while it works. To change how
+  steps, loading or results behave, change `StepsPage`.
 - One question, one place. A choice is asked once (copy or move lives on the
   button's arrow, not also as a settings question).
 - When a page is left out on purpose, say which and why in the report. Silence
@@ -121,11 +126,14 @@ And they move the same way:
 ## Before calling a UI change done
 
 1. Searched every page for the same kind of thing, and changed them all.
-2. Used or extended the shared control in `ui_theme.py`.
+2. Used or extended the shared control in `ui/`, or `StepsPage` for anything
+   about steps, loading and results.
 3. Checked Arabic and English.
 4. Removed what the change made redundant (an old button, a duplicate question,
    an unused translation).
-5. The report lists the pages changed and the pages left out, with the reason.
+5. `python tests/run.py` passes, and `python lang.py` reports nothing missing
+   or unused.
+6. The report lists the pages changed and the pages left out, with the reason.
 
 ## Don't
 

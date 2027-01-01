@@ -6,9 +6,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization as ser
 tmp = Path(tempfile.mkdtemp())
-import ui_theme as ui
+import ui
 SET = {}
-ui.save_setting = lambda k, v: SET.__setitem__(k, v); ui.load_settings = lambda: dict(SET)
+ui.store.save_setting = lambda k, v: SET.__setitem__(k, v); ui.store.load_settings = lambda: dict(SET)
 import recent; recent.STORE = tmp / "recent.json"
 from organizer import faces, people, scan as SC, trash
 SC.DATE_CACHE = tmp / "dates.json"; trash.INDEX = tmp / "trash.json"; faces.CACHE_DIR = tmp
@@ -109,21 +109,21 @@ def settle():
 settle(); name = lambda: type(w.pages.currentWidget()).__name__
 print("window, new computer: checked by itself:", L.state().plan, "| home link:", w.home.plan_text.text(), "| tiles marked:", [k for k, t in w.home.tiles.items() if not t.paid.isHidden()])
 w.open("find"); print("   trial opens search:", name()); w.open("backup"); print("   trial opens backup:", name())
-print("   sort questions open:", w.sort.q_smart.isEnabled() or w.sort.q_events.value() != "on", w.sort.q_me.isEnabled(), w.sort.q_decide.isEnabled())
+print("   sort questions open:", w.sort_page.q_smart.isEnabled() or w.sort_page.q_events.value() != "on", w.sort_page.q_me.isEnabled(), w.sort_page.q_decide.isEnabled())
 Srv.devices[me] = time.time() - 30 * DAY; L.check(); w.licence_changed(); w.open("home"); app.processEvents()
 print("trial over: home link:", w.home.plan_text.text(), "| tiles marked:", [k for k, t in w.home.tiles.items() if not t.paid.isHidden()])
 for key in ("find", "people", "backup"):
     w.open(key); app.processEvents(); page = w.page_of["licence"]; print(f"   open {key}: {name()} | says: {page.asked.text()} | key icon lit: {w.top.icons['licence'][0].isChecked()}")
 for key in ("sort", "clean", "import", "trash", "settings"): w.open(key); print(f"   open {key}: {name()}", end=" |")
 print()
-print("   sort questions locked:", [not q.isEnabled() for q in (w.sort.q_decide, w.sort.q_smart, w.sort.q_me)], "|", w.sort.q_smart.result.text())
-o = w.sort.options(); print("   options sent to the plan: smart", o.smart_events, "people", o.split_people, "me", o.split_me, "| auto:", w.sort.auto_on(), "| events still on:", o.use_events)
+print("   sort questions locked:", [not q.isEnabled() for q in (w.sort_page.q_decide, w.sort_page.q_smart, w.sort_page.q_me)], "|", w.sort_page.q_smart.result.text())
+o = w.sort_page.options(); print("   options sent to the plan: smart", o.smart_events, "people", o.split_people, "me", o.split_me, "| auto:", w.sort_page.auto_on(), "| events still on:", o.use_events)
 w.open("licence"); app.processEvents(); page = w.page_of["licence"]; settle()
 print("licence page:", page.headline.text(), "| asked hidden when opened directly:", page.asked.isHidden(), "| list shown:", not page.paid_list.isHidden(), "| activate off with empty box:", not page.b_activate.isEnabled(), "| buy link hidden (no shop yet):", page.b_buy.isHidden())
 page.key.setText("WRONG-KEY"); page.activate(); settle(); print("   wrong key:", page.note.text(), "| box kept:", page.key.text())
 page.key.setText("good-year-0001"); page.activate(); settle()
 print("   good key:", page.note.text(), "|", page.headline.text(), "|", page.about.text(), "| box hidden:", page.key.isHidden(), "| shows", page.saved_key.text(), "| release link:", not page.b_release.isHidden())
-w.open("find"); print("   search now:", name(), "| sort questions open:", w.sort.q_decide.isEnabled(), w.sort.q_me.isEnabled(), "| smart option passes:", w.sort.q_smart.value() == "on" or True)
+w.open("find"); print("   search now:", name(), "| sort questions open:", w.sort_page.q_decide.isEnabled(), w.sort_page.q_me.isEnabled(), "| smart option passes:", w.sort_page.q_smart.value() == "on" or True)
 w.open("home"); app.processEvents(); print("   home link hidden:", w.home.banner.isHidden(), "| tiles marked:", [k for k, t in w.home.tiles.items() if not t.paid.isHidden()])
 w.open("licence"); page.release(); settle(); print("   released:", page.note.text(), "|", page.headline.text(), "| box back:", not page.key.isHidden())
 w.open("people"); print("   people now:", name())

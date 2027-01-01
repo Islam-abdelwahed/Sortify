@@ -1,21 +1,20 @@
 """The people the program knows: name them, or have one forgotten."""
 from __future__ import annotations
 
-from lang import T
-
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QInputDialog, QListWidget, QListWidgetItem, QMenu, QMessageBox, QWidget
 
-import ui_theme as ui
+from lang import T
+import ui
 from organizer import memory
 
 PERSON = Qt.ItemDataRole.UserRole
 
 
-class MemoryPage(QWidget):
+class PeoplePage(QWidget):
     def __init__(self):
         super().__init__()
         self.setObjectName("page")

@@ -2,17 +2,16 @@
 Also the bar above every page, which leads back here."""
 from __future__ import annotations
 
-from lang import T
-
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
+from lang import T
 import licence
 import recent
-import ui_theme as ui
+import ui
 
 # key, icon, name, what it is for
 FEATURES = [

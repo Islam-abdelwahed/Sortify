@@ -1,7 +1,7 @@
 import sys, os, tempfile
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
-import ui_theme as ui
-ui.save_setting = lambda k, v: None; ui.load_settings = lambda: {}
+import ui
+ui.store.save_setting = lambda k, v: None; ui.store.load_settings = lambda: {}
 from PySide6.QtWidgets import QApplication, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QAbstractItemView
 from PySide6.QtCore import Qt
 app = QApplication([]); ui.apply_theme(app, "light")

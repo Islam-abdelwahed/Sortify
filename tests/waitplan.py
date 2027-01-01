@@ -1,6 +1,6 @@
 """For the older tests: a rebuild of the plan is waited for, with the window's event loop running."""
 import time
-import sort_page as SP
+import pages.sort as SP
 def install(A, app):
     real = SP.SortPage.replan
     def replan(self, then=None):

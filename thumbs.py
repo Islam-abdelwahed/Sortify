@@ -46,6 +46,6 @@ def _make(source: Path, thumb: Path) -> bool:
 
 def install() -> None:
     """Tell the photo grids where their pictures come from."""
-    import ui_theme as ui
+    import ui
 
-    ui.thumb_source = load
+    ui.set_thumb_source(load)

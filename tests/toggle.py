@@ -2,8 +2,8 @@ import sys, os
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent)); os.chdir(sys.path[0])
 from pathlib import Path
 out = Path(sys.argv[1]); out.mkdir(exist_ok=True)
-import lang, ui_theme as ui
-ui.save_setting = lambda k, v: None; ui.load_settings = lambda: {}
+import lang, ui
+ui.store.save_setting = lambda k, v: None; ui.store.load_settings = lambda: {}
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtGui import QColor
