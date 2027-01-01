@@ -10,9 +10,8 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QSplitter, QStyle,
-    QVBoxLayout, QWidget,
+    QDoubleSpinBox, QFileDialog, QHBoxLayout, QLineEdit, QListWidget,
+    QListWidgetItem, QMessageBox, QPushButton, QSplitter, QStyle,
 )
 
 from lang import T
@@ -77,16 +76,8 @@ class CleanPage(StepsPage):
         self.b_sorted = ui.kind(QPushButton(T("استخدم الفولدر اللي لسه مترتّب")), "quiet")  # shown after a sort
         self.b_sorted.clicked.connect(lambda: self.folder.setText(self.sorted_folder()))
         self.folder.textChanged.connect(self.offer_sorted)
-        nav1 = QHBoxLayout()
-        nav1.addWidget(self.b_next)
-        nav1.addWidget(self.b_sorted)
-        nav1.addStretch(1)
-        nav1.addWidget(self.b_undo)
-        step1 = QWidget()
-        step1.setObjectName("plain")
-        lay1 = QVBoxLayout(step1)
-        lay1.setContentsMargins(0, 6, 0, 0)
-        lay1.setSpacing(12)
+        nav1 = ui.bottom_row(self.b_next, self.b_sorted, end=[self.b_undo])
+        step1, lay1 = self.new_step()
         lay1.addWidget(ui.card(
             ui.label(T("اختار الفولدر اللي عايز تجرده. مفيش حاجة هتتنقل قبل ما تراجع النتيجة بنفسك."), "ask"),
             row, self.folder_err))
@@ -146,29 +137,15 @@ class CleanPage(StepsPage):
         self.choices = (self.q_scope, self.q_dupes, self.q_bursts, self.q_blur, self.q_short, self.q_dark, self.q_misc)
         for q in self.choices[1:]:
             q.changed.connect(self.rejudge)
-        body = QWidget()
-        body_lay = QVBoxLayout(body)
-        body_lay.setContentsMargins(0, 0, 8, 0)
-        body_lay.setSpacing(10)
+        scroll, body_lay = self.new_scroll()
         for q in self.choices:
             body_lay.addWidget(q)
         body_lay.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setObjectName("bare")
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(body)
         self.b_analyze = ui.kind(QPushButton(T("اجرد واعرض النتيجة")), "primary")
         self.b_analyze.setToolTip(T("بيفحص ويقترح بس. مفيش أي ملف بيتنقل في الخطوة دي."))
         self.b_analyze.clicked.connect(self.to_result)
-        nav2 = QHBoxLayout()
-        nav2.addWidget(self.b_analyze)
-        nav2.addStretch(1)
-        step2 = QWidget()
-        step2.setObjectName("plain")
-        lay2 = QVBoxLayout(step2)
-        lay2.setContentsMargins(0, 6, 0, 0)
-        lay2.setSpacing(10)
+        nav2 = ui.bottom_row(self.b_analyze)
+        step2, lay2 = self.new_step()
         lay2.addWidget(scroll, 1)
         lay2.addLayout(nav2)
 
@@ -187,21 +164,12 @@ class CleanPage(StepsPage):
         split.setStretchFactor(1, 1)
         ui.remember_split(split, "split_clean", [300, 850])
 
-        foot = QHBoxLayout()
-        self.total = QLabel("")
-        self.total.setObjectName("status")
+        self.total = ui.label("", "status", wrap=False)
         self.b_move = ui.kind(QPushButton(T("انقل المعلَّم لفولدر المراجعة")), "go")
         self.b_move.clicked.connect(self.move_selected)
         self.b_move.setEnabled(False)
-        foot.addWidget(self.b_move)
-        foot.addSpacing(10)
-        foot.addWidget(self.total, 1)
-        foot.addWidget(ui.thumb_slider(self.flat, "thumb_clean", 170, 66))
-        step3 = QWidget()
-        step3.setObjectName("plain")
-        lay3 = QVBoxLayout(step3)
-        lay3.setContentsMargins(0, 6, 0, 0)
-        lay3.setSpacing(10)
+        foot = ui.bottom_row(self.b_move, summary=self.total, end=[ui.thumb_slider(self.flat, "thumb_clean", 170, 66)])
+        step3, lay3 = self.new_step()
         lay3.addWidget(split, 1)
         lay3.addLayout(foot)
         self.set_pages(step1, step2, step3)

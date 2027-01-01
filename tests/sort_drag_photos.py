@@ -65,7 +65,7 @@ node = node_of(w2, "2024-07-10"); w2.sort_page.tree.setCurrentItem(node); app.pr
 for i in range(w2.sort_page.thumbs.count()):
     if w2.sort_page.thumbs.item(i).data(Qt.ItemDataRole.UserRole) in lone: w2.sort_page.thumbs.item(i).setSelected(True)
 from PySide6.QtWidgets import QMenu
-m = QMenu(); own = w2.sort_page.thumb_menu(m, w2.sort_page.thumbs.item(0)); back = [a for a in own if "رجّعها" in a.text()]
+m = QMenu(); own = w2.sort_page.thumb_menu(m, w2.sort_page.thumbs.item(0)); back = [a for a in own if a.text().startswith(__import__("lang").T("رجّعها لمكانها الأصلي{0}").split("{0}")[0])]
 print("menu offers putting back:", [a.text() for a in back]); own[back[0]](); settle(w2)
 print("put back:", where(w2, "LONE_0.jpg"), "| outing:", [e.folder for e in w2.sort_page.events][0], "| moved left:", len(w2.sort_page.moved))
 w2.sort_page.event_min.setValue(40); settle(w2); print("rules changed, the outing is gone: the shot dragged into it falls back to:", where(w2, "LONE_2.jpg"), "| no crash")

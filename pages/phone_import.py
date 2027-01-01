@@ -7,8 +7,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QListWidgetItem, QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from lang import T
@@ -52,14 +51,8 @@ class ImportPage(StepsPage):
         self.b_find.clicked.connect(self.find)
         self.find_err = ui.label("", "fieldError")
         self.find_err.hide()
-        nav1 = QHBoxLayout()
-        nav1.addWidget(self.b_find)
-        nav1.addStretch(1)
-        step1 = QWidget()
-        step1.setObjectName("plain")
-        lay1 = QVBoxLayout(step1)
-        lay1.setContentsMargins(0, 6, 0, 0)
-        lay1.setSpacing(12)
+        nav1 = ui.bottom_row(self.b_find)
+        step1, lay1 = self.new_step()
         lay1.addWidget(ui.card(
             ui.label(T("جهّز التليفون الأول:"), "ask"),
             ui.label(T("1.  وصّل التليفون (آيفون أو أندرويد) بالكمبيوتر بالكابل."), "plainText"),
@@ -166,14 +159,9 @@ class ImportPage(StepsPage):
         self.b_start.setText(T("ابدأ النسخ"))
         self.b_start.clicked.connect(self.start)
         self.b_start.changed.connect(lambda key: (self.q_mode.seg.set(key), self.mode_changed()))
-        nav2 = QHBoxLayout()
-        nav2.addWidget(self.b_start)
-        nav2.addStretch(1)
-        step2 = QWidget()
-        step2.setObjectName("plain")
-        lay2 = QVBoxLayout(step2)
-        lay2.setContentsMargins(0, 6, 0, 0)
-        lay2.setSpacing(10)
+        nav2 = ui.bottom_row(self.b_start)
+        # the questions scroll on a short screen; the button under them always stays in view
+        scroll2, lay2 = self.new_scroll()
         months_card = ui.card(
             self.phone_name,
             ui.label(T("علّم على الشهور اللي عايز تنسخها. اللي اتنسخ قبل كده في نفس فولدر الحفظ مش هيتنسخ تاني.")),
@@ -187,17 +175,7 @@ class ImportPage(StepsPage):
         lay2.addWidget(self.q_mode)
         self.q_mode.hide()
         lay2.addWidget(self.move_warn)
-        # the questions scroll on a short screen; the buttons under them always stay in view
-        scroll2 = QScrollArea()
-        scroll2.setObjectName("bare")
-        scroll2.setWidgetResizable(True)
-        scroll2.setWidget(step2)
-        scroll2.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        holder2 = QWidget()
-        holder2.setObjectName("plain")
-        hold_lay = QVBoxLayout(holder2)
-        hold_lay.setContentsMargins(0, 0, 0, 0)
-        hold_lay.setSpacing(10)
+        step2, hold_lay = self.new_step()
         hold_lay.addWidget(scroll2, 1)
         hold_lay.addLayout(nav2)
 
@@ -214,20 +192,12 @@ class ImportPage(StepsPage):
         b_open.clicked.connect(lambda: self.dest and QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.dest))))
         self.b_again = ui.kind(QPushButton(T("كمّل / استورد تاني")), "quiet")
         self.b_again.clicked.connect(lambda: self.go(1))
-        nav3 = QHBoxLayout()
-        nav3.addWidget(self.b_sort)
-        nav3.addWidget(b_open)
-        nav3.addWidget(self.b_again)
-        nav3.addStretch(1)
-        step3 = QWidget()
-        step3.setObjectName("plain")
-        lay3 = QVBoxLayout(step3)
-        lay3.setContentsMargins(0, 6, 0, 0)
-        lay3.setSpacing(10)
+        nav3 = ui.bottom_row(self.b_sort, b_open, self.b_again)
+        step3, lay3 = self.new_step()
         lay3.addWidget(ui.card(self.done_title, self.done_text, self.done_warn, self.failed_list))
         lay3.addLayout(nav3)
         lay3.addStretch(1)
-        self.set_pages(step1, holder2, step3)
+        self.set_pages(step1, step2, step3)
 
         self.folder.setText(ui.store.load_settings().get("import_dest", ""))
         self.go(0)

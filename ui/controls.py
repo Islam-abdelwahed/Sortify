@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QButtonGroup, QFrame, QHBoxLayout, QLabel, QCheckBox, QLayout,
     QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget, QMenu, QSizePolicy,
@@ -400,6 +400,34 @@ def remember_split(split, key: str, default: list[int]) -> None:
     split.setHandleWidth(12)
     split.setSizes(store.load_settings().get(key) or default)
     split.splitterMoved.connect(lambda *_: store.save_setting(key, split.sizes()))
+
+
+def bottom_row(main: QWidget, *beside: QWidget, summary: QLabel | None = None, end=()) -> QHBoxLayout:
+    """The row under a step or a result, the same on every page: the main button first, what
+    goes with it beside it, a line of text in the room between, and sliders or a far link
+    (an undo) at the other side."""
+    row = QHBoxLayout()
+    row.setObjectName("bottomRow")
+    row.setSpacing(10)
+    row.addWidget(main)
+    for widget in beside:
+        row.addWidget(widget)
+    if summary is not None:
+        row.addWidget(summary, 1)
+    else:
+        row.addStretch(1)
+    for widget in end:
+        row.addWidget(widget)
+    return row
+
+
+def cell_button(text: str, icon: QIcon | None = None) -> QPushButton:
+    """A small button that fits a row of a table or a tree."""
+    button = QPushButton(text)
+    button.setObjectName("cell")
+    if icon is not None:
+        button.setIcon(icon)
+    return button
 
 
 def steady_footer(summary: QLabel, button: QPushButton, widest_text: str) -> None:

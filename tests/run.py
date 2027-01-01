@@ -22,6 +22,7 @@ WANTS_FOLDER = {"clean_result", "copy_move_button", "find_copy_move", "find_step
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a failing check may print Arabic
     args = sys.argv[1:]
     save = None
     if "--save" in args:

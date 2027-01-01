@@ -14,7 +14,8 @@ from ui.theme import (  # noqa: F401
     ICON_TRASH, THEMES, apply_theme, c, glyph_icon,
 )
 from ui.controls import (  # noqa: F401
-    Choice, FieldError, Ring, Segmented, SplitButton, Steps, Toggle, browse, card, explain,
+    Choice, FieldError, Ring, Segmented, SplitButton, Steps, Toggle, bottom_row, browse, card,
+    cell_button, explain,
     folder_or_fail, header, kind, label, page_layout, remember_split, row_label, search_field,
     show_failure, steady_footer, sub, tidy_spins,
 )

@@ -13,7 +13,7 @@ is the same on every such page lives here, so a change to it is made once:
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 from lang import T
 import ui
@@ -66,6 +66,31 @@ class StepsPage(QWidget):
         lay.addWidget(self.load_hint)
         lay.addWidget(self.b_cancel, 0, Qt.AlignmentFlag.AlignHCenter)
         lay.addStretch(3)
+
+    @staticmethod
+    def new_step() -> tuple[QWidget, QVBoxLayout]:
+        """The empty body of one step and its layout, with the margins every step has."""
+        body = QWidget()
+        body.setObjectName("plain")
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(0, 6, 0, 0)
+        lay.setSpacing(10)
+        return body, lay
+
+    @staticmethod
+    def new_scroll() -> tuple[QScrollArea, QVBoxLayout]:
+        """A part of a step that scrolls on a short screen (its questions), and the layout to
+        fill. The bottom row goes under it, in the step itself, so it always stays in view."""
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(0, 0, 8, 0)  # room beside the scroll bar
+        lay.setSpacing(10)
+        scroll = QScrollArea()
+        scroll.setObjectName("bare")
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(body)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        return scroll, lay
 
     def set_pages(self, *pages: QWidget) -> None:
         """One widget per step, in order. The loading screen goes in before the last one."""

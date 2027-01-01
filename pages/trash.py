@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QHBoxLayout, QListWidgetItem, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QListWidgetItem, QMessageBox, QPushButton, QWidget
 
 from lang import T
 import ui
@@ -88,11 +88,8 @@ class TrashPage(QWidget):
         self.b_empty.clicked.connect(lambda: self.purge(self.rows()))
         self.b_restore = ui.kind(QPushButton(T("رجّع لمكانها")), "primary")
         self.b_restore.clicked.connect(self.restore)
-        foot = QHBoxLayout()
-        foot.addWidget(ui.thumb_slider(self.grid, "thumb_trash", 150, 66))
-        foot.addWidget(self.summary, 1)
-        foot.addWidget(self.b_empty)
-        foot.addWidget(self.b_restore)
+        foot = ui.bottom_row(self.b_restore, self.b_empty, summary=self.summary,
+                             end=[ui.thumb_slider(self.grid, "thumb_trash", 150, 66)])
         lay.addLayout(foot)
         self.grid.itemSelectionChanged.connect(self.sync)
         self.refresh()

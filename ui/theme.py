@@ -85,12 +85,7 @@ QFrame#card { background: @surface; border: 1px solid @border; border-radius: 18
 QFrame#card QLabel, QFrame#card QCheckBox, QFrame#card QRadioButton { background: transparent; }
 QFrame#sub { background: @raised; border: none; border-radius: 11px; }
 QFrame#sub QLabel { background: transparent; color: @muted; }
-QFrame#dupeGroup { border: none; border-bottom: 1px solid @border; border-radius: 0; background: transparent; }
-QFrame#dupeGroup QLabel { border: none; background: transparent; }
-QFrame#copy { border: 1px solid @border; border-radius: 11px; background: @surface; }
-QFrame#copy[best="true"] { border: 2px solid @focus; }
-QFrame#copy QLabel, QFrame#copy QCheckBox { border: none; background: transparent; }
-QLabel#bestTag { color: @accent; font-weight: 600; }
+QPushButton#cell { padding: 1px 8px; min-height: 0; }
 
 QPushButton { background: @pearl; border: 1px solid @border; border-radius: 11px; padding: 7px 14px; min-height: 20px; }
 QPushButton:hover { background: @raised; }

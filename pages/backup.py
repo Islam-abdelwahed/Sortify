@@ -5,10 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLineEdit, QListWidget, QPushButton, QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QListWidget, QPushButton, QWidget
 
 from lang import T
 import ui
@@ -64,14 +61,8 @@ class BackupPage(StepsPage):
         row2.addWidget(self.backup._browse)
         self.b_go = ui.kind(QPushButton(T("قارن")), "primary")
         self.b_go.clicked.connect(self.start)
-        nav1 = QHBoxLayout()
-        nav1.addWidget(self.b_go)
-        nav1.addStretch(1)
-        step1 = QWidget()
-        step1.setObjectName("plain")
-        lay1 = QVBoxLayout(step1)
-        lay1.setContentsMargins(0, 6, 0, 0)
-        lay1.setSpacing(12)
+        nav1 = ui.bottom_row(self.b_go)
+        step1, lay1 = self.new_step()
         lay1.addWidget(self.q_what)
         lay1.addWidget(ui.card(self.source_row, self.source_err, row2, self.backup_err))
         lay1.addLayout(nav1)
@@ -90,16 +81,8 @@ class BackupPage(StepsPage):
         b_open.clicked.connect(lambda: self.compared and QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.compared[2]))))
         b_again = ui.kind(QPushButton(T("مقارنة تانية")), "quiet")
         b_again.clicked.connect(lambda: self.go(0))
-        nav3 = QHBoxLayout()
-        nav3.addWidget(self.b_copy)
-        nav3.addWidget(b_open)
-        nav3.addWidget(b_again)
-        nav3.addStretch(1)
-        step3 = QWidget()
-        step3.setObjectName("plain")
-        lay3 = QVBoxLayout(step3)
-        lay3.setContentsMargins(0, 6, 0, 0)
-        lay3.setSpacing(10)
+        nav3 = ui.bottom_row(self.b_copy, b_open, b_again)
+        step3, lay3 = self.new_step()
         lay3.addWidget(ui.card(self.verdict, self.detail, self.caution))
         lay3.addWidget(self.missing_title)
         lay3.addWidget(self.missing_list, 1)

@@ -10,8 +10,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QFileDialog, QGridLayout, QHBoxLayout, QInputDialog,
     QLineEdit, QListWidgetItem, QMenu, QMessageBox, QHeaderView, QPushButton,
-    QScrollArea, QSpinBox, QSplitter, QStyle, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QSpinBox, QSplitter, QStyle, QTreeWidget, QTreeWidgetItem, QWidget,
 )
 
 from lang import T
@@ -87,15 +86,8 @@ class SortPage(StepsPage):
         self.b_next.clicked.connect(self.to_settings)
         self.b_undo = ui.kind(QPushButton(T("تراجع عن آخر تنفيذ في فولدر الناتج")), "quiet")
         self.b_undo.clicked.connect(self.undo)
-        nav1 = QHBoxLayout()
-        nav1.addWidget(self.b_next)
-        nav1.addStretch(1)
-        nav1.addWidget(self.b_undo)
-        step1 = QWidget()
-        step1.setObjectName("plain")
-        lay1 = QVBoxLayout(step1)
-        lay1.setContentsMargins(0, 6, 0, 0)
-        lay1.setSpacing(12)
+        nav1 = ui.bottom_row(self.b_next, end=[self.b_undo])
+        step1, lay1 = self.new_step()
         lay1.addWidget(ui.card(
             ui.label(T("اختار الفولدر اللي فيه الصور. مفيش حاجة هتتنقل قبل ما تشوف النتيجة وتوافق عليها."), "ask"),
             grid))
@@ -214,29 +206,15 @@ class SortPage(StepsPage):
         self.kept_answers = {"decide": self.q_decide, "library": self.q_library, "dates": self.q_dates,
                              **self.auto_choices}
         self._answers_ready = False
-        body = QWidget()
-        body_lay = QVBoxLayout(body)
-        body_lay.setContentsMargins(0, 0, 8, 0)
-        body_lay.setSpacing(10)
+        scroll, body_lay = self.new_scroll()
         for q in self.choices:
             body_lay.addWidget(q)
         body_lay.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setObjectName("bare")
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.b_analyze = ui.kind(QPushButton(T("حلّل واعرض النتيجة")), "primary")
         self.b_analyze.setToolTip(T("بيقرا الصور ويقترح التقسيم. مفيش أي ملف بيتنقل في الخطوة دي."))
         self.b_analyze.clicked.connect(self.to_result)
-        nav2 = QHBoxLayout()
-        nav2.addWidget(self.b_analyze)
-        nav2.addStretch(1)
-        step2 = QWidget()
-        step2.setObjectName("plain")
-        lay2 = QVBoxLayout(step2)
-        lay2.setContentsMargins(0, 6, 0, 0)
-        lay2.setSpacing(10)
+        nav2 = ui.bottom_row(self.b_analyze)
+        step2, lay2 = self.new_step()
         lay2.addWidget(scroll, 1)
         lay2.addLayout(nav2)
 
@@ -286,15 +264,8 @@ class SortPage(StepsPage):
         self.q_mode.changed.connect(self.sync_mode)
         self.q_mode.hide()  # asked once, on the button: the question keeps the answer, out of sight
         self.sync_mode()
-        nav3 = QHBoxLayout()
-        nav3.addWidget(self.b_apply)
-        nav3.addStretch(1)
-        nav3.addWidget(ui.thumb_slider(self.thumbs, "thumb_sort", 160))
-        step3 = QWidget()
-        step3.setObjectName("plain")
-        lay3 = QVBoxLayout(step3)
-        lay3.setContentsMargins(0, 6, 0, 0)
-        lay3.setSpacing(10)
+        nav3 = ui.bottom_row(self.b_apply, end=[ui.thumb_slider(self.thumbs, "thumb_sort", 160)])
+        step3, lay3 = self.new_step()
         lay3.addWidget(self.split, 1)
         lay3.addWidget(self.q_where)
         lay3.addLayout(nav3)
@@ -935,16 +906,15 @@ class SortPage(StepsPage):
             row = QHBoxLayout(cell)
             row.setContentsMargins(2, 1, 2, 1)
             row.setSpacing(4)
-            pick = QPushButton(f"📁 {Path(place).name or place}" if place else T("اختيار…"))
-            pick.setStyleSheet("padding: 1px 8px; min-height: 0;")
+            pick = ui.cell_button(Path(place).name or place, ui.glyph_icon(ui.ICON_FOLDER, 14)) if place \
+                else ui.cell_button(T("اختيار…"))
             pick.setToolTip(T("هيطلع في:\n{0}\n\nدوس عشان تغيّر المكان.").format(Path(place) / path.rsplit('/', 1)[-1]) if place
                             else T("هيروح فولدر الناتج. دوس عشان تختارله مكان تاني."))
             pick.clicked.connect(lambda _=False, p=path: self.pick_place(p))
             row.addWidget(pick, 1)
             if place:
-                drop = QPushButton("✕")
+                drop = ui.cell_button("✕")
                 drop.setFixedWidth(26)
-                drop.setStyleSheet("padding: 1px 0; min-height: 0;")
                 drop.setToolTip(T("رجّعه لفولدر الناتج"))
                 drop.clicked.connect(lambda _=False, p=path: self.pick_place(p, clear=True))
                 row.addWidget(drop)

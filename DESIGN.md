@@ -58,6 +58,8 @@ to one of them is a change to all of them.
   failure are built there and nowhere else: a page only builds one widget per
   step and says which of its controls to lock while it works. To change how
   steps, loading or results behave, change `StepsPage`.
+  `tests/step_pages_alike.py` fails when one of these pages is built differently
+  from the others; extend it when a new shared part is added.
 - One question, one place. A choice is asked once (copy or move lives on the
   button's arrow, not also as a settings question).
 - When a page is left out on purpose, say which and why in the report. Silence
@@ -73,6 +75,11 @@ Each row is the only way to make that thing.
   side; the arrow's menu switches copy and move, and the button's words say
   which. Every button that can do both is one of these. Where only one is
   possible the arrow is hidden (`set_switchable(False)`).
+- **Bottom row** (`ui.bottom_row`): the row under a step or a result. The main
+  button comes first, what goes with it sits beside it, a line of text takes
+  the room between, and the size sliders (or a far link such as an undo) are at
+  the other side. Never lay this row out by hand.
+- **A button inside a table or tree row**: `ui.cell_button`.
 - **Back** : one outline button (`"outline"`) in the top bar, on every page but
   home. It steps back inside a page with steps, then to the page before. No
   back buttons at the bottom of pages.
