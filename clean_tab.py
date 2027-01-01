@@ -21,7 +21,7 @@ import ui_theme as ui
 from organizer import apply as fileops
 from organizer import clean, faces
 
-MAX_FLAT = 800
+MAX_FLAT = 20000
 GROUPS_PER_PAGE = 60
 SHOT = Qt.ItemDataRole.UserRole
 
@@ -553,15 +553,15 @@ class CleanTab(QWidget):
         file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
         for shot, note in rows[:MAX_FLAT]:
             icon = video_icon if shot.asset.kind == "video" else file_icon
-            t = faces.thumb_path(shot.path) if shot.bytes else None
-            if t is not None and t.exists():
-                icon = QIcon(QPixmap(str(t)))
             item = QListWidgetItem(icon, self.describe(key, shot, note))
             item.setData(SHOT, id(shot))
             item.setToolTip(f"{shot.path}\nعلامة الصح = هيتنقل لفولدر المراجعة. دبل كليك للفتح، كليك يمين للنسخ والفتح.")
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if self.is_on(shot) else Qt.CheckState.Unchecked)
-            self.flat.addItem(item)
+            if shot.bytes:
+                self.flat.add_photo(item, shot.path)  # its picture is read when it comes on screen
+            else:
+                self.flat.addItem(item)
         if len(rows) > MAX_FLAT:
             self.flat.addItem(QListWidgetItem(f"… +{len(rows) - MAX_FLAT} (انقل دول الأول وبعدين اعمل جرد تاني)"))
         self._filling = False

@@ -21,7 +21,7 @@ from organizer.plan import _clean_name
 from organizer.scan import scan
 
 DATA = Qt.ItemDataRole.UserRole
-SHOWN = 1500  # photos drawn at once; copying still takes every result
+SHOWN = 20000  # photos drawn at once; copying still takes every result
 
 
 class FindPage(QWidget):
@@ -396,11 +396,10 @@ class FindPage(QWidget):
 
         self.photos.clear()
         for p in self.results[:SHOWN]:
-            t = faces.thumb_path(p)
-            item = QListWidgetItem(QIcon(str(t)) if t.exists() else QIcon(), p.name)
+            item = QListWidgetItem(ui.glyph_icon(ui.ICON_PHOTO, 48, ui.c["faint"]), p.name)
             item.setData(DATA, str(p))
             item.setToolTip(f"{p}\nدبل كليك للفتح، كليك يمين للنسخ والقص والحذف")
-            self.photos.addItem(item)
+            self.photos.add_photo(item, p)  # its picture is read when it comes on screen
 
         parts = []
         if chosen:

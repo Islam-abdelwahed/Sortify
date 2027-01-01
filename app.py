@@ -25,6 +25,7 @@ from find_page import FindPage
 from home_page import PAID_PAGES, HomePage, TopBar
 from settings_tab import SettingsTab
 import app_log
+import thumbs
 import licence
 import recent
 from licence_page import LicencePage
@@ -38,7 +39,7 @@ from organizer.decide import decide
 from organizer.plan import EVENTS, IN_EVENT, UNKNOWN_YEAR, Options, build_plan, find_events, summarize
 from organizer.scan import scan
 
-MAX_THUMBS = 600
+MAX_THUMBS = 20000  # rows of one folder; their pictures are only loaded when they come on screen
 apply_theme = ui.apply_theme
 EVENT_KEY = Qt.ItemDataRole.UserRole + 1
 
@@ -104,6 +105,7 @@ class MainWindow(QMainWindow):
         self.settings_tab = SettingsTab(Task)
         self.settings_tab.theme_wanted.connect(self.set_theme)
         ui.delete_handler = ask_delete
+        thumbs.install()
         self.home = HomePage()
         self.home.open_page.connect(self.open)
         self.home.open_recent.connect(self.open_recent)
@@ -1073,17 +1075,16 @@ class MainWindow(QMainWindow):
         for it in chosen[:MAX_THUMBS]:
             p = it.asset.primary.path
             icon = video_icon if it.asset.kind == "video" else file_icon
-            if it.asset.kind in ("image", "video"):
-                t = faces.thumb_path(p)
-                if t.exists():
-                    icon = QIcon(QPixmap(str(t)))
             label = p.name if it.people < 0 else f"{p.name}  [{it.people}]"
             if it.asset.kind == "video":
                 label = "▶ " + label
             entry = QListWidgetItem(icon, label)
             entry.setData(Qt.ItemDataRole.UserRole, str(p))
             entry.setToolTip(f"{p}\n{it.asset.taken}  ({it.asset.primary.date_source})\n→ {it.folder}")
-            self.thumbs.addItem(entry)
+            if it.asset.kind in ("image", "video"):
+                self.thumbs.add_photo(entry, p)  # its picture is read when it comes on screen
+            else:
+                self.thumbs.addItem(entry)
         if len(chosen) > MAX_THUMBS:
             self.thumbs.addItem(QListWidgetItem(f"… +{len(chosen) - MAX_THUMBS}"))
 

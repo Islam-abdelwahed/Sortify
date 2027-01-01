@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import threading
+from collections import OrderedDict, deque
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QDrag, QFont, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QDrag, QFont, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
@@ -727,6 +729,53 @@ class HintList(QListWidget):
             painter.end()
 
 
+# Where a photo's small picture comes from: thumb_source(path) -> QImage or None. The app sets it
+# at start-up (thumbs.py), so this module does not need to know how thumbnails are kept.
+thumb_source = None
+KEEP_PICTURES = 900  # pictures a grid holds at once; the ones scrolled far away give their memory back
+
+
+class ThumbLoader(QObject):
+    """Reads thumbnails on one background thread, the most recently asked for first, since
+    those are the ones on screen now. One loader serves every grid."""
+
+    ready = Signal(str, QImage)  # the path, and its picture (a null one when there is none)
+
+    def __init__(self):
+        super().__init__()
+        self._wanted: deque[str] = deque()
+        self._wake = threading.Condition()
+        threading.Thread(target=self._work, name="thumbnails", daemon=True).start()
+
+    def ask(self, paths: list[str]) -> None:
+        """Load these next; whatever was waiting and is not among them is dropped."""
+        with self._wake:
+            self._wanted = deque(paths)
+            self._wake.notify()
+
+    def _work(self) -> None:
+        while True:
+            with self._wake:
+                while not self._wanted:
+                    self._wake.wait()
+                path = self._wanted.popleft()
+            try:
+                image = thumb_source(path) if thumb_source else None
+            except Exception:
+                image = None
+            self.ready.emit(path, image if image is not None else QImage())
+
+
+_loader = None
+
+
+def thumb_loader() -> ThumbLoader:
+    global _loader
+    if _loader is None:
+        _loader = ThumbLoader()
+    return _loader
+
+
 PHOTO_MIME = "application/x-sortify-photos"  # the paths of dragged photos, one to a line
 
 
@@ -803,6 +852,116 @@ class PhotoGrid(HintList):
         self.customContextMenuRequested.connect(self._menu)
         self.count_tag = SelectionCount(self)
         self.can_drag = False
+        # Pictures are loaded for the photos on screen, as in Explorer, and more as the grid scrolls.
+        self._lazy: dict[str, QListWidgetItem] = {}  # path -> the item still showing its placeholder
+        self._shown: OrderedDict[str, tuple] = OrderedDict()  # path -> (item, placeholder), oldest first
+        self._failed: set[str] = set()  # files that gave no picture: not asked for again
+        self._look = QTimer(self)
+        self._look.setSingleShot(True)
+        self._look.setInterval(40)
+        self._look.timeout.connect(self.load_visible)
+        self.verticalScrollBar().valueChanged.connect(lambda _v: self._look.start())
+        self.verticalScrollBar().rangeChanged.connect(lambda _a, _b: self._look.start())
+        thumb_loader().ready.connect(self._picture_ready)
+        self.setLayoutMode(QListWidget.LayoutMode.Batched)  # thousands of photos are laid out in steps
+        self.setBatchSize(400)
+
+    def add_photo(self, item: QListWidgetItem, path) -> None:
+        """Add *item*, whose picture is the thumbnail of the file at *path*. The item keeps the
+        icon it has until its picture is needed and read."""
+        self.addItem(item)
+        self._lazy[str(path)] = item
+        self._look.start()
+
+    def clear(self) -> None:
+        self._lazy.clear()
+        self._shown.clear()
+        super().clear()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._look.start()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._look.start()
+
+    def _on_screen(self, ahead: int = 1) -> list[QListWidgetItem]:
+        """The items in view and *ahead* screens below, found by probing the grid's cells."""
+        area, cell = self.viewport().rect(), self.gridSize()
+        if not cell.isValid() or cell.isEmpty():
+            cell = QSize(self.iconSize().width() + 26, self.iconSize().height() + 44)
+        found, seen = [], set()
+        y = cell.height() // 2
+        while y < area.height() * (1 + ahead):
+            x = cell.width() // 2
+            row_has = False
+            while x < area.width():
+                item = self.itemAt(QPoint(x, y)) if y < area.height() else self._item_below(x, y)
+                if item is not None and id(item) not in seen:
+                    seen.add(id(item))
+                    found.append(item)
+                    row_has = True
+                x += cell.width()
+            if not row_has and y >= area.height():
+                break
+            y += cell.height()
+        return found
+
+    def _item_below(self, x: int, y: int):
+        index = self.indexAt(QPoint(x, y))  # indexAt also answers for points past the viewport's edge
+        return self.item(index.row()) if index.isValid() else None
+
+    def load_visible(self) -> None:
+        if not self._lazy or not self.isVisible():
+            return
+        wanted = []
+        for item in self._on_screen():
+            path = self._lazy_path(item)
+            if path and path not in self._failed:
+                wanted.append(path)
+        if wanted:
+            thumb_loader().ask(wanted)
+
+    def _lazy_path(self, item) -> str | None:
+        """The path *item* is still waiting for a picture of, or None."""
+        path = self._path(item)
+        key = str(path) if path is not None else ""
+        return key if key and self._lazy.get(key) is item else None
+
+    def _picture_ready(self, path: str, image: QImage) -> None:
+        item = self._lazy.get(path)
+        if item is None:
+            return  # another grid's photo, or one that left this grid meanwhile
+        if image.isNull():
+            self._failed.add(path)
+            return
+        del self._lazy[path]
+        self._shown[path] = (item, item.icon())
+        self._set_icon(item, QIcon(QPixmap.fromImage(image)))
+        if len(self._shown) > KEEP_PICTURES:
+            self._forget_far()
+
+    def _forget_far(self) -> None:
+        """Give back the pictures loaded longest ago that are not on screen now."""
+        near = {id(item) for item in self._on_screen()}
+        for path in list(self._shown):
+            if len(self._shown) <= KEEP_PICTURES * 3 // 4:
+                break
+            item, placeholder = self._shown[path]
+            if id(item) in near:
+                continue
+            del self._shown[path]
+            self._set_icon(item, placeholder)
+            self._lazy[path] = item
+
+    def _set_icon(self, item, icon) -> None:
+        """Change a picture without telling the page an item changed: nothing the user set did."""
+        held = self.blockSignals(True)
+        try:
+            item.setIcon(icon)
+        finally:
+            self.blockSignals(held)
 
     def enable_drag(self) -> None:
         """Let the selected photos be dragged out of the grid, onto something that takes them."""
