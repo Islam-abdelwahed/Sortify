@@ -19,6 +19,15 @@ when an answer is turned on that needs something not read yet. A new question
 or a new measurement goes through `needs()`, and `tests/*_reads_what_is_asked.py`
 counts what was opened.
 
+**A change to a result works out only what changed.** What is worked out by looking at
+every photo (outings, look-alikes, copies, counts) is kept for as long as the analysis
+is on screen (`plan.Memo`, `clean.Memo`), and a drag, a merge, a name, a click or a move
+applies the decision to it. Anything that compares every photo with every other runs off
+the window's thread, in blocks, says how far it is and can be stopped.
+`tests/*_reads_nothing.py`, `tests/*_without_reading.py` and
+`tests/smart_outings_as_before.py` count what was read and compare the result with one
+built from nothing.
+
 ## Where things are
 
 - `app.py` – the window, its pages and the way between them.

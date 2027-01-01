@@ -40,8 +40,27 @@ def mb(n: int) -> str:
     return f"{n / 1048576:.1f} MB" if n >= 104858 else f"{n / 1024:.0f} KB"
 
 
+def faces_known(shots: list) -> dict:
+    """path -> faces, for the shots whose faces the sorting or people pages already found."""
+    from organizer import faces
+
+    cache = faces.FaceCache().data
+    out = {}
+    for s in shots:
+        if s.asset.kind == "image":
+            try:
+                found = cache.get(faces.file_id(s.path), 0)
+            except OSError:
+                continue
+            if found != 0:
+                out[s.path] = found
+    return out
+
+
 class CleanPage(StepsPage):
     """Stock-take and clean: the folder, what to look for, then what was found to review."""
+
+    judged = None  # clean.Memo of the stock-take in view: what comparing its photos worked out
 
     def __init__(self):
         super().__init__(
@@ -267,12 +286,23 @@ class CleanPage(StepsPage):
         needs = self.needs()
         self.reset()
 
+        opts, memo = self.options(), clean.Memo()
+
         def work(progress, cancelled):
-            return clean.inspect(root, recursive=recursive, progress=progress, cancelled=cancelled,
-                                 images=needs[0], videos=needs[1], durations=needs[2]), cancelled()
+            shots = clean.inspect(root, recursive=recursive, progress=progress, cancelled=cancelled,
+                                  images=needs[0], videos=needs[1], durations=needs[2])
+            found = {}
+            if shots and not cancelled():
+                # the comparing of every photo with the others is done here, off the window's
+                # thread; what it works out is kept, so judging on the window is quick
+                progress(T("بيجهّز النتيجة…"), 0, 0)
+                found = faces_known(shots)
+                clean.judge(shots, opts, found, memo)
+            return shots, cancelled(), found
 
         def finished(result):
-            shots, was_cancelled = result
+            shots, was_cancelled, found = result
+            self.judged, self._faces, self._faces_for = memo, found, shots
             if was_cancelled:
                 self.status.setText(T("اتوقف. اللي اتفحص محفوظ، اضغط جرد تاني للتكملة."))
                 return
@@ -290,7 +320,10 @@ class CleanPage(StepsPage):
 
     def drop_missing(self):
         """Photos were deleted from this page: they leave the stock-take too."""
+        same_faces = getattr(self, "_faces_for", None) is self.shots
         self.shots = [s for s in self.shots if s.path.exists()]
+        if same_faces:
+            self._faces_for = self.shots  # the faces found for them still hold: they are not looked up again
         if self.shots:
             self.rejudge()
         else:
@@ -303,7 +336,7 @@ class CleanPage(StepsPage):
         if not self.shots:
             return
         keep_row = max(self.cats.currentRow(), 0)
-        self.report = clean.judge(self.shots, self.options(), self.known_faces())
+        self.report = clean.judge(self.shots, self.options(), self.known_faces(), self.judged)
         by_id = {id(s): s for s in self.shots}
         for g in self.report.dupes + self.report.bursts:  # re-apply "keep this one instead"
             for s in g.shots:
@@ -346,14 +379,14 @@ class CleanPage(StepsPage):
         group = self.shown.get(id(shot), (key, "", None, 0))[2]
         return self.choice.get((key, id(shot)), group is None or shot is not group.best)
 
-    def photo_items(self) -> list[QListWidgetItem]:
-        return [item for item in (self.flat.item(i) for i in range(self.flat.count()))
-                if item.data(SHOT) in self.shown]
+    def selected_ids(self) -> set:
+        """The photos selected in the section in view, asked of the list once and not of every photo."""
+        return {item.data(SHOT) for item in self.flat.selectedItems()}
 
     def going(self) -> list[clean.Shot]:
         """The photos of the section in view that the main button would move now."""
-        rescue = self.rescuing()
-        return [self.by_id[item.data(SHOT)] for item in self.photo_items() if item.isSelected() != rescue]
+        rescue, selected = self.rescuing(), self.selected_ids()
+        return [self.by_id[shot] for shot in self.shown if (shot in selected) != rescue]
 
     def select_decided(self):
         """Select, in the section in view, what stands for its decisions in the button's mode:
@@ -381,9 +414,9 @@ class CleanPage(StepsPage):
         key = self.current_key()
         if self._filling or key is None:
             return
-        rescue = self.rescuing()
-        for item in self.photo_items():
-            self.choice[(key, item.data(SHOT))] = item.isSelected() != rescue
+        rescue, selected = self.rescuing(), self.selected_ids()
+        for shot in self.shown:
+            self.choice[(key, shot)] = (shot in selected) != rescue
         self.update_total()
 
     def mode_changed(self, *_):
@@ -394,12 +427,12 @@ class CleanPage(StepsPage):
     def suggest_again(self):
         """Forget what the user selected in this section and select the program's suggestion."""
         key = self.current_key()
-        for item in self.photo_items():
-            self.choice.pop((key, item.data(SHOT)), None)
+        for shot in self.shown:
+            self.choice.pop((key, shot), None)
         self.select_decided()
 
     def update_total(self):
-        going, shown = self.going(), len(self.photo_items())
+        going, shown = self.going(), len(self.shown)
         files = sum(len(s.asset.members) for s in going)
         self.total.setText("" if not shown else T("هيتنقل من القسم ده: {0} صورة/فيديو ({1} ملف) — {2}، وهيفضل {3}").format(
             len(going), files, mb(sum(s.total_bytes for s in going)), shown - len(going)))
@@ -409,19 +442,7 @@ class CleanPage(StepsPage):
     def known_faces(self) -> dict:
         """Faces already found by the sorting or people pages, if any. Never analyses anything here."""
         if getattr(self, "_faces_for", None) is not self.shots:
-            from organizer import faces
-
-            cache = faces.FaceCache().data
-            self._faces = {}
-            for s in self.shots:
-                if s.asset.kind == "image":
-                    try:
-                        found = cache.get(faces.file_id(s.path), 0)
-                    except OSError:
-                        continue
-                    if found != 0:
-                        self._faces[s.path] = found
-            self._faces_for = self.shots
+            self._faces, self._faces_for = faces_known(self.shots), self.shots
         return self._faces
 
     # ------------------------------------------------------------- display
@@ -520,7 +541,7 @@ class CleanPage(StepsPage):
             return
         dest = self.root / clean.REVIEW_DIR
         files = sum(len(s.asset.members) for s in chosen)
-        stay = len(self.photo_items()) - len(chosen)
+        stay = len(self.shown) - len(chosen)
         ok = QMessageBox.question(
             self, T("تأكيد"),
             T("من قسم «{0}»: هيتنقل {1} ملف ({2}) إلى:\n{3}\nوهيفضل في مكانه {4}.\n\n"

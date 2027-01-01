@@ -68,6 +68,7 @@ class Shot:
     hash: np.ndarray | None = None  # 4 x uint64
     duration: float | None = None  # videos, seconds
     readable: bool = True
+    sha1: str = ""  # of the main file, once copies were looked for: judging again does not read the file again
 
     @property
     def path(self) -> Path:
@@ -352,7 +353,34 @@ def _pick_best(group: list[Shot], exact: bool) -> tuple[Shot, str]:
     return best, T("، ").join(reasons) or T("كلهم قريبين من بعض؛ دي صاحبة الاسم الأصلي")
 
 
-def find_dupes(shots: list[Shot], distance: int) -> list[DupeGroup]:
+@dataclass
+class Memo:
+    """What judging works out by comparing every photo with every other, kept from one judging of
+    a stock-take to the next: an answer changed or photos moved away must not compare them all again."""
+    alike: dict = field(default_factory=dict)  # distance -> (the shots compared, the pairs that look alike)
+
+
+def _alike(shots: list[Shot], idx: list[int], distance: int, memo: Memo | None) -> list[tuple[int, int]]:
+    """Pairs of places in *shots* that are almost the same picture and the same shape."""
+    ids = [id(shots[i]) for i in idx]
+    kept = memo.alike.get(distance) if memo is not None else None
+    if kept is not None and kept[0].issuperset(ids):
+        # the same shots, or fewer of them: whether two look alike does not depend on the others
+        place = {sid: i for sid, i in zip(ids, idx)}
+        return [(place[a], place[b]) for a, b in kept[1] if a in place and b in place]
+    hashes = np.stack([shots[i].hash for i in idx])
+    ratio = np.array([shots[i].width / shots[i].height for i in idx])
+    pairs = []
+    for a in range(len(idx) - 1):
+        diff = np.bitwise_count(hashes[a + 1:] ^ hashes[a]).sum(axis=1)
+        shape_ok = np.abs(ratio[a + 1:] - ratio[a]) <= 0.03 * ratio[a]
+        pairs.extend((a, a + 1 + int(b)) for b in np.nonzero((diff <= distance) & shape_ok)[0])
+    if memo is not None:
+        memo.alike[distance] = (frozenset(ids), [(ids[a], ids[b]) for a, b in pairs])
+    return [(idx[a], idx[b]) for a, b in pairs]
+
+
+def find_dupes(shots: list[Shot], distance: int, memo: Memo | None = None) -> list[DupeGroup]:
     parent = list(range(len(shots)))
 
     def root(i):
@@ -375,7 +403,9 @@ def find_dupes(shots: list[Shot], distance: int) -> list[DupeGroup]:
             seen: dict[str, int] = {}
             for i in same:
                 try:
-                    sha[i] = _file_sha1(shots[i].path)
+                    if not shots[i].sha1:
+                        shots[i].sha1 = _file_sha1(shots[i].path)
+                    sha[i] = shots[i].sha1
                 except OSError:
                     continue
                 if sha[i] in seen:
@@ -385,13 +415,8 @@ def find_dupes(shots: list[Shot], distance: int) -> list[DupeGroup]:
     # look-alike photos: almost the same picture and the same shape
     idx = [i for i, s in enumerate(shots) if s.asset.kind == "image" and s.hash is not None and s.height]
     if len(idx) > 1 and distance >= 0:  # a negative distance = identical files only
-        hashes = np.stack([shots[i].hash for i in idx])
-        ratio = np.array([shots[i].width / shots[i].height for i in idx])
-        for a in range(len(idx) - 1):
-            diff = np.bitwise_count(hashes[a + 1:] ^ hashes[a]).sum(axis=1)
-            shape_ok = np.abs(ratio[a + 1:] - ratio[a]) <= 0.03 * ratio[a]
-            for b in np.nonzero((diff <= distance) & shape_ok)[0]:
-                join(idx[a], idx[a + 1 + int(b)])
+        for i, j in _alike(shots, idx, distance, memo):
+            join(i, j)
 
     groups: dict[int, list[int]] = {}
     for i in range(len(shots)):
@@ -450,7 +475,8 @@ def find_bursts(shots: list[Shot], opts: Options, skip: set[int], faces: dict | 
     return out
 
 
-def judge(shots: list[Shot], opts: Options, faces: dict | None = None) -> Report:
+def judge(shots: list[Shot], opts: Options, faces: dict | None = None, memo: Memo | None = None) -> Report:
+    """*memo*: what an earlier judging of these shots, or of more of them, worked out."""
     rep = Report(shots)
     for s in shots:
         kind = s.asset.kind
@@ -485,7 +511,7 @@ def judge(shots: list[Shot], opts: Options, faces: dict | None = None) -> Report
         rep.misc = []
     rep.blurry.sort(key=lambda s: s.sharp)
     rep.short.sort(key=lambda s: s.duration)
-    rep.dupes = find_dupes(shots, opts.dupe_distance) if opts.want_dupes else []
+    rep.dupes = find_dupes(shots, opts.dupe_distance, memo) if opts.want_dupes else []
     if opts.want_bursts:
         rep.bursts = find_bursts(shots, opts, {id(s) for g in rep.dupes for s in g.shots}, faces)
     return rep

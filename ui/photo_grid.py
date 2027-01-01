@@ -159,6 +159,18 @@ class HintList(QListWidget):
     _cell: QSize | None = None  # the size a grid cell was asked to be, before it is widened
     _columns = 1  # how many cells fit in a row now
     sticky = False  # selectable(view, sticky=True) sets it: a click adds or takes one item
+
+    def clear(self) -> None:
+        """Empty the list. Qt takes the items out one at a time and says the selection changed
+        for every selected one; with thousands selected that is the whole wait, so the selection
+        is dropped first, quietly, and said to have changed once."""
+        had = bool(self.selectionModel() and self.selectionModel().hasSelection())
+        quiet = self.blockSignals(True)
+        self.clearSelection()
+        super().clear()
+        self.blockSignals(quiet)
+        if had:
+            self.itemSelectionChanged.emit()
     _pressed_photo = False  # the mouse went down on an item, not on the space between
 
     def selectionCommand(self, index, event=None):
