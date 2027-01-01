@@ -274,7 +274,18 @@ def natural_name(name: str) -> list:
 
 def name_date(path: Path) -> datetime | None:
     """A date written in the file's name, or None. Midday when the name has no time."""
-    stem = path.stem
+    found = _name_date(path.stem)
+    return found[0] if found else None
+
+
+def name_has_hour(path: Path) -> bool:
+    """False when the name gives the day only, so the midday in name_date is a stand-in."""
+    found = _name_date(path.stem)
+    return bool(found and found[1])
+
+
+def _name_date(stem: str) -> tuple[datetime, bool] | None:
+    """(the date in a file name, whether the name also gave the time)."""
     latest = datetime.now() + timedelta(days=2)
     for rx in _NAME_DATES:
         for m in rx.finditer(stem):
@@ -284,7 +295,7 @@ def name_date(path: Path) -> datetime | None:
             except ValueError:
                 continue
             if NAME_DATE_FROM <= dt <= latest:  # a date still to come is a number, not a date
-                return dt
+                return dt, len(parts) == 6
     m = _NAME_STAMP.search(stem)
     if m:
         try:
@@ -292,7 +303,7 @@ def name_date(path: Path) -> datetime | None:
         except (OverflowError, OSError, ValueError):
             return None
         if datetime(2005, 1, 1) <= dt <= latest:
-            return dt
+            return dt, True
     return None
 
 

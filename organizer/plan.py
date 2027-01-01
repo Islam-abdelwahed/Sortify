@@ -25,7 +25,7 @@ from pathlib import Path
 from .faces import count_people, is_me, main_print, owner_print
 from .scene import nature_share
 from .places import place_of
-from .scan import Asset
+from .scan import Asset, name_has_hour
 
 EVENTS = "1 - Events"
 ONE = "2 - One person"
@@ -141,6 +141,7 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
         for e in events:
             e.reliable = any(a.taken and a.primary.date_source in RELIABLE_DATES for a in e.assets)
 
+    _join_day_only_shots(assets, opts, events)
     per_day: dict[date, int] = defaultdict(int)
     for e in events:
         if e.reliable:
@@ -169,6 +170,27 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
                 name += f" {start:%H-%M}"
         e.folder = f"{name} ({len(e.assets)})"
     return events
+
+
+def _join_day_only_shots(assets: list[Asset], opts: Options, events: list[Event]) -> None:
+    """A shot whose name gives the day but not the hour (a chat app's IMG-20240501-WA0001) joins
+    that day's outing. Its midday time is a stand-in, so the time rules cannot place it.
+
+    Only when the day has one outing: with two, nothing says which one it was."""
+    on_day: dict[date, list[Event]] = defaultdict(list)
+    for e in events:
+        if e.reliable:
+            on_day[e.day].append(e)
+    claimed = {id(a) for e in events for a in e.assets}
+    for a in assets:
+        if id(a) in claimed or a.kind not in ("image", "video") or a.taken is None \
+                or a.primary.date_source != "name" or a.primary.is_screenshot \
+                or a.primary.path in opts.already_there or name_has_hour(a.primary.path) \
+                or _old_outing(a, opts) is not None:
+            continue
+        found = on_day.get(a.taken.date(), [])
+        if len(found) == 1 and found[0].accepted:
+            found[0].assets.append(a)
 
 
 def _old_outing(a: Asset, opts: Options) -> str | None:
