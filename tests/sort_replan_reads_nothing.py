@@ -79,8 +79,9 @@ fewer = [a for a in assets if a.primary.path != some[0]]
 ev2, got, fresh, n = both(base, memo, fewer)
 check("one shot deleted: same plan as from nothing, and it is not in it", got == fresh and str(some[0]) not in {p for p, *_ in got})
 # big folders do not keep every look in memory
-memo.looks.update({Path(f"X:/more/{i}"): None for i in range(plan.KEEP_LOOKS)}); memo.trim()
-check("past the limit the looks are let go", not memo.looks)
+for i in range(plan.KEEP_LOOKS): memo.looks[Path(f"X:/more/{i}")] = None
+memo.trim()
+check("past the limit the looks are let go", len(memo.looks) == 0)
 ev2, got, fresh, n = both(replace(base, event_names={keys[0]: "After"}), memo, fewer)
 check("and a name still looks at no picture", n == 0 and got == fresh, n)
 sys.exit(1 if wrong else 0)

@@ -23,6 +23,7 @@ from pages.steps_page import StepsPage
 from organizer import apply as fileops
 from organizer import faces, library, people, scene, vision
 from organizer.decide import decide
+from organizer.smart import Stopped
 from organizer.plan import EVENTS, IN_EVENT, UNKNOWN_YEAR, Memo, Options, build_plan, find_events, summarize
 from organizer.scan import scan
 
@@ -48,6 +49,7 @@ class SortPage(StepsPage):
         self.plan_job = None  # the Task building a plan, while one is
         self._plan_again = False  # something changed while it ran: its plan is already out of date
         self._plan_then = []  # what to do once the new plan is on screen
+        self.b_cancel.clicked.connect(lambda: self.plan_job and self.plan_job.cancel())
         self.events = []
         self.rejected: set[str] = set()
         self.event_names: dict[str, str] = {}
@@ -449,6 +451,7 @@ class SortPage(StepsPage):
     def stop(self):
         super().stop()
         if self.plan_job is not None:
+            self.plan_job.cancel()
             self.plan_job.wait(5000)
 
     # ------------------------------------------------------------ helpers
@@ -645,19 +648,29 @@ class SortPage(StepsPage):
             self._plan_then.append(then)
         if self.plan_job is not None:
             self._plan_again = True
+            self.plan_job.cancel()  # its plan is out of date already: it stops at its next step
             return
         self._plan_again = False
         opts = self.options()
         assets, found, scenes, memo = list(self.assets), self.face_data, self.scene_data, self.memo
 
         def work(progress, cancelled):
-            # the memo keeps what depends on the pictures alone: a drag, a merge or a name re-reads nothing
-            events = find_events(assets, opts, found, memo)
-            items = build_plan(assets, found, opts, scenes, events, memo)
+            def watch(stage, done, total):
+                if cancelled():
+                    raise Stopped
+                progress(stage, done, total)
+
+            try:
+                # the memo keeps what depends on the pictures alone: a drag, a merge or a name re-reads nothing
+                events = find_events(assets, opts, found, memo, watch)
+                items = build_plan(assets, found, opts, scenes, events, memo, watch)
+            except Stopped:
+                return None
             memo.trim()
             return events, items, opts
 
         self.plan_job = Task(work)
+        self.plan_job.progress.connect(self.plan_progress)
         self.plan_job.done.connect(self.planned)
         self.plan_job.failed.connect(self.plan_failed)
         self.b_apply.setEnabled(False)  # the plan on screen is about to be replaced
@@ -673,9 +686,17 @@ class SortPage(StepsPage):
                 after()
 
         self.set_busy(True)
-        self.b_cancel.hide()  # there is nothing to stop: building a plan moves no file
         self.load_text.setText(T("بيجهّز النتيجة…"))
         self.replan(shown)
+
+    def plan_progress(self, stage: str, done: int, total: int):
+        """How far the plan in the works is: on the loading screen, or in the line under the result."""
+        text = {"looks": T("قراءة شكل الصور…"), "outings": T("تجميع الخروجات…"),
+                "counts": T("عدّ الناس في الصور…")}.get(stage, stage)
+        if self.flow.currentWidget() is self.loading:
+            self.on_progress(text, done, total)
+        else:
+            self.status.setText(T("التقسيم بيتحدّث…") + f"  {text}  {done} / {total}")
 
     def plan_failed(self, tb: str):
         self.plan_job = None
@@ -689,6 +710,12 @@ class SortPage(StepsPage):
             return
         if self._plan_again:
             self.replan()
+            return
+        if result is None:  # stopped from the loading screen: back to the questions, nothing changed
+            self._plan_then.clear()
+            if self.flow.currentWidget() is self.loading:
+                self.set_busy(False)
+                self.go(1)
             return
         self.events, self.items, opts = result
         app_log.write(f"Plan: {len(self.items)} shots, {len(self.events)} outings")

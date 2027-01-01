@@ -12,17 +12,17 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from .faces import count_people, counted_rows, thumb_path
+from .looks import LOOK_SIDE, LOOK_SIZE, Looks
 from .plan import RELIABLE_DATES, Event, Options, logical_day
 from .scan import Asset, name_date, name_sequence, natural_name
 
-LOOK_SIDE = 48
-LOOK_SIZE = LOOK_SIDE * LOOK_SIDE * 3
 SAME_LOOK = 0.86  # near-duplicate or the same burst, after the colour cast is removed
 JOIN_LOOK = 0.36  # a nearby shot of the same outing; used together with the people in it
 UNDATED_LOOK = 0.68  # two shots need this when one has no capture date: same person on another day is common
@@ -31,38 +31,53 @@ SMART_MIN = 6  # a clear run of similar people photos, even if shorter than a ti
 PERSON_LINK = 0.50  # stricter than a maybe-match, so unlike faces do not chain into one person
 CORE_SHOTS = 24  # shots of an outing a leftover is compared with
 NEAR_NAMES = 40  # file counters this close were shot one after the other
+BLOCK = 1024  # photos compared with the others in one go
+CHUNK = 2048  # photos they are compared with at a time: what is in memory at once is BLOCK x CHUNK scores
+
+
+class Stopped(Exception):
+    """The user stopped the work: raised by the *watch* a caller passes in."""
+
+
+def _tick(watch, stage: str, done: int, total: int) -> None:
+    """Say how far the work is. *watch(stage, done, total)* may raise Stopped to end it."""
+    if watch is not None:
+        watch(stage, done, total)
 
 
 def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[Event],
-                  looks: dict | None = None) -> list[Event]:
+                  looks: Looks | None = None, watch=None) -> list[Event]:
     """Add missed outings, and pull matching leftovers into outings already found.
-    *looks*: looks read earlier (path -> look); the ones read here are added to it."""
+    *looks*: looks read earlier; the ones read here are added to it.
+    *watch*: see _tick."""
     if not opts.use_events or not opts.smart_events:
         return events
     people = _people_ids(faces)
-    looks = {} if looks is None else looks
+    looks = Looks() if looks is None else looks
     claimed = {id(a) for e in events if e.accepted for a in e.assets}
     pool = [a for a in assets if _eligible(a, opts) and id(a) not in claimed]
-    pool_looks = _matrix(pool, looks)
+    pool_rows = _rows(pool, looks, watch)
 
-    for event in events:
-        if not event.accepted or not event.assets:
-            continue
-        # Compare with the shots that have a real date. A leftover that already
-        # slipped in must not pull the next unrelated photo after it.
-        core = ([a for a in event.assets if _dated(a)] or list(event.assets))[:CORE_SHOTS]
-        scores = pool_looks @ _matrix(core, looks).T if pool else np.zeros((0, len(core)), np.float32)
+    live = [e for e in events if e.accepted and e.assets]
+    # Compare with the shots that have a real date. A leftover that already
+    # slipped in must not pull the next unrelated photo after it.
+    cores = [([a for a in e.assets if _dated(a)] or list(e.assets))[:CORE_SHOTS] for e in live]
+    # a photo with nobody in it never joins an outing this way, so its look is not compared
+    able = [i for i, a in enumerate(pool) if not (a.kind == "image" and not _has_people(a, faces))]
+    best, same = _against_cores(pool_rows[able], cores, looks, watch)
+    for n, (event, core) in enumerate(zip(live, cores)):
         core_people = set().union(*(_ids(a, people) for a in core))
-        joined = [a for i, a in enumerate(pool)
-                  if id(a) not in claimed and _fits_event(a, event, core, scores[i], core_people, people, faces, opts)]
+        joined = [pool[i] for k, i in enumerate(able)
+                  if id(pool[i]) not in claimed
+                  and _fits_event(pool[i], event, core, float(best[k, n]), int(same[k, n]), core_people, people, faces, opts)]
         if joined:
             event.assets = _keep_matching_undated(event.assets + joined, looks)
             claimed.update(id(a) for a in event.assets)
             event.assets.sort(key=_shot_order)
 
     keep = [i for i, a in enumerate(pool) if id(a) not in claimed]
-    pool, pool_looks = [pool[i] for i in keep], pool_looks[keep]
-    for group in _clusters(pool, pool_looks, people):
+    pool, pool_rows = [pool[i] for i in keep], pool_rows[keep]
+    for group in _clusters(pool, pool_rows, looks, people, watch):
         group.sort(key=_shot_order)
         chosen = _keep_matching_undated(_outing_shots(group, people, looks), looks)
         if not chosen:
@@ -79,27 +94,45 @@ def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[
     return events
 
 
-def people_counts(assets: list[Asset], faces: dict, looks: dict | None = None) -> dict[Path, int]:
+def people_counts(assets: list[Asset], faces: dict, looks: Looks | None = None, watch=None) -> dict[Path, int]:
     """People in each photo. A shot whose face was missed borrows the count
     of photos that look like it, so it does not fall into Other.
-    *looks*: as in refine_events."""
+    *looks*, *watch*: as in refine_events."""
     counts = {a.primary.path: count_people((faces or {}).get(a.primary.path)) for a in assets}
-    looks = {} if looks is None else looks
+    looks = Looks() if looks is None else looks
     known = [a for a in assets if a.kind == "image" and counts[a.primary.path] > 0]
     if len(known) < 2:
         return counts
-    known_looks = _matrix(known, looks)
+    known_rows = _rows(known, looks, watch)
     known_counts = np.array([counts[a.primary.path] for a in known])
-    for asset in assets:
-        path = asset.primary.path
-        if counts[path] > 0 or asset.kind != "image" or asset.primary.is_screenshot:
-            continue
-        vec = _look(path, looks)
-        if vec is None:
-            continue
-        mates = known_counts[known_looks @ vec >= JOIN_LOOK]
-        if len(mates) >= 2:
-            counts[path] = Counter(mates.tolist()).most_common(1)[0][0]
+    values = np.unique(known_counts)
+    todo = [a for a in assets
+            if counts[a.primary.path] <= 0 and a.kind == "image" and not a.primary.is_screenshot]
+    todo_rows = _rows(todo, looks, watch)
+    seen = todo_rows >= 0  # an unreadable picture looks like nothing
+    todo, todo_rows = [a for a, ok in zip(todo, seen) if ok], todo_rows[seen]
+    never = len(known) + 1
+    for start in range(0, len(todo), BLOCK):
+        _tick(watch, "counts", start, len(todo))
+        block = looks.take(todo_rows[start:start + BLOCK])
+        # for every count of people: how many look-alikes have it, and where the first of them is
+        hits = np.zeros((len(block), len(values)), np.int64)
+        first = np.full((len(block), len(values)), never, np.int64)
+        for c0 in range(0, len(known), CHUNK):
+            alike = block @ looks.take(known_rows[c0:c0 + CHUNK]).T >= JOIN_LOOK
+            chunk_counts = known_counts[c0:c0 + CHUNK]
+            for v, value in enumerate(values):
+                cols = np.nonzero(chunk_counts == value)[0]
+                if not len(cols):
+                    continue
+                these = alike[:, cols]
+                n = these.sum(axis=1)
+                hits[:, v] += n
+                first[:, v] = np.minimum(first[:, v], np.where(n > 0, c0 + cols[these.argmax(axis=1)], never))
+        for r in np.nonzero(hits.sum(axis=1) >= 2)[0]:
+            most = hits[r].max()
+            tied = np.nonzero(hits[r] == most)[0]  # the count met first wins a tie, as Counter does
+            counts[todo[start + int(r)].primary.path] = int(values[tied[first[r, tied].argmin()]])
     return counts
 
 
@@ -129,6 +162,7 @@ def _shot_order(asset: Asset):
         else (1, datetime.max, natural_name(asset.primary.path.name))
 
 
+@lru_cache(maxsize=200_000)  # asked for every pair of look-alikes, and a name never changes
 def _counter(path: Path) -> tuple[str, int] | None:
     """A camera or chat counter. A timestamp written as the whole name is not a counter."""
     if path.stem.isdigit() and name_date(path) is not None:
@@ -199,19 +233,57 @@ def _look(path: Path, cache: dict) -> np.ndarray | None:
     except Exception:  # an unreadable picture simply looks like nothing
         vec = None
     cache[path] = vec
-    return vec
+    return cache[path]  # as the table keeps it, so a look is the same the first time and later
 
 
-def _matrix(assets: list[Asset], cache: dict) -> np.ndarray:
-    """One row per asset. A video is a row of zeros: its thumbnail is one frame
-    and it matched unrelated photos."""
-    out = np.zeros((len(assets), LOOK_SIZE), dtype=np.float32)
+def _rows(assets: list[Asset], looks: Looks, watch=None) -> np.ndarray:
+    """Where each asset's look is in the table, reading the ones not read yet. -1 for a video
+    (its thumbnail is one frame, and it matched unrelated photos) and for an unreadable picture."""
+    new = sum(1 for a in assets if a.kind == "image" and a.primary.path not in looks)
+    looks.reserve(new)
+    out = np.full(len(assets), -1, np.int64)
+    read = 0
     for i, asset in enumerate(assets):
-        if asset.kind == "image":
-            vec = _look(asset.primary.path, cache)
-            if vec is not None and vec.shape == (LOOK_SIZE,):
-                out[i] = vec
+        if asset.kind != "image":
+            continue
+        path = asset.primary.path
+        if path not in looks:
+            if read % 50 == 0:
+                _tick(watch, "looks", read, new)
+            read += 1
+            _look(path, looks)
+        out[i] = looks.row(path)
     return out
+
+
+def _matrix(assets: list[Asset], looks: Looks) -> np.ndarray:
+    """One row per asset; a row of zeros where _rows says there is no look."""
+    return looks.take(_rows(assets, looks))
+
+
+def _against_cores(rows: np.ndarray, cores: list[list[Asset]], looks: Looks, watch=None):
+    """For every look in *rows* and every outing's core shots: the best match with one of them,
+    and how many of them are the same picture. Two tables, rows x outings."""
+    best = np.zeros((len(rows), len(cores)), np.float32)
+    same = np.zeros((len(rows), len(cores)), np.uint8)
+    if not len(rows) or not cores:
+        return best, same
+    core_rows = [_rows(core, looks) for core in cores]
+    e0 = 0
+    while e0 < len(cores):  # as many outings at a time as fit in one chunk of core shots
+        e1, size = e0, 0
+        while e1 < len(cores) and (e1 == e0 or size + len(core_rows[e1]) <= CHUNK):
+            size += len(core_rows[e1])
+            e1 += 1
+        _tick(watch, "outings", e0, len(cores))
+        these = looks.take(np.concatenate(core_rows[e0:e1]))
+        starts = np.cumsum([0] + [len(r) for r in core_rows[e0:e1 - 1]])
+        for r0 in range(0, len(rows), CHUNK):
+            scores = looks.take(rows[r0:r0 + CHUNK]) @ these.T
+            best[r0:r0 + CHUNK, e0:e1] = np.maximum.reduceat(scores, starts, axis=1)
+            same[r0:r0 + CHUNK, e0:e1] = np.add.reduceat((scores >= SAME_LOOK).astype(np.uint8), starts, axis=1)
+        e0 = e1
+    return best, same
 
 
 def _similar(a: Asset, b: Asset, looks: dict) -> float:
@@ -223,12 +295,12 @@ def _similar(a: Asset, b: Asset, looks: dict) -> float:
     return float(va @ vb)
 
 
-def _fits_event(asset: Asset, event: Event, core: list[Asset], scores: np.ndarray, core_people: set[int],
+def _fits_event(asset: Asset, event: Event, core: list[Asset], look: float, same: int, core_people: set[int],
                 people: dict, faces: dict, opts: Options) -> bool:
-    """Does this leftover belong to an outing already found? *scores*: its look against each core shot."""
+    """Does this leftover belong to an outing already found? *look*: its best match with a core
+    shot; *same*: how many core shots are the same picture as it."""
     if asset.kind == "image" and not _has_people(asset, faces):
         return False
-    look = float(scores.max()) if len(scores) else 0.0
     if not _dated(asset):
         # A file time is not a capture time, so a missing date does not keep a shot out. But the
         # same person on another day is common: without a date it must be the same picture, or
@@ -241,14 +313,57 @@ def _fits_event(asset: Asset, event: Event, core: list[Asset], scores: np.ndarra
     if _ids(asset, people) & core_people and look >= JOIN_LOOK:
         return True
     if look >= SAME_LOOK:
-        return int((scores >= SAME_LOOK).sum()) >= 2 or any(_near_names(asset, other) for other in core)
+        return same >= 2 or any(_near_names(asset, other) for other in core)
     return False
 
 
-def _clusters(pool: list[Asset], pool_looks: np.ndarray, people: dict) -> list[list[Asset]]:
+def _alike_pairs(ords: np.ndarray, rows: np.ndarray, looks: Looks, watch=None):
+    """Every pair (i, j, look) with i < j whose looks match by JOIN_LOOK or more and whose real
+    dates are not more than a day apart, in the order of i and then j.
+
+    A dated photo is only compared with the undated ones and with the ones dated near it, so a
+    folder of camera photos costs what its days hold and not the square of its size."""
+    n = len(rows)
+    every = np.arange(n)
+    for a0 in range(0, n - 1, BLOCK):
+        _tick(watch, "outings", a0, n)
+        b0 = min(a0 + BLOCK, n)
+        block_ords = ords[a0:b0]
+        after = every[a0 + 1:]
+        near = after
+        if (block_ords >= 0).any():
+            low, high = block_ords[block_ords >= 0].min() - 1, block_ords[block_ords >= 0].max() + 1
+            near = after[(ords[a0 + 1:] < 0) | ((ords[a0 + 1:] >= low) & (ords[a0 + 1:] <= high))]
+        found = []
+        for mine, cols in ((np.nonzero(block_ords >= 0)[0], near), (np.nonzero(block_ords < 0)[0], after)):
+            if not len(mine) or not len(cols):
+                continue
+            block = looks.take(rows[a0 + mine])
+            own = (a0 + mine)[:, None]
+            own_ords = block_ords[mine][:, None]
+            for c0 in range(0, len(cols), CHUNK):
+                there = cols[c0:c0 + CHUNK]
+                scores = block @ looks.take(rows[there]).T
+                their_ords = ords[there][None, :]
+                ok = (scores >= JOIN_LOOK) & (there[None, :] > own)
+                ok &= (own_ords < 0) | (their_ords < 0) | (np.abs(their_ords - own_ords) <= 1)
+                r, c = np.nonzero(ok)
+                if len(r):
+                    found.append((a0 + mine[r], there[c], scores[r, c]))
+        if not found:
+            continue
+        i = np.concatenate([f[0] for f in found])
+        j = np.concatenate([f[1] for f in found])
+        look = np.concatenate([f[2] for f in found])
+        order = np.lexsort((j, i))
+        yield from zip(i[order].tolist(), j[order].tolist(), look[order].tolist())
+
+
+def _clusters(pool: list[Asset], pool_rows: np.ndarray, looks: Looks, people: dict, watch=None) -> list[list[Asset]]:
     """Group leftovers by shared people or a matching look. Dates are not required."""
     parent = list(range(len(pool)))
     days = [({a.taken.date()} if _dated(a) else set()) for a in pool]
+    ords = np.array([a.taken.date().toordinal() if _dated(a) else -1 for a in pool], np.int64)
 
     def root(i: int) -> int:
         while parent[i] != i:
@@ -265,42 +380,52 @@ def _clusters(pool: list[Asset], pool_looks: np.ndarray, people: dict) -> list[l
         parent[rb] = ra
         days[ra] = days[ra] | days[rb]
 
-    for i, asset in enumerate(pool[:-1]):
-        scores = pool_looks[i + 1:] @ pool_looks[i]
-        # every rule below needs at least JOIN_LOOK, so only those pairs are looked at
-        for offset in np.nonzero(scores >= JOIN_LOOK)[0]:
-            j = i + 1 + int(offset)
-            other, look = pool[j], float(scores[offset])
-            if _dates_conflict(asset, other):
-                continue
-            shared = _ids(asset, people) & _ids(other, people)
-            need = JOIN_LOOK if _dated_source(asset) and _dated_source(other) else UNDATED_LOOK
-            if (shared and look >= need) or look >= SAME_LOOK or (_near_names(asset, other) and look >= need) \
-                    or (shared and _same_name_day(asset, other)):
-                union(i, j)
+    # every rule below needs at least JOIN_LOOK, so only those pairs are looked at
+    for i, j, look in _alike_pairs(ords, pool_rows, looks, watch):
+        asset, other = pool[i], pool[j]
+        shared = _ids(asset, people) & _ids(other, people)
+        need = JOIN_LOOK if _dated_source(asset) and _dated_source(other) else UNDATED_LOOK
+        if (shared and look >= need) or look >= SAME_LOOK or (_near_names(asset, other) and look >= need) \
+                or (shared and _same_name_day(asset, other)):
+            union(i, j)
 
     groups: dict[int, list[int]] = {}
     for i in range(len(pool)):
         groups.setdefault(root(i), []).append(i)
     big = [g for g in groups.values() if len(g) >= SMART_MIN]
     small = [g for g in groups.values() if len(g) < SMART_MIN]
+    if not big:
+        return [[pool[i] for i in g] for g in small]
 
     # A turned-away shot may sit just under the cluster threshold. Attach it
-    # when it looks like several photos already in one group.
-    left: list[list[int]] = []
-    for group in small:
-        remain = []
-        for i in group:
-            need = JOIN_LOOK if _dated_source(pool[i]) else UNDATED_LOOK
-            hits = [int((pool_looks[g] @ pool_looks[i] >= need).sum()) for g in big]
-            best = int(np.argmax(hits)) if hits else -1
-            if best >= 0 and hits[best] >= 2 and not any(_dates_conflict(pool[i], pool[k]) for k in big[best]):
+    # when it looks like several photos already in one group. Each one that is attached counts
+    # for the ones after it, so they are taken in order, a block at a time.
+    queue = [(n, i) for n, group in enumerate(small) for i in group]
+    remain: list[list[int]] = [[] for _ in small]
+    for q0 in range(0, len(queue), BLOCK):
+        _tick(watch, "outings", q0, len(queue))
+        mine = np.array([i for _n, i in queue[q0:q0 + BLOCK]])
+        need = np.array([JOIN_LOOK if _dated_source(pool[i]) else UNDATED_LOOK for i in mine], np.float32)[:, None]
+        block = looks.take(pool_rows[mine])
+        members = np.array([k for g in big for k in g])  # as the groups are when this block starts
+        label = np.repeat(np.arange(len(big)), [len(g) for g in big])
+        hits = np.zeros((len(mine), len(big)), np.int64)
+        for c0 in range(0, len(members), CHUNK):
+            alike = block @ looks.take(pool_rows[members[c0:c0 + CHUNK]]).T >= need
+            np.add.at(hits.T, label[c0:c0 + CHUNK], alike.T)
+        among = block @ block.T >= need  # and the ones of this block attached before it
+        joined: list[tuple[int, int]] = []  # (place in the block, the group it joined)
+        for r, i in enumerate(mine.tolist()):
+            row = hits[r].copy()
+            for r2, g2 in joined:
+                row[g2] += bool(among[r, r2])
+            best = int(np.argmax(row))
+            if row[best] >= 2 and not any(_dates_conflict(pool[i], pool[k]) for k in big[best]):
                 big[best].append(i)
+                joined.append((r, best))
             else:
-                remain.append(i)
-        if remain:
-            left.append(remain)
-    return [[pool[i] for i in g] for g in big + left]
+                remain[queue[q0 + r][0]].append(i)
+    return [[pool[i] for i in g] for g in big + [g for g in remain if g]]
 
 
 def _dated_source(asset: Asset) -> bool:

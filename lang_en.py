@@ -1558,6 +1558,12 @@ EN = {
         "Group {0} · {1}\n{2}",
     "تجهيز صور الوشوش…":
         "Preparing the face pictures…",
+    "قراءة شكل الصور…":
+        "Reading how the photos look…",
+    "تجميع الخروجات…":
+        "Gathering the outings…",
+    "عدّ الناس في الصور…":
+        "Counting the people in the photos…",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

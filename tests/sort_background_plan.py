@@ -105,6 +105,21 @@ def broken(*a, **k): raise RuntimeError("made-up failure")
 SP.build_plan = broken; w.sort_page.go(1); w.sort_page.b_analyze.click(); settle()
 print("failed plan: reported:", len(fails) == 1, "| not stuck on loading:", w.sort_page.flow.currentIndex() != 2, "| bar unlocked:", w.top.isEnabled(), "| job cleared:", w.sort_page.plan_job is None)
 SP.build_plan = slow; w.sort_page.b_analyze.click(); settle(); print("works again after:", w.sort_page.flow.currentIndex() == 3, len(w.sort_page.items))
+# a long plan says how far it is on the loading screen, and the stop button ends it
+real_find = SP.find_events
+def long_find(assets, opts, found, memo=None, watch=None):
+    for n in range(400): time.sleep(0.01); watch("outings", n, 400)
+    return real_find(assets, opts, found, memo)
+SP.find_events = long_find; w.sort_page.go(1); w.sort_page.b_analyze.click()
+t0 = time.time()
+while time.time() - t0 < 60 and not (w.sort_page.plan_job is not None and "/ 400" in w.sort_page.load_text.text()): app.processEvents(); time.sleep(0.005)
+shows = w.sort_page.flow.currentIndex() == 2 and "/ 400" in w.sort_page.load_text.text() and w.sort_page.b_cancel.isVisible() and w.sort_page.bar.maximum() == 400
+w.sort_page.b_cancel.click(); settle()
+stopped = w.sort_page.plan_job is None and w.sort_page.flow.currentIndex() == 1 and w.top.isEnabled() and time.time() - t0 < 3.5
+print("long plan: progress and a stop button on the loading screen:", shows, "| stopped: back on the questions, unlocked, before it would have ended:", stopped)
+SP.find_events = real_find; w.sort_page.b_analyze.click(); settle(); again = w.sort_page.flow.currentIndex() == 3 and len(w.sort_page.items) > 0
+print("and the result comes up the next time:", again)
+if not (shows and stopped and again): raise SystemExit("stopping a long plan failed")
 w.close()
 log = (tmp / "log.txt").read_text("utf-8").splitlines()
 print("log lines:", len(log), "| has:", [k for k in ("Sortify started", "Analysed 60 shots", "Plan: ", "Task failed", "made-up failure", "Sortify closed") if any(k in l for l in log)])

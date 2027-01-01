@@ -24,6 +24,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .faces import count_people, is_me, main_print, owner_print
+from .looks import Looks
 from .scene import nature_share
 from .places import place_of
 from .scan import Asset, name_has_hour
@@ -111,7 +112,7 @@ class Event:
 
 
 RELIABLE_DATES = ("exif", "video", "name")  # a file time is only when the file was copied
-KEEP_LOOKS = 3000  # pictures whose looks stay in memory between re-plans (about 28 KB each)
+KEEP_LOOKS = 15000  # pictures whose looks stay in memory between re-plans (about 14 KB each)
 
 
 @dataclass
@@ -119,7 +120,7 @@ class Memo:
     """What a plan works out from the pictures and the rules, and not from what the user did to
     the result. Kept from one re-plan of an analysis to the next, so dragging a photo, merging
     or naming an outing does not look at every picture of the folder again."""
-    looks: dict = field(default_factory=dict)  # path -> the picture's look (smart.py)
+    looks: Looks = field(default_factory=Looks)  # the looks of the pictures (smart.py)
     shots: int = -1  # how many shots the rest below was worked out for
     counts: dict | None = None  # people in each photo, with the borrowed counts
     rules: Options | None = None  # the options the outings below were found with
@@ -141,12 +142,14 @@ def _rules(opts: Options) -> Options:
     return replace(opts, placed={}, merged_events={}, event_names={}, named_people=[])
 
 
-def find_events(assets: list[Asset], opts: Options, faces: dict | None = None, memo: Memo | None = None) -> list[Event]:
+def find_events(assets: list[Asset], opts: Options, faces: dict | None = None, memo: Memo | None = None,
+                watch=None) -> list[Event]:
     """Candidate events, oldest first. Ones the user turned down come back
     with accepted=False so they can still be shown and switched on again.
 
     *memo*: what the last plan of the same analysis worked out; the outings are found again
-    only when a rule changed, and not for a merge, a drag or a name."""
+    only when a rule changed, and not for a merge, a drag or a name.
+    *watch(stage, done, total)*: told how far the long part is; it may raise smart.Stopped."""
     if not opts.use_events:
         return []
     rules = _rules(opts)
@@ -155,13 +158,13 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None, m
     if memo is not None and memo.rules == rules:
         events = [replace(e, assets=list(e.assets)) for e in memo.events]
     else:
-        events = _found_events(assets, opts, faces, memo.looks if memo is not None else None)
+        events = _found_events(assets, opts, faces, memo.looks if memo is not None else None, watch)
         if memo is not None:
             memo.rules, memo.events = rules, [replace(e, assets=list(e.assets)) for e in events]
     return _as_decided(assets, opts, faces, events)
 
 
-def _found_events(assets: list[Asset], opts: Options, faces: dict | None, looks: dict | None) -> list[Event]:
+def _found_events(assets: list[Asset], opts: Options, faces: dict | None, looks: Looks | None, watch=None) -> list[Event]:
     """The outings the rules find, before anything the user did to them."""
     shots = [a for a in assets
              if a.kind in ("image", "video") and a.taken is not None
@@ -193,7 +196,7 @@ def _found_events(assets: list[Asset], opts: Options, faces: dict | None, looks:
     if opts.smart_events:
         from .smart import refine_events
 
-        events = refine_events(assets, opts, faces or {}, events, looks)
+        events = refine_events(assets, opts, faces or {}, events, looks, watch)
         for e in events:
             e.reliable = any(a.taken and a.primary.date_source in RELIABLE_DATES for a in e.assets)
 
@@ -354,24 +357,24 @@ def _clean_name(text: str) -> str:
 
 def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Options,
                scenes: dict[Path, dict | None] | None = None, events: list[Event] | None = None,
-               memo: Memo | None = None) -> list[Item]:
+               memo: Memo | None = None, watch=None) -> list[Item]:
     """*events*: the result of find_events for the same inputs, when the caller already has it.
-    *memo*: as in find_events."""
+    *memo*, *watch*: as in find_events."""
     scenes = scenes or {}
     if memo is not None:
         memo.fits(assets)
     if events is None:
-        events = find_events(assets, opts, faces, memo)
+        events = find_events(assets, opts, faces, memo, watch)
     events = {id(a): e for e in events if e.accepted for a in e.assets}
     counts = {}
     if opts.smart_events and opts.split_people:
         from .smart import people_counts
 
         if memo is None:
-            counts = people_counts(assets, faces)
+            counts = people_counts(assets, faces, None, watch)
         else:  # it depends on the pictures alone, so one reading serves every re-plan
             if memo.counts is None:
-                memo.counts = people_counts(assets, faces, memo.looks)
+                memo.counts = people_counts(assets, faces, memo.looks, watch)
             counts = memo.counts
 
     me = None
