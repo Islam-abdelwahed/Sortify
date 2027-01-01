@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QCheckBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+    QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
     QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter, QVBoxLayout, QWidget,
 )
 
@@ -51,7 +51,7 @@ class FindPage(QWidget):
         self.folder.returnPressed.connect(self.read_people)
         self.folder.textChanged.connect(self.forget_folder)
         self.folder_err = ui.FieldError(self.folder)
-        self.chk_sub = QCheckBox(T("وكل الفولدرات اللي تحته"))
+        self.chk_sub = ui.Toggle(T("وكل الفولدرات اللي تحته"))
         self.chk_sub.setChecked(True)
         self.chk_sub.toggled.connect(self.forget_folder)
         self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
@@ -127,7 +127,7 @@ class FindPage(QWidget):
         # how several chosen faces combine; shown only when there is something to combine
         self.how = ui.Segmented([("all", T("مع بعض في نفس الصورة")), ("any", T("أي واحد منهم"))], "all")
         self.how.changed.connect(self.show_results)
-        self.chk_only = QCheckBox(T("من غير حد تاني في الصورة"))
+        self.chk_only = ui.Toggle(T("من غير حد تاني في الصورة"))
         self.chk_only.toggled.connect(self.show_results)
         seen = QHBoxLayout()
         seen.addWidget(QLabel(T("اللي ظهر في")))

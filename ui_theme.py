@@ -13,7 +13,7 @@ from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QRectF, QS
 from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QImage, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
-    QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
+    QCheckBox, QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
     QMenu,
     QSizePolicy,
 )
@@ -725,6 +725,57 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
 # How a photo panel deletes: delete_handler(panel, paths, after). The app sets it at start-up,
 # so this module does not need to know about the bin.
 delete_handler = None
+
+
+class Toggle(QCheckBox):
+    """A switch: for a setting that takes effect the moment it is changed. It is a check box in
+    every way but its looks, so isChecked, setChecked and toggled work as usual. A tick on a
+    photo or an outing stays a check box: that chooses an item, it does not switch something on."""
+
+    TRACK_W, TRACK_H, GAP = 34, 20, 9
+
+    def sizeHint(self) -> QSize:
+        text = self.fontMetrics().size(Qt.TextFlag.TextShowMnemonic, self.text())
+        return QSize(self.TRACK_W + self.GAP + text.width() + 2, max(self.TRACK_H, text.height()) + 6)
+
+    minimumSizeHint = sizeHint
+
+    def hitButton(self, pos) -> bool:
+        return self.rect().contains(pos)  # the words switch it too
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rtl = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
+        on, live = self.isChecked(), self.isEnabled()
+        left = self.width() - self.TRACK_W if rtl else 0
+        track = QRectF(left, (self.height() - self.TRACK_H) / 2, self.TRACK_W, self.TRACK_H)
+        painter.setPen(Qt.PenStyle.NoPen)
+        fill = QColor(c["accent"] if on else c["line"])
+        if not live:
+            fill.setAlphaF(0.45)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(track, self.TRACK_H / 2, self.TRACK_H / 2)
+        knob = self.TRACK_H - 4
+        at_far_end = on != rtl  # on: the knob sits at the end away from where the row starts
+        x = track.right() - knob - 2 if at_far_end else track.left() + 2
+        painter.setBrush(QColor("white"))
+        painter.drawEllipse(QRectF(x, track.top() + 2, knob, knob))
+        if self.hasFocus() and self.focusPolicy() != Qt.FocusPolicy.NoFocus and self.property("keyed"):
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(c["focus"]), 1.5))
+            painter.drawRoundedRect(track.adjusted(-2, -2, 2, 2), self.TRACK_H / 2 + 2, self.TRACK_H / 2 + 2)
+        painter.setPen(QColor(c["text"] if live else c["faint"]))
+        words = self.rect().adjusted(0, 0, -(self.TRACK_W + self.GAP), 0) if rtl \
+            else self.rect().adjusted(self.TRACK_W + self.GAP, 0, 0, 0)
+        painter.drawText(words, Qt.AlignmentFlag.AlignVCenter | (Qt.AlignmentFlag.AlignRight if rtl else Qt.AlignmentFlag.AlignLeft),
+                         self.text())
+        painter.end()
+
+    def focusInEvent(self, event) -> None:
+        # the ring is for someone moving by keyboard; a click does not need it
+        self.setProperty("keyed", event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason))
+        super().focusInEvent(event)
 
 
 class Ring(QWidget):
