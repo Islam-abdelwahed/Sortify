@@ -83,6 +83,19 @@ class HomePage(QWidget):
     def __init__(self):
         super().__init__()
         lay = ui.page_layout(self)
+        # The banner: which version is running (the trial's days, or that it is over) and a link to subscribe.
+        self.banner = QFrame()
+        self.banner.setObjectName("banner")
+        self.plan_text = ui.label("", "plainText", wrap=False)
+        self.b_plan = ui.kind(QPushButton(T("اشترك")), "quiet")
+        self.b_plan.clicked.connect(lambda: self.open_page.emit("licence"))
+        strip = QHBoxLayout(self.banner)
+        strip.setContentsMargins(16, 4, 16, 4)
+        strip.setSpacing(6)
+        strip.addWidget(self.plan_text)
+        strip.addWidget(self.b_plan)
+        strip.addStretch(1)
+        lay.addWidget(self.banner)
         lay.addWidget(ui.header(T("عايز تعمل إيه؟"), T("كل حاجة بتحصل على جهازك، ومفيش ملف بيتنقل أو يتمسح من غير ما تأكّد.")))
         grid = QGridLayout()
         grid.setSpacing(14)
@@ -95,12 +108,6 @@ class HomePage(QWidget):
         for col in range(3):
             grid.setColumnStretch(col, 1)
         lay.addLayout(grid)
-        self.b_plan = ui.kind(QPushButton(""), "quiet")  # the trial's days, or that it is over
-        self.b_plan.clicked.connect(lambda: self.open_page.emit("licence"))
-        plan_row = QHBoxLayout()
-        plan_row.addWidget(self.b_plan)
-        plan_row.addStretch(1)
-        lay.addLayout(plan_row)
 
         self.recent_rows = QVBoxLayout()
         self.recent_rows.setSpacing(2)
@@ -117,8 +124,14 @@ class HomePage(QWidget):
         """Show the sorts analysed lately whose folder is still there; no card when there is none."""
         found = licence.state()
         paying = found.plan in (licence.YEARLY, licence.LIFETIME)
-        self.b_plan.setVisible(licence.enabled() and not paying)
-        self.b_plan.setText(licence.describe(found)[0])
+        self.banner.setVisible(licence.enabled() and not paying)
+        headline = licence.describe(found)[0]
+        if found.plan == licence.TRIAL:
+            self.plan_text.setText(T("إنت على التجربة الكاملة، باقي {0}.").format(licence.days_text(found.days_left)))
+        elif found.known and not found.stale and not found.key:
+            self.plan_text.setText(T("التجربة خلصت وإنت على النسخة المجانية."))
+        else:
+            self.plan_text.setText(headline + ".")
         for key, tile in self.tiles.items():
             tile.paid.setVisible(key in PAID_PAGES and not licence.allows(PAID_PAGES[key]))
         while self.recent_rows.count():

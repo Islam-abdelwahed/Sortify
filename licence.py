@@ -197,9 +197,9 @@ def describe(found: State | None = None) -> tuple[str, str]:
     if found.plan == LIFETIME:
         return T("النسخة الكاملة: شراء دائم"), T("كل المميزات مفتوحة، من غير تاريخ انتهاء.")
     if found.plan == YEARLY:
-        return T("النسخة الكاملة: اشتراك سنوي"), T("شغّال لحد {0}. باقي {1}.").format(_day(found.until), _days(found.days_left))
+        return T("النسخة الكاملة: اشتراك سنوي"), T("شغّال لحد {0}. باقي {1}.").format(_day(found.until), days_text(found.days_left))
     if found.plan == TRIAL:
-        return T("تجربة كاملة: باقي {0}").format(_days(found.days_left)), \
+        return T("تجربة كاملة: باقي {0}").format(days_text(found.days_left)), \
             T("كل المميزات مفتوحة دلوقتي. بعد التجربة، المميزات اللي تحت بتتقفل والباقي يفضل شغال.")
     if found.stale:
         return T("محتاج اتصال بالنت"), T("البرنامج محتاج يتأكد من اشتراكك مرة. لحد ما يتصل، مميزات النسخة الكاملة مقفولة.")
@@ -216,7 +216,7 @@ def _day(when: float | None) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(when)) if when else ""
 
 
-def _days(count: int | None) -> str:
+def days_text(count: int | None) -> str:
     count = count or 0
     return T("يوم واحد") if count == 1 else T("يومين") if count == 2 else T("{0} أيام").format(count) if count <= 10 else T("{0} يوم").format(count)
 

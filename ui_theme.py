@@ -81,6 +81,8 @@ QLabel#dotOff { background: @raised; color: @muted; border-radius: 12px; }
 QFrame#stepLine { background: @border; max-height: 1px; min-height: 1px; border: none; }
 
 
+QFrame#banner { background: @raised; border: 1px solid @border; border-radius: 12px; }
+QFrame#banner QLabel { background: transparent; }
 QFrame#card { background: @surface; border: 1px solid @border; border-radius: 18px; }
 QFrame#card QLabel, QFrame#card QCheckBox, QFrame#card QRadioButton { background: transparent; }
 QFrame#sub { background: @raised; border: none; border-radius: 11px; }
