@@ -614,6 +614,8 @@ class MainWindow(QMainWindow):
             key = "licence"
             self.page_of[key].ask_for(feature)
         if key == "home":
+            if self.shown != "home" and not self.leave_for_home():
+                return
             self.trail.clear()
         elif key != self.shown:
             self.trail.append(self.shown)
@@ -630,16 +632,44 @@ class MainWindow(QMainWindow):
         return self if key == "sort" else getattr(self.page_of.get(key), "go", None) and self.page_of[key]
 
     def open_fresh(self, key: str):
-        """Open a page from the home page: one with steps starts from its first step, unless it
-        is in the middle of a job, which is left to run. The search page has no steps: the
-        folder it has read stays read, and so its folder row stays folded away."""
+        """Open a page from the home page: it starts from its beginning, unless it is in the
+        middle of a job, which is left to run. A page with steps goes to its first one; the
+        search page lets go of the folder it had read."""
         page = self.stepped(key)
-        working = lambda p: p.task is not None and p.task.isRunning()
-        if page is not None and not working(page):
+        if page is not None and not self.working(page):
             page.go(0)
+        if key == "find" and not self.working(self.find_page):
+            self.find_page.reset()
         self.trail.clear()  # the tiles are on the home page: the way back starts there
         self.shown = "home"
         self.open(key)
+
+    @staticmethod
+    def working(page) -> bool:
+        return page.task is not None and page.task.isRunning()
+
+    def leave_for_home(self) -> bool:
+        """Going home closes the result a page on the way there is showing: say so first, and
+        let the user stay. True when the way home is clear. A page in the middle of a job is
+        left alone and goes on working; a sort is not asked about, since the home page offers
+        to carry it on."""
+        on_the_way = set(self.trail) | {self.shown}
+        find, clean = self.find_page, self.clean_tab
+        close_find = "find" in on_the_way and find.holds_result() and not self.working(find)
+        close_clean = "clean" in on_the_way and getattr(clean, "step", 0) == 2 and not self.working(clean)
+        if not (close_find or close_clean):
+            return True
+        ok = QMessageBox.question(
+            self, T("خروج من الصفحة"),
+            T("النتيجة المعروضة هتتقفل، واللي حددته فيها هيروح.\n\n"
+              "تحليل الصور نفسه محفوظ على الجهاز، فنفس الفولدر هيتقرا أسرع المرة الجاية.\n\nتخرج؟"))
+        if ok != QMessageBox.StandardButton.Yes:
+            return False
+        if close_find:
+            find.reset()
+        if close_clean:
+            clean.go(0)
+        return True
 
     def back(self):
         """The top bar's back button: one step back in a page that has steps, and from its
@@ -647,6 +677,9 @@ class MainWindow(QMainWindow):
         page = self.stepped(self.shown)
         if page is not None and page.step > 0 and not (page.task is not None and page.task.isRunning()):
             page.go(page.step - 1)
+            return
+        target = self.trail[-1] if self.trail else "home"
+        if target == "home" and not self.leave_for_home():
             return
         self.show_page(self.trail.pop() if self.trail else "home")
         if self.shown == "home":

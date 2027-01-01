@@ -8,6 +8,7 @@ from __future__ import annotations
 from lang import T
 
 import shutil
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter, QVBoxLayout, QWidget,
 )
 
+import app_log
 import ui_theme as ui
 from organizer import faces, memory, people, search, vision
 from organizer.plan import _clean_name
@@ -98,7 +100,8 @@ class FindPage(QWidget):
         ask.addWidget(self.b_cancel)
         outer.addWidget(ui.card(self.folder_row, self.folder_err, ask, self.query_err))
 
-        self.status = QLabel(T("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره."))
+        self.opening = T("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره.")
+        self.status = QLabel(self.opening)
         self.status.setObjectName("status")
         self.status.setWordWrap(True)  # it sits above the photos, level with the row above the faces
 
@@ -204,6 +207,26 @@ class FindPage(QWidget):
             self.b_folder.setText(path.name or str(path))
             self.b_folder.setToolTip(T("{0}\nدوس عشان تغيّر الفولدر.").format(path))
 
+    def holds_result(self) -> bool:
+        """A folder has been read here, so leaving the page closes something."""
+        return self.read_for is not None or self.index is not None
+
+    def reset(self):
+        """Back to how the page opens: no folder, nothing read, nothing searched. What was
+        worked out about each photo stays on disk, so the same folder reads faster next time."""
+        held = self.folder.blockSignals(True)
+        self.folder.clear()
+        self.folder.blockSignals(held)
+        self.query.clear()
+        self.face_data, self.persons, self.read_for = {}, [], None
+        self.index = self.scores = None
+        self.faces_list.clear()
+        self.show_results()
+        self.folder_err.clear()
+        self.query_err.clear()
+        self.compact(False)
+        self.status.setText(self.opening)
+
     def forget_folder(self, *_):
         """Another folder (or another depth) was chosen: what was read belongs to the old one."""
         if self.read_for is None and self.index is None:
@@ -251,14 +274,21 @@ class FindPage(QWidget):
         recursive = self.chk_sub.isChecked()
 
         def work(progress, cancelled):
+            t0 = time.monotonic()
             assets = scan(root, recursive=recursive, progress=lambda d, n: progress(T("قراءة الملفات…"), d, n))
             photos = [a.primary.path for a in assets if a.kind == "image" and not a.primary.is_screenshot]
+            t1 = time.monotonic()
             found = faces.detect_many(photos, progress=lambda d, n: progress(T("قراءة الوشوش…"), d, n),
                                       cancelled=cancelled)
             if cancelled():
                 return None
+            t2 = time.monotonic()
             progress(T("تجميع الوشوش لأشخاص…"), 0, 1)
-            return found, people.cluster(people.collect(found))
+            persons = people.cluster(people.collect(found))
+            # how long each part took, and no file or folder name: it says which part to speed up
+            app_log.write("face read: %d photos, files %.1fs, faces %.1fs, grouping %.1fs, %d people"
+                          % (len(photos), t1 - t0, t2 - t1, time.monotonic() - t2, len(persons)))
+            return found, persons
 
         def finished(result):
             if result is None:

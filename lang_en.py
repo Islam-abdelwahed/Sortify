@@ -1524,6 +1524,10 @@ EN = {
         "Delete{0}{1}\tDel",
     "اختار…":
         "Browse…",
+    "خروج من الصفحة":
+        "Leave the page",
+    "النتيجة المعروضة هتتقفل، واللي حددته فيها هيروح.\n\nتحليل الصور نفسه محفوظ على الجهاز، فنفس الفولدر هيتقرا أسرع المرة الجاية.\n\nتخرج؟":
+        "The result on screen will be closed, and what you selected in it will be lost.\n\nThe analysis of the photos is kept on this computer, so the same folder reads faster next time.\n\nLeave?",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside
