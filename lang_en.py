@@ -4,6 +4,8 @@ A text with {0} {1} in it is a template; its English must hold the same values.
 `python lang.py` lists the texts that are missing here.
 """
 EN = {
+    "{0}\nدوس عشان تغيّر الفولدر.":
+        "{0}\nPress to change the folder.",
     "بقرا صور {0} من التليفون…":
         "Reading the photos of {0} from the phone…",
     "إنت على التجربة الكاملة، باقي {0}.":

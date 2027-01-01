@@ -39,10 +39,11 @@ class FindPage(QWidget):
         self.read_for = None  # (folder, with sub-folders) the faces were read for
 
         outer = ui.page_layout(self)
-        outer.addWidget(ui.header(
+        self.head = outer_head = ui.header(
             T("بحث"),
             T("دوس على وش عشان تشوف صوره، أو اكتب اللي بتدوّر عليه (قطة، بحر، تورتة عيد ميلاد)، أو الاتنين مع بعض: "
-            "فلان على البحر. كله على جهازك.")))
+            "فلان على البحر. كله على جهازك."))
+        outer.addWidget(outer_head)
 
         self.folder = QLineEdit()
         self.folder.setPlaceholderText(T("الفولدر اللي عايز تدوّر فيه"))
@@ -56,12 +57,18 @@ class FindPage(QWidget):
         self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
         self.b_cancel.hide()
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
-        row = QHBoxLayout()
+        # Once a folder is read, its row and the page's title fold away to leave room for the
+        # photos; this link, named after the folder, brings them back.
+        self.b_folder = ui.kind(QPushButton(""), "quiet")
+        self.b_folder.hide()
+        self.b_folder.clicked.connect(lambda: (self.compact(False), self.folder.setFocus()))
+        self.folder_row = QWidget()
+        row = QHBoxLayout(self.folder_row)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
         row.addWidget(ui.row_label(T("الفولدر"), 60))
         row.addWidget(self.folder, 1)
         row.addWidget(self.chk_sub)
-        row.addWidget(self.b_cancel)
 
         self.query = QLineEdit()
         self.query.setPlaceholderText(T("اكتب اسم شخص سمّيته، أو حاجة في الصورة…"))
@@ -84,7 +91,9 @@ class FindPage(QWidget):
         ask.addWidget(ui.row_label(T("البحث"), 60))
         ask.addWidget(self.query, 1)
         ask.addWidget(self.strict_box)
-        outer.addWidget(ui.card(row, self.folder_err, ask, self.query_err))
+        ask.addWidget(self.b_folder)
+        ask.addWidget(self.b_cancel)
+        outer.addWidget(ui.card(self.folder_row, self.folder_err, ask, self.query_err))
 
         self.status = QLabel(T("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره."))
         self.status.setObjectName("status")
@@ -179,6 +188,16 @@ class FindPage(QWidget):
         self.folder.setText(str(Path(folder)))
         self.read_people()
 
+    def compact(self, on: bool):
+        """Fold the title and the folder row away (or bring them back)."""
+        self.head.setVisible(not on)
+        self.folder_row.setVisible(not on)
+        self.b_folder.setVisible(on)
+        if on:
+            path = Path(self.folder.text())
+            self.b_folder.setText(path.name or str(path))
+            self.b_folder.setToolTip(T("{0}\nدوس عشان تغيّر الفولدر.").format(path))
+
     def forget_folder(self, *_):
         """Another folder (or another depth) was chosen: what was read belongs to the old one."""
         if self.read_for is None and self.index is None:
@@ -206,6 +225,7 @@ class FindPage(QWidget):
 
     def on_failed(self, tb: str):
         self.set_busy(False)
+        self.compact(False)
         self.status.setText(T("العملية ما كملتش. ") + ui.explain(tb))
         ui.show_failure(self, tb)
 
@@ -241,6 +261,7 @@ class FindPage(QWidget):
             self.read_for = (str(root), recursive)
             memory.remember(self.persons)
             self.fill_people()
+            self.compact(True)
             if not self.persons:
                 self.status.setText(T("ملقتش وشوش واضحة في الفولدر ده")
                                     + ("." if recursive else T(" (من غير الفولدرات اللي تحته)."))
@@ -264,7 +285,10 @@ class FindPage(QWidget):
     def read_words(self):
         """Prepare the folder's photos for searching by words, then run the search that asked for it."""
         root = ui.folder_or_fail(self.folder_err)
-        if root is None or (not vision.ready() and not self.allow_download()):
+        if root is None:
+            self.compact(False)  # the field the message is about has to be in view
+            return
+        if not vision.ready() and not self.allow_download():
             return
         recursive = self.chk_sub.isChecked()
 
@@ -287,6 +311,7 @@ class FindPage(QWidget):
             if index is None:
                 self.status.setText(T("اتوقف. اللي اتجهّز محفوظ، اضغط Enter في البحث للتكملة."))
             elif not index.paths:
+                self.compact(False)
                 self.folder_err.fail(T("ملقتش صور في الفولدر ده")
                                      + ("." if recursive else T(". جرّب تعلّم على «وكل الفولدرات اللي تحته».")))
             else:
