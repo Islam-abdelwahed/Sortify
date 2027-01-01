@@ -21,8 +21,7 @@ from PySide6.QtWidgets import (
 
 import ui_theme as ui
 from clean_tab import CleanTab
-from people_tab import PeopleTab
-from search_tab import SearchTab
+from find_page import FindPage
 from settings_tab import SettingsTab
 import recent
 from memory_page import MemoryPage
@@ -84,8 +83,7 @@ class MainWindow(QMainWindow):
 
         root = QWidget()
         self.clean_tab = CleanTab(Task)
-        self.people_tab = PeopleTab(Task)
-        self.search_tab = SearchTab(Task)
+        self.find_page = FindPage(Task)
         self.import_tab = ImportTab(Task)
         self.import_tab.sort_requested.connect(self.sort_folder)
         self.pages = QStackedWidget()
@@ -94,7 +92,7 @@ class MainWindow(QMainWindow):
         self.settings_tab = SettingsTab(Task)
         self.settings_tab.theme_wanted.connect(self.set_theme)
         ui.delete_handler = ask_delete
-        for page in (root, self.clean_tab, self.people_tab, self.search_tab, self.import_tab, self.backup_tab,
+        for page in (root, self.clean_tab, self.find_page, self.import_tab, self.backup_tab,
                      MemoryPage(), TrashPage(), self.settings_tab):
             self.pages.addWidget(page)
 
@@ -118,7 +116,7 @@ class MainWindow(QMainWindow):
         self.nav.setIconSize(QSize(18, 18))
         self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         for glyph, title in ((ui.ICON_SORT, "ترتيب وتقسيم"), (ui.ICON_CLEAN, "جرد وتنضيف"),
-                             (ui.ICON_PEOPLE, "بحث بالأشخاص"), (ui.ICON_SEARCH, "بحث بالكلام"),
+                             (ui.ICON_SEARCH, "بحث"),
                              (ui.ICON_PHONE, "استيراد من التليفون"),
                              (ui.ICON_BACKUP, "فحص النسخة الاحتياطية"), (ui.ICON_FACES, "الأشخاص"),
                              (ui.ICON_TRASH, "المحذوفات"),
@@ -273,7 +271,7 @@ class MainWindow(QMainWindow):
             "صورك إنت لوحدك",
             [("on", "في فولدر Me"), ("names", "أنا وكل شخص سمّيته"), ("off", "مع باقي صور الشخص الواحد")],
             {"on": "فولدر الشخص الواحد هيتقسم: «Me» لصورك و«Others» لصور أي حد تاني لوحده.",
-             "names": "زي اللي قبله، وكمان كل شخص سمّيته في صفحة «بحث بالأشخاص» صوره لوحده هتروح فولدر باسمه. "
+             "names": "زي اللي قبله، وكمان كل شخص سمّيته في صفحة «بحث» صوره لوحده هتروح فولدر باسمه. "
                       "اللي مش متسمّي يفضل في «Others».",
              "off": "صورك وصور غيرك لوحدهم هيبقوا مع بعض في «2 - One person»."})
         self.q_nature = ui.Choice(
@@ -1172,8 +1170,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.clean_tab.stop()
-        self.people_tab.stop()
-        self.search_tab.stop()
+        self.find_page.stop()
         self.import_tab.stop()
         self.backup_tab.stop()
         self.settings_tab.stop()

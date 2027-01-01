@@ -23,7 +23,7 @@ class MemoryPage(QWidget):
             "الناس اللي البرنامج قابلهم في الفولدرات اللي قراها. دبل كليك على أي وش عشان تسمّيه، "
             "وكليك يمين عشان ينساه. كل ده محفوظ على جهازك بس."))
         self.grid = ui.HintList()
-        self.grid.hint = "لسه مفيش حد. أول ما تدوّر بالأشخاص في فولدر، اللي فيه هيظهروا هنا."
+        self.grid.hint = "لسه مفيش حد. أول ما تفتح فولدر في صفحة «بحث»، اللي فيه هيظهروا هنا."
         self.grid.setViewMode(QListWidget.ViewMode.IconMode)
         self.grid.setIconSize(QSize(96, 96))
         self.grid.setGridSize(QSize(128, 146))
