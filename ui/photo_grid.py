@@ -83,7 +83,8 @@ GAP = " " * 18  # keeps an entry's name and its shortcut apart on the longest ro
 
 
 def easy_deselect(grid: QListWidget) -> None:
-    """Esc, or a click on the empty space between items, clears the selection."""
+    """Esc, or a click on the empty space between items, clears the selection. Part of
+    selectable(): pages call that, not this."""
     from PySide6.QtCore import QEvent, QObject
 
     class _Watcher(QObject):
@@ -157,6 +158,42 @@ class HintList(QListWidget):
     hint = ""
     _cell: QSize | None = None  # the size a grid cell was asked to be, before it is widened
     _columns = 1  # how many cells fit in a row now
+    sticky = False  # selectable(view, sticky=True) sets it: a click adds or takes one item
+    _pressed_photo = False  # the mouse went down on an item, not on the space between
+
+    def selectionCommand(self, index, event=None):
+        """In a sticky grid a plain click or a dragged box works as with Ctrl held, and nothing
+        else the mouse or the arrow keys do changes what is selected."""
+        if self.sticky and event is not None:
+            flag, kind = QItemSelectionModel.SelectionFlag, event.type()
+            held = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+            mouse = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+                     QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseMove)
+            if kind in mouse and not event.modifiers() & held:
+                if kind == QEvent.Type.MouseMove:
+                    # a box dragged from empty space adds what it covers; a press on a photo that
+                    # slips a little is still that one click
+                    return flag.ToggleCurrent if self._pressed_photo else flag.SelectCurrent
+                if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton and index.isValid():
+                    return flag.Toggle
+                return flag.NoUpdate
+            if kind == QEvent.Type.KeyPress and not event.modifiers() & held and event.key() != Qt.Key.Key_Space:
+                return flag.NoUpdate
+        return super().selectionCommand(index, event)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        item = self.itemAt(event.position().toPoint())
+        if self.sticky and item is not None and event.button() == Qt.MouseButton.LeftButton \
+                and item.flags() & Qt.ItemFlag.ItemIsSelectable:
+            item.setSelected(not item.isSelected())  # opening a photo is not deciding: undo the first click
+        super().mouseDoubleClickEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if self.sticky:  # what is selected so far is kept whatever this press starts
+            self.selectionModel().select(QItemSelection(), QItemSelectionModel.SelectionFlag.Select)
+            self._pressed_photo = self.itemAt(event.position().toPoint()) is not None
+        super().mousePressEvent(event)
+
 
     # A grid of pictures uses the whole width it has: the columns that fit share it evenly,
     # so a narrow panel shows one centred column and not a column beside an empty strip.
@@ -315,6 +352,24 @@ class SelectionCount(QLabel):
         return False
 
 
+def selectable(view, sticky: bool = False, least: int = 1) -> SelectionCount:
+    """Selecting works one way on every panel, a grid of pictures, a list or a tree: click,
+    Ctrl+click, Shift+click, Ctrl+A, and in a grid a box dragged over the items; Esc or a
+    click on empty space clears; a tag in the corner counts what is selected while at least
+    *least* items are, and a click on it clears.
+
+    *sticky* is for a panel whose selection is a decision the page acts on (which photos go,
+    which faces to look for): there a click adds or takes one item and never drops the rest,
+    a dragged box adds, and a double click, the arrow keys and a click on empty space leave
+    the selection alone. It needs a HintList or a PhotoGrid. Returns the count tag."""
+    view.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+    if isinstance(view, QListWidget) and view.viewMode() == QListWidget.ViewMode.IconMode:
+        view.setSelectionRectVisible(True)  # drag on empty space to select a block
+    view.sticky = sticky
+    easy_deselect(view)
+    return SelectionCount(view, least)
+
+
 ROW_END = Qt.ItemDataRole.UserRole + 31  # set on the photo that ends a row of its own (a group)
 FILLER = Qt.ItemDataRole.UserRole + 32  # set on the empty cells that complete such a row
 
@@ -333,19 +388,16 @@ class PhotoGrid(HintList):
     Photos that belong together can have rows of their own: call end_row() after the last
     photo of each group. The next photo then starts a new row, with a hairline between.
 
-    *sticky* is for a grid whose selection is a decision the page acts on, filled in by the
-    program before the user looks: there a click adds or takes one photo and never drops the
-    rest, and the menu, a double click and the arrow keys leave the selection alone.
+    Selecting is selectable()'s, as on every panel. With *sticky* the menu is about the photo
+    under the mouse and Del is off, because the selection there is not "these files".
     """
 
     files_removed = Signal()  # photos shown here were deleted; the page drops them from its own lists
     _rows = False  # some photos end a row of their own
-    _pressed_photo = False  # the mouse went down on a photo, not on the space between
 
     def __init__(self, path_of=None, extra=None, allow_cut: bool = True, allow_delete: bool = True,
                  sticky: bool = False):
         super().__init__()
-        self.sticky = sticky
         self.path_of = path_of or (lambda item: item.data(Qt.ItemDataRole.UserRole))
         self.extra = extra
         self.allow_cut = allow_cut
@@ -355,15 +407,13 @@ class PhotoGrid(HintList):
         self.setMovement(QListWidget.Movement.Static)
         self.setWordWrap(True)
         self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.setSelectionRectVisible(True)  # drag on empty space to select a block
         # photos wrap to the next row and never run off sideways, also while a box is dragged past the edge
         self.setFlow(QListWidget.Flow.LeftToRight)
         self.setWrapping(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
-        self.count_tag = SelectionCount(self)
+        self.count_tag = selectable(self, sticky)
         self.can_drag = False
         # Pictures are loaded for the photos on screen, as in Explorer, and more as the grid scrolls.
         self._lazy: dict[str, QListWidgetItem] = {}  # path -> the item still showing its placeholder
@@ -388,40 +438,9 @@ class PhotoGrid(HintList):
         self._band_timer.setInterval(30)
         self._band_timer.timeout.connect(self._band_scroll)
         self.itemDoubleClicked.connect(self._open)
-        easy_deselect(self)
         self.hint = T("الصور هتظهر هنا")
 
-    def selectionCommand(self, index, event=None):
-        """In a sticky grid a plain click or a dragged box works as with Ctrl held, and nothing
-        else the mouse or the arrow keys do changes what is selected."""
-        if self.sticky and event is not None:
-            flag, kind = QItemSelectionModel.SelectionFlag, event.type()
-            held = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
-            mouse = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
-                     QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseMove)
-            if kind in mouse and not event.modifiers() & held:
-                if kind == QEvent.Type.MouseMove:
-                    # a box dragged from empty space adds what it covers; a press on a photo that
-                    # slips a little is still that one click
-                    return flag.ToggleCurrent if self._pressed_photo else flag.SelectCurrent
-                if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton and index.isValid():
-                    return flag.Toggle
-                return flag.NoUpdate
-            if kind == QEvent.Type.KeyPress and not event.modifiers() & held and event.key() != Qt.Key.Key_Space:
-                return flag.NoUpdate
-        return super().selectionCommand(index, event)
-
-    def mouseDoubleClickEvent(self, event) -> None:
-        item = self.itemAt(event.position().toPoint())
-        if self.sticky and item is not None and event.button() == Qt.MouseButton.LeftButton \
-                and item.flags() & Qt.ItemFlag.ItemIsSelectable:
-            item.setSelected(not item.isSelected())  # opening a photo is not deciding: undo the first click
-        super().mouseDoubleClickEvent(event)
-
     def mousePressEvent(self, event) -> None:
-        if self.sticky:  # what is selected so far is kept whatever this press starts
-            self.selectionModel().select(QItemSelection(), QItemSelectionModel.SelectionFlag.Select)
-            self._pressed_photo = self.itemAt(event.position().toPoint()) is not None
         super().mousePressEvent(event)
         self._band_run(False)
         self._band = None

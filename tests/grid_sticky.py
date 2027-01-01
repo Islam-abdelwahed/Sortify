@@ -62,4 +62,17 @@ QTest.mouseClick(vp, L, pos=at(g, 7)); check("the other grids are as before: a c
 start(g); QTest.mouseClick(vp, L, pos=at(g, 7), modifier=Qt.KeyboardModifier.ControlModifier) if False else QTest.mouseClick(vp, L, Qt.KeyboardModifier.ControlModifier, at(g, 7)); check("   Ctrl+click adds", sel(g) == [1, 3, 5, 7], sel(g))
 g._menu(at(g, 9)); check("   right click picks the photo", sel(g) == [9] and menus[-1] == (["p9.jpg"], "p9.jpg"))
 start(g); g.setFocus(); QTest.keyClick(g, Qt.Key.Key_Delete); check("   Del deletes the selected", deleted == [3], deleted)
-g.close(); sys.exit(1 if wrong else 0)
+g.close()
+
+# a list of faces (not photos) made sticky the same way
+from PySide6.QtWidgets import QListWidget
+h = ui.HintList(); h.setViewMode(QListWidget.ViewMode.IconMode); h.setIconSize(QSize(90, 70)); h.setGridSize(QSize(120, 120)); h.setMovement(QListWidget.Movement.Static); h.resize(760, 400)
+tag = ui.selectable(h, sticky=True)
+for n in range(8): h.addItem(QListWidgetItem(ui.glyph_icon(ui.ICON_FACES), f"face {n}"))
+h.show(); app.processEvents(); named = []; h.itemDoubleClicked.connect(lambda it: named.append(it.text()))
+QTest.mouseClick(h.viewport(), L, pos=at(h, 1)); QTest.mouseClick(h.viewport(), L, pos=at(h, 4)); check("faces: each click adds a face", sel(h) == [1, 4] and tag.isVisible(), sel(h))
+QTest.mouseClick(h.viewport(), L, pos=at(h, 1)); check("faces: a click on a chosen face takes it", sel(h) == [4], sel(h))
+QTest.mouseClick(h.viewport(), L, pos=at(h, 6)); QTest.mouseDClick(h.viewport(), L, pos=at(h, 6)); QTest.mouseRelease(h.viewport(), L, pos=at(h, 6))
+check("faces: a double click (to name) does not choose the face", named == ["face 6"] and sel(h) == [4], f"{named} {sel(h)}")
+h.setFocus(); QTest.keyClick(h, Qt.Key.Key_Escape); check("faces: Esc clears", sel(h) == [])
+h.close(); sys.exit(1 if wrong else 0)

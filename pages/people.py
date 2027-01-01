@@ -35,7 +35,7 @@ class PeoplePage(QWidget):
         self.grid.itemDoubleClicked.connect(self.rename)
         self.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.grid.customContextMenuRequested.connect(self.menu)
-        ui.easy_deselect(self.grid)
+        self.count_tag = ui.selectable(self.grid)
         lay.addWidget(self.grid, 1)
 
     def showEvent(self, event):
@@ -55,13 +55,20 @@ class PeoplePage(QWidget):
         item = self.grid.itemAt(pos)
         if item is None:
             return
+        if not item.isSelected():  # like Explorer: right-click picks what is under the mouse
+            self.grid.clearSelection()
+            item.setSelected(True)
+        items = self.grid.selectedItems()
         menu = QMenu(self)
-        name, forget = menu.addAction(T("تسمية…")), menu.addAction(T("انسى الشخص ده"))
+        name = menu.addAction(T("تسمية…")) if len(items) == 1 else None
+        forget = menu.addAction(T("انسى الشخص ده") if len(items) == 1 else T("انسى المحددين ({0})").format(len(items)))
         picked = menu.exec(self.grid.viewport().mapToGlobal(pos))
+        if picked is None:
+            return
         if picked is name:
             self.rename(item)
         elif picked is forget:
-            self.forget(item)
+            self.forget(items)
 
     def rename(self, item: QListWidgetItem):
         row = item.data(PERSON)
@@ -70,10 +77,14 @@ class PeoplePage(QWidget):
             memory.rename(row["id"], text)
             self.refresh()
 
-    def forget(self, item: QListWidgetItem):
-        row = item.data(PERSON)
-        who = f"«{row['name']}»" if row["name"] else T("الشخص ده")
-        ok = QMessageBox.question(self, T("نسيان شخص"), T("البرنامج هينسى {0}: صورة وشه واسمه وبصمته. صوره نفسها زي ما هي في فولدراتها. نكمل؟").format(who))
-        if ok == QMessageBox.StandardButton.Yes:
-            memory.forget(row["id"])
+    def forget(self, items: list[QListWidgetItem]):
+        rows = [item.data(PERSON) for item in items]
+        if len(rows) == 1:
+            who = f"«{rows[0]['name']}»" if rows[0]["name"] else T("الشخص ده")
+            ask = T("البرنامج هينسى {0}: صورة وشه واسمه وبصمته. صوره نفسها زي ما هي في فولدراتها. نكمل؟").format(who)
+        else:
+            ask = T("البرنامج هينسى {0} أشخاص: صور وشوشهم وأساميهم وبصماتهم. صورهم نفسها زي ما هي في فولدراتها. نكمل؟").format(len(rows))
+        if rows and QMessageBox.question(self, T("نسيان شخص"), ask) == QMessageBox.StandardButton.Yes:
+            for row in rows:
+                memory.forget(row["id"])
             self.refresh()

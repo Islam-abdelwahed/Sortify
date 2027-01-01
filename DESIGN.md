@@ -81,13 +81,20 @@ Each row is the only way to make that thing.
 - **A result with sections** (a list at the side, photos beside it): the main
   button acts on the section in view only, its summary line counts that
   section only, and the page stays on the result afterwards.
-- **A grid whose selection is a decision** (`ui.PhotoGrid(sticky=True)`): where
-  the program selects its suggestion before the user looks and the main button
-  acts on the selection (the cleaning result). There a click adds or takes one
-  photo, a dragged box adds, and a double click, the menu, the arrow keys and
-  a click on empty space leave the selection alone; the menu is about the
-  photo under the mouse. Every other grid selects as Explorer does. No tick
-  boxes and no per-photo buttons in either.
+- **Selecting** (`ui.selectable(view)`): one way on every panel, a grid of
+  photos, a grid of faces or a tree. Click, Ctrl+click, Shift+click, Ctrl+A,
+  and in a grid a box dragged over the items; Esc or a click on empty space
+  clears; a tag in the corner counts what is selected and a click on it
+  clears. No page sets a selection mode or builds a counter itself, and no
+  panel of pictures is left able to select only one. `ui.PhotoGrid` calls it
+  for itself. No tick boxes and no per-photo buttons.
+- **A selection that is a decision** (`ui.selectable(view, sticky=True)`,
+  `ui.PhotoGrid(sticky=True)`): where the page acts on what is selected and
+  losing it would cost the user (the cleaning result, where the program
+  selects its suggestion first; the faces to look for on the search page).
+  There a click adds or takes one item, a dragged box adds, and a double
+  click, the arrow keys and a click on empty space leave the selection alone;
+  in a photo grid the menu is about the photo under the mouse.
 - **Bottom row** (`ui.bottom_row`): the row under a step or a result. The main
   button comes first, what goes with it sits beside it, a line of text takes
   the room between, and the size sliders (or a far link such as an undo) are at

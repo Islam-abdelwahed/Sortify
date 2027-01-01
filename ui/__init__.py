@@ -22,7 +22,7 @@ from ui.controls import (  # noqa: F401
 from ui.photo_grid import (  # noqa: F401
     set_delete_handler, set_thumb_source,
     GAP, HintList, KEEP_PICTURES, PHOTO_MIME, PhotoGrid, SelectionCount, ThumbLoader,
-    dragged_photos, easy_deselect, file_menu, files_to_clipboard, open_file, open_with,
+    dragged_photos, file_menu, selectable, files_to_clipboard, open_file, open_with,
     paths_to_clipboard, show_in_folder, thumb_loader, thumb_slider,
 )
 from ui.task import Task  # noqa: F401

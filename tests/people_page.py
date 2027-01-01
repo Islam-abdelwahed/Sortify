@@ -41,4 +41,13 @@ page = next(w.pages.widget(i) for i in range(w.pages.count()) if type(w.pages.wi
 w.open("people"); app.processEvents()
 print("page shows:", page.grid.count(), "people:", [page.grid.item(i).text().replace("\n", " / ") for i in range(page.grid.count())])
 print("settings has no names card:", not hasattr(w.settings_page, "names_box"), "| on people page:", w.pages.currentWidget() is page)
-w.close(); shutil.rmtree(tmp, ignore_errors=True); print("closed")
+from PySide6.QtWidgets import QMessageBox, QListWidget
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+g = page.grid; at = lambda n: g.visualItemRect(g.item(n)).center(); n0 = g.count(); bad = []
+QTest.mouseClick(g.viewport(), Qt.MouseButton.LeftButton, pos=at(0)); QTest.mouseClick(g.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ControlModifier, at(1)); app.processEvents()
+ok = len(g.selectedItems()) == 2 and page.count_tag.isVisible(); print("several people can be selected, the counter shows:", ok, page.count_tag.text()); bad += [] if ok else [1]
+asked = []; QMessageBox.question = staticmethod(lambda parent, title, text, *a, **k: (asked.append(text), QMessageBox.StandardButton.Yes)[1])
+page.forget(g.selectedItems()); app.processEvents()
+ok = g.count() == n0 - 2 and len(asked) == 1 and len(memory.load()) == n0 - 2; print("forget the selected: asked once, both gone:", ok, g.count()); bad += [] if ok else [1]
+w.close(); shutil.rmtree(tmp, ignore_errors=True); print("closed"); sys.exit(1 if bad else 0)

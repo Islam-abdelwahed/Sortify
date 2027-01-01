@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QGridLayout, QHBoxLayout, QInputDialog,
+    QFileDialog, QGridLayout, QHBoxLayout, QInputDialog,
     QLineEdit, QListWidgetItem, QMenu, QMessageBox, QHeaderView, QPushButton,
     QSpinBox, QSplitter, QStyle, QTreeWidget, QTreeWidgetItem, QWidget,
 )
@@ -222,8 +222,8 @@ class SortPage(StepsPage):
         self.split = QSplitter()
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([T("الفولدر"), T("صور/فيديو"), T("ملفات"), T("هيطلع فين")])
-        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)  # several outings, to merge them
-        self.tree_count = ui.SelectionCount(self.tree, least=2)  # one selected row is just the folder being shown
+        # several outings can be selected, to merge them; one selected row is just the folder being shown
+        self.tree_count = ui.selectable(self.tree, least=2)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.header().setStretchLastSection(False)
         self.tree.setColumnWidth(1, 90)

@@ -1542,6 +1542,10 @@ EN = {
         "Done: {0} photos/videos checked. Select photos in each section; the button moves from the section in view only. Its arrow chooses: the selected go, or the selected stay and the rest go.",
     "من قسم «{0}»: هيتنقل {1} ملف ({2}) إلى:\n{3}\nوهيفضل في مكانه {4}.\n\nمفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، أو اضغط تراجع يرجّع كل حاجة.\nنكمل؟":
         "From “{0}”: {1} files ({2}) will be moved to:\n{3}\nStaying where they are: {4}.\n\nNothing is deleted. Look through that folder and delete it yourself when you are sure, or press Undo to put everything back.\nContinue?",
+    "انسى المحددين ({0})":
+        "Forget the selected ({0})",
+    "البرنامج هينسى {0} أشخاص: صور وشوشهم وأساميهم وبصماتهم. صورهم نفسها زي ما هي في فولدراتها. نكمل؟":
+        "The program will forget {0} people: their face pictures, names and face prints. Their photos stay as they are in their folders. Continue?",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

@@ -132,10 +132,8 @@ class FindPage(StepsPage):
         self.faces_list.setMovement(QListWidget.Movement.Static)
         self.faces_list.setWordWrap(True)
         self.faces_list.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.faces_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
-        self.faces_count = ui.SelectionCount(self.faces_list)
+        self.faces_count = ui.selectable(self.faces_list, sticky=True)  # each click adds or takes a face
         self.faces_list.itemSelectionChanged.connect(self.show_results)
-        ui.easy_deselect(self.faces_list)  # Esc or a click on empty space drops the chosen faces
         self.faces_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.faces_list.customContextMenuRequested.connect(self.face_menu)
         self.faces_list.itemDoubleClicked.connect(lambda it: self.ask_name(self.persons[it.data(DATA)]))

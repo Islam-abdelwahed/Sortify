@@ -38,7 +38,7 @@ def folders(w): return [(e.folder, e.parts) for e in w.sort_page.events]
 def events_in_plan(w): return sorted({it.folder.split("/", 2)[2] if "Events" in it.folder else "-" for it in w.sort_page.items})
 w = start(); print("found:", folders(w)); print("result step: title hidden:", w.sort_page.head.isHidden(), "steps hidden:", w.sort_page.steps.isHidden(), "| thumbs height:", w.sort_page.thumbs.height(), "of window", w.height()); w.sort_page.go(1); app.processEvents(); print("back on settings: title back:", not w.sort_page.head.isHidden(), "steps back:", not w.sort_page.steps.isHidden()); w.sort_page.go(2); app.processEvents()
 keys = [e.key for e in w.sort_page.events]
-print("tree lets several be selected:", w.sort_page.tree.selectionMode() == SP.QAbstractItemView.SelectionMode.ExtendedSelection)
+print("tree lets several be selected:", w.sort_page.tree.selectionMode() == __import__("PySide6.QtWidgets", fromlist=["x"]).QAbstractItemView.SelectionMode.ExtendedSelection)
 w.sort_page.event_names[keys[2]] = "Sahel"
 kept = w.sort_page.merge_outings(keys[:5]); w.sort_page.replan_keeping(kept); settle(w)
 print("merged the 5 days:", folders(w)); print("   plan folders:", events_in_plan(w), "| shots in it:", sum("Sahel" in it.folder for it in w.sort_page.items), "| the one name moved to it:", w.sort_page.event_names)
