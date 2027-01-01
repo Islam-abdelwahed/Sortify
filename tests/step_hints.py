@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 app = QApplication([]); ui.apply_theme(app, "light")
 import app as A
 w = A.MainWindow(); w.show(); app.processEvents()
-for key, page in (("sort", w), ("clean", w.clean_tab)):
+for key, page in (("sort", w.sort), ("clean", w.clean_tab)):
     w.open_fresh(key); page.go(1); app.processEvents(); shown = page.status.text()
     w.top.b_back.click(); app.processEvents(); print(f"{key}: hint on step 2: {bool(shown)} | after back, on step {page.step}: gone: {page.status.text() == ''}")
     page.go(1); w.top.b_home.click(); w.open_fresh(key); app.processEvents(); print(f"   left for home and opened again: gone: {page.status.text() == ''}")

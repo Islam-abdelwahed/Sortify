@@ -24,7 +24,7 @@ def read():
     f.open_folder(str(d)); t = time.time()
     while time.time() - t < 60:
         app.processEvents(); time.sleep(0.02)
-        if f.task is not None and not f.task.isRunning() and not f.b_cancel.isVisible(): break
+        if f.task is not None and not f.task.isRunning() and not f.b_stop.isVisible(): break
     for _ in range(5): app.processEvents()
 n = lambda: len(asked)
 tile("find"); w.top.b_back.click(); app.processEvents(); print("nothing read: back leaves without asking:", w.shown == "home" and n() == 0)
@@ -48,5 +48,5 @@ tile("clean"); c = w.clean_tab; c.go(1); w.top.b_home.click(); app.processEvents
 tile("clean"); c.go(2); w.top.b_back.click(); app.processEvents(); print("clean on the result: back is a step back, no question:", c.step == 1 and n() == n0)
 c.go(2); answer[0] = QMessageBox.StandardButton.No; w.top.b_home.click(); app.processEvents(); print("   home from the result: asks:", n() == n0 + 1, "| No: stays on the result:", w.shown == "clean" and c.step == 2)
 answer[0] = QMessageBox.StandardButton.Yes; w.top.b_home.click(); app.processEvents(); print("   Yes: home, page at its first step:", w.shown == "home" and c.step == 0)
-tile("sort"); w.go(2); w.top.b_home.click(); app.processEvents(); print("sort on its result: home without asking (it can be carried on from home):", w.shown == "home" and n() == n0 + 2)
+tile("sort"); w.sort.go(2); w.top.b_home.click(); app.processEvents(); print("sort on its result: home without asking (it can be carried on from home):", w.shown == "home" and n() == n0 + 2)
 w.close(); print("closed")

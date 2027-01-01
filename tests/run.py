@@ -2,6 +2,7 @@
 
     python tests/run.py            all of them, in Arabic
     python tests/run.py en sort    the ones whose name has "sort", in English
+    python tests/run.py --save DIR also write what each check printed to DIR, to compare two runs
 
 Every check builds its own folder of drawn pictures in a temporary place and points the
 program's saved files there, so nothing of the user's is read or changed. A check passes
@@ -22,6 +23,12 @@ WANTS_FOLDER = {"clean_result", "copy_move_button", "find_copy_move", "find_step
 
 def main() -> int:
     args = sys.argv[1:]
+    save = None
+    if "--save" in args:
+        at = args.index("--save")
+        save = Path(args[at + 1])
+        save.mkdir(parents=True, exist_ok=True)
+        del args[at:at + 2]
     language = args.pop(0) if args and args[0] in ("ar", "en") else "ar"
     names = sorted(p.stem for p in HERE.glob("*.py") if p.stem not in SKIP)
     if args:
@@ -40,6 +47,8 @@ def main() -> int:
             except subprocess.TimeoutExpired as late:
                 ok, output = False, f"{late.stdout or ''}\nstopped: took more than 400 seconds"
         print(f"{'ok    ' if ok else 'FAILED'} {name}  ({time.time() - started:.0f}s)", flush=True)
+        if save is not None:
+            (save / f"{name}.txt").write_text(str(output), "utf-8")
         if not ok:
             failed.append(name)
             print("\n".join("    " + line for line in str(output).splitlines()[-15:]), flush=True)

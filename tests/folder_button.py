@@ -16,7 +16,7 @@ w = A.MainWindow(); w.resize(1180, 700); w.show(); app.processEvents()
 w.open_fresh("sort"); app.processEvents()
 from PySide6.QtWidgets import QFileDialog
 called = []; QFileDialog.getExistingDirectory = staticmethod(lambda *a, **k: (called.append(1), "")[1])
-fields = {"sort src": w.src, "sort dst": w.dst, "clean": w.clean_tab.folder, "find": w.find_page.folder, "import": w.import_tab.folder, "backup a": w.backup_tab.source, "backup b": w.backup_tab.backup}
+fields = {"sort src": w.sort.src, "sort dst": w.sort.dst, "clean": w.clean_tab.folder, "find": w.find_page.folder, "import": w.import_tab.folder, "backup a": w.backup_tab.source, "backup b": w.backup_tab.backup}
 for key in ("sort", "clean", "find", "import", "backup"):
     w.open(key); app.processEvents()
     if key == "import": w.import_tab.go(1); app.processEvents()
@@ -26,6 +26,6 @@ for key in ("sort", "clean", "find", "import", "backup"):
         after = tl(b).x() + b.width() <= tl(e).x() if rtl else tl(b).x() >= tl(e).x() + e.width()
         print(f"{lang.current} {name}: {b.text()!r} | shown: {b.isVisible()} | beside the field, after it: {after} | same row and height: {abs(tl(b).y() - tl(e).y()) <= 2 and abs(b.height() - e.height()) <= 2} | has an icon: {not b.icon().isNull()} | words not cut: {b.width() >= b.sizeHint().width()}")
         e.setText("")
-w.open("sort"); app.processEvents(); w.src._browse.click(); print("click opens the chooser:", bool(called))
-w.src.setEnabled(False); print("field switched off: button off too:", not w.src._browse.isEnabled()); w.src.setEnabled(True)
+w.open("sort"); app.processEvents(); w.sort.src._browse.click(); print("click opens the chooser:", bool(called))
+w.sort.src.setEnabled(False); print("field switched off: button off too:", not w.sort.src._browse.isEnabled()); w.sort.src.setEnabled(True)
 w.grab().save(str(out / f"{lang.current}_browse.png")); w.close(); print("closed")

@@ -16,6 +16,7 @@ from PySide6.QtGui import QDropEvent, QDragEnterEvent
 from PIL import Image
 app = QApplication([]); ui.apply_theme(app, "light")
 import app as A
+import sort_page as SP
 import faulthandler; faulthandler.dump_traceback_later(200, exit=True)
 d = tmp / "shots"; d.mkdir()
 def shot(name, when): 
@@ -27,45 +28,45 @@ def settle(w):
     t = time.time()
     while time.time() - t < 150:
         app.processEvents()
-        if not (w.task and w.task.isRunning()) and w.plan_job is None and w.flow.currentIndex() != 2:
+        if not (w.sort.task and w.sort.task.isRunning()) and w.sort.plan_job is None and w.sort.flow.currentIndex() != 2:
             for _ in range(5): app.processEvents()
             return
         time.sleep(0.005)
     raise SystemExit("did not settle")
 def start():
-    w = A.MainWindow(); w.resize(1280, 800); w.show(); w.open("sort"); w.src.setText(str(d)); w.dst.setText(str(tmp / "out")); w.to_settings(); w.b_analyze.click(); settle(w); return w
-def nodes(w): return w.tree.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive)
+    w = A.MainWindow(); w.resize(1280, 800); w.show(); w.open("sort"); w.sort.src.setText(str(d)); w.sort.dst.setText(str(tmp / "out")); w.sort.to_settings(); w.sort.b_analyze.click(); settle(w); return w
+def nodes(w): return w.sort.tree.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive)
 def node_of(w, text): return next(n for n in nodes(w) if n.text(0).startswith(text))
-def where(w, name): return next(it.folder for it in w.items if it.asset.primary.path.name == name)
-w = start(); print("found:", [e.folder for e in w.events], "| lone shot is in:", where(w, "LONE_0.jpg"))
-print("grid can be dragged from:", w.thumbs.dragEnabled(), "| tree takes drops:", w.tree.viewport().acceptDrops())
+def where(w, name): return next(it.folder for it in w.sort.items if it.asset.primary.path.name == name)
+w = start(); print("found:", [e.folder for e in w.sort.events], "| lone shot is in:", where(w, "LONE_0.jpg"))
+print("grid can be dragged from:", w.sort.thumbs.dragEnabled(), "| tree takes drops:", w.sort.tree.viewport().acceptDrops())
 ev_node = node_of(w, "2024-07-10"); other = node_of(w, "9 - Other") if any(n.text(0).startswith("9 - Other") for n in nodes(w)) else None
 year = node_of(w, "2024")
-print("targets: outing ->", w.drop_target(ev_node), "| a year ->", w.drop_target(year), "| nothing ->", w.drop_target(None))
+print("targets: outing ->", w.sort.drop_target(ev_node), "| a year ->", w.sort.drop_target(year), "| nothing ->", w.sort.drop_target(None))
 lone = [str(d / f"LONE_{i}.jpg") for i in range(3)]
 # a real drop event on the outing's row
 mime = QMimeData(); mime.setData(ui.PHOTO_MIME, "\n".join(lone[:2]).encode())
-pos = QPointF(w.tree.visualItemRect(ev_node).center())
-enter = QDragEnterEvent(pos.toPoint(), Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.tree.viewport(), enter)
-drop = QDropEvent(pos, Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.tree.viewport(), drop); settle(w)
-print("dropped 2 on the outing: entering accepted:", enter.isAccepted(), "| outing:", [e.folder for e in w.events][0], "| they are in:", where(w, "LONE_0.jpg"), "| the third stays:", where(w, "LONE_2.jpg"))
-print("   status:", w.status.text()[:70])
-foreign = QMimeData(); foreign.setText("not photos"); e2 = QDragEnterEvent(pos.toPoint(), Qt.DropAction.MoveAction, foreign, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.tree.viewport(), e2); print("   a drag that is not ours is refused:", not e2.isAccepted())
-ypos = QPointF(w.tree.visualItemRect(node_of(w, "2024")).center()); e3 = QDragEnterEvent(ypos.toPoint(), Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.tree.viewport(), e3); print("   a drop on a year is refused:", not e3.isAccepted())
+pos = QPointF(w.sort.tree.visualItemRect(ev_node).center())
+enter = QDragEnterEvent(pos.toPoint(), Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.sort.tree.viewport(), enter)
+drop = QDropEvent(pos, Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.sort.tree.viewport(), drop); settle(w)
+print("dropped 2 on the outing: entering accepted:", enter.isAccepted(), "| outing:", [e.folder for e in w.sort.events][0], "| they are in:", where(w, "LONE_0.jpg"), "| the third stays:", where(w, "LONE_2.jpg"))
+print("   status:", w.sort.status.text()[:70])
+foreign = QMimeData(); foreign.setText("not photos"); e2 = QDragEnterEvent(pos.toPoint(), Qt.DropAction.MoveAction, foreign, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.sort.tree.viewport(), e2); print("   a drag that is not ours is refused:", not e2.isAccepted())
+ypos = QPointF(w.sort.tree.visualItemRect(node_of(w, "2024")).center()); e3 = QDragEnterEvent(ypos.toPoint(), Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier); app.sendEvent(w.sort.tree.viewport(), e3); print("   a drop on a year is refused:", not e3.isAccepted())
 # out of an outing into a plain folder
 target = where(w, "LONE_2.jpg"); leaf = next(n for n in nodes(w) if n.data(0, Qt.ItemDataRole.UserRole) == target)
-w.move_photos([str(d / "IMG_3000.jpg")], w.drop_target(leaf)); settle(w)
-print("one outing shot dragged to", target, "->", where(w, "IMG_3000.jpg"), "| outing:", [e.folder for e in w.events][0])
-key2 = w.events[1].key; w.event_names[key2] = "Party"; w.move_photos([lone[2]], A.IN_EVENT + key2); settle(w); print("into a renamed outing:", where(w, "LONE_2.jpg"))
-print("saved with the folder's decisions:", recent.find(str(d), str(tmp / "out")).get("moved") == w.moved, len(w.moved))
+w.sort.move_photos([str(d / "IMG_3000.jpg")], w.sort.drop_target(leaf)); settle(w)
+print("one outing shot dragged to", target, "->", where(w, "IMG_3000.jpg"), "| outing:", [e.folder for e in w.sort.events][0])
+key2 = w.sort.events[1].key; w.sort.event_names[key2] = "Party"; w.sort.move_photos([lone[2]], SP.IN_EVENT + key2); settle(w); print("into a renamed outing:", where(w, "LONE_2.jpg"))
+print("saved with the folder's decisions:", recent.find(str(d), str(tmp / "out")).get("moved") == w.sort.moved, len(w.sort.moved))
 w.close()
-w2 = start(); print("program reopened:", [e.folder for e in w2.events], "|", where(w2, "LONE_0.jpg"), "|", where(w2, "IMG_3000.jpg"))
-node = node_of(w2, "2024-07-10"); w2.tree.setCurrentItem(node); app.processEvents()
-for i in range(w2.thumbs.count()):
-    if w2.thumbs.item(i).data(Qt.ItemDataRole.UserRole) in lone: w2.thumbs.item(i).setSelected(True)
+w2 = start(); print("program reopened:", [e.folder for e in w2.sort.events], "|", where(w2, "LONE_0.jpg"), "|", where(w2, "IMG_3000.jpg"))
+node = node_of(w2, "2024-07-10"); w2.sort.tree.setCurrentItem(node); app.processEvents()
+for i in range(w2.sort.thumbs.count()):
+    if w2.sort.thumbs.item(i).data(Qt.ItemDataRole.UserRole) in lone: w2.sort.thumbs.item(i).setSelected(True)
 from PySide6.QtWidgets import QMenu
-m = QMenu(); own = w2.thumb_menu(m, w2.thumbs.item(0)); back = [a for a in own if "رجّعها" in a.text()]
+m = QMenu(); own = w2.sort.thumb_menu(m, w2.sort.thumbs.item(0)); back = [a for a in own if "رجّعها" in a.text()]
 print("menu offers putting back:", [a.text() for a in back]); own[back[0]](); settle(w2)
-print("put back:", where(w2, "LONE_0.jpg"), "| outing:", [e.folder for e in w2.events][0], "| moved left:", len(w2.moved))
-w2.event_min.setValue(40); settle(w2); print("rules changed, the outing is gone: the shot dragged into it falls back to:", where(w2, "LONE_2.jpg"), "| no crash")
+print("put back:", where(w2, "LONE_0.jpg"), "| outing:", [e.folder for e in w2.sort.events][0], "| moved left:", len(w2.sort.moved))
+w2.sort.event_min.setValue(40); settle(w2); print("rules changed, the outing is gone: the shot dragged into it falls back to:", where(w2, "LONE_2.jpg"), "| no crash")
 w2.close(); shutil.rmtree(tmp, ignore_errors=True); print("closed")

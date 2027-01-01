@@ -8,11 +8,12 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLineEdit, QListWidget, QProgressBar, QPushButton,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QLineEdit, QListWidget, QPushButton, QVBoxLayout,
+    QWidget,
 )
 
 import ui_theme as ui
+from steps_page import StepsPage
 from organizer import backup
 
 MAX_LISTED = 2000
@@ -24,27 +25,16 @@ def mb(n: int) -> str:
     return T("{0:.1f} ميجا").format(n / 1e6) if n >= 1e5 else T("{0} كيلو").format(max(1, round(n / 1e3)))
 
 
-class BackupTab(QWidget):
-    PAGE_OF_STEP = (0, 2)  # pages: 0 = what to compare, 1 = loading, 2 = result
+class BackupTab(StepsPage):
+    """Check a backup: what to compare, then what is missing from it."""
 
-    def __init__(self, task_class):
-        super().__init__()
-        self.Task = task_class
-        self.task = None
+    def __init__(self):
+        super().__init__(
+            T("فحص النسخة الاحتياطية"),
+            T("قبل ما تمسح صور من مكان، اتأكد إن كل ملف فيها موجود في النسخة. الفحص ما بيغيّرش أي حاجة."),
+            [T("أقارن إيه"), T("النتيجة")])
         self.report: backup.Report | None = None
         self.compared: tuple[str, Path | None, Path] | None = None
-
-        outer = ui.page_layout(self)
-        self.head = ui.header(
-            T("فحص النسخة الاحتياطية"),
-            T("قبل ما تمسح صور من مكان، اتأكد إن كل ملف فيها موجود في النسخة. الفحص ما بيغيّرش أي حاجة."))
-        outer.addWidget(self.head)
-        self.steps = ui.Steps([T("أقارن إيه"), T("النتيجة")])
-        outer.addWidget(self.steps)
-        self.flow = QStackedWidget()
-        outer.addWidget(self.flow, 1)
-        self.status = ui.label("", "status")
-        outer.addWidget(self.status)
 
         # step 1
         self.q_what = ui.Choice(
@@ -87,26 +77,6 @@ class BackupTab(QWidget):
         lay1.addWidget(ui.card(self.source_row, self.source_err, row2, self.backup_err))
         lay1.addLayout(nav1)
         lay1.addStretch(1)
-        self.flow.addWidget(step1)
-
-        # loading
-        self.load_text = ui.label("", "big")
-        self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.bar = QProgressBar()
-        self.bar.setTextVisible(False)
-        self.bar.setFixedWidth(460)
-        b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
-        b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
-        loading = QWidget()
-        loading.setObjectName("plain")
-        lay_l = QVBoxLayout(loading)
-        lay_l.addStretch(2)
-        lay_l.addWidget(self.load_text)
-        lay_l.addSpacing(10)
-        lay_l.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addWidget(b_cancel, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addStretch(3)
-        self.flow.addWidget(loading)
 
         # result
         self.verdict = ui.label("", "big")
@@ -135,20 +105,12 @@ class BackupTab(QWidget):
         lay3.addWidget(self.missing_title)
         lay3.addWidget(self.missing_list, 1)
         lay3.addLayout(nav3)
-        self.flow.addWidget(step3)
+        self.set_pages(step1, step3)
 
         self.what_changed()
         self.go(0)
 
     # ------------------------------------------------------------ plumbing
-    def go(self, step: int):
-        self.step = step
-        self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
-        self.steps.set(step)
-        for above in (self.head, self.steps):  # the result has the whole page
-            above.setVisible(step != len(self.PAGE_OF_STEP) - 1)
-        self.status.setText("")
-
     def pick(self, edit: QLineEdit):
         folder = QFileDialog.getExistingDirectory(self, T("اختيار فولدر"), edit.text())
         if folder:
@@ -158,40 +120,18 @@ class BackupTab(QWidget):
         self.source_row.setVisible(self.q_what.value() == "folder")
         self.source_err.clear()
 
-    def run_task(self, fn, on_done):
-        self.task = self.Task(fn)
-        self.task.progress.connect(self.on_progress)
-        self.task.done.connect(lambda r: (self.set_busy(False), on_done(r)))
-        self.task.failed.connect(self.on_failed)
-        self.set_busy(True)
-        self.task.start()
-
-    def set_busy(self, busy: bool):
+    def lock(self, busy: bool):
         self.b_go.setEnabled(not busy)
-        # while it works there is one thing to watch: the progress; a result never shows the steps
-        self.steps.setVisible(not busy and getattr(self, "step", 0) != len(self.PAGE_OF_STEP) - 1)
-        if busy:
-            self.came_from = self.flow.currentIndex()
-            self.bar.setRange(0, 0)
-            self.flow.setCurrentIndex(1)
-        elif self.flow.currentIndex() == 1:
-            self.flow.setCurrentIndex(self.came_from)
-
-    def on_progress(self, text: str, done: int, total: int):
-        self.bar.setRange(0, total)
-        self.bar.setValue(done)
-        self.load_text.setText(f"{text}  {done} / {total}" if total else text)
 
     def on_failed(self, tb: str):
         self.set_busy(False)
         self.go(0)
-        if "PhoneError" in tb:
+        if "PhoneError" in tb:  # something the user can fix: say it in place, no dialog
             self.status.setText("⚠  " + tb.strip().splitlines()[-1].split("PhoneError:", 1)[-1].strip())
             return
         self.status.setText(T("المقارنة ما كملتش. ") + ui.explain(tb))
         ui.show_failure(self, tb)
 
-    # ------------------------------------------------------------- compare
     def start(self):
         from_phone = self.q_what.value() == "phone"
         source = None
@@ -282,8 +222,3 @@ class BackupTab(QWidget):
                                 + (T(" {0} ما اتنسخوش.").format(len(failed)) if failed else ""))
 
         self.run_task(work, finished)
-
-    def stop(self):
-        if self.task and self.task.isRunning():
-            self.task.cancel()
-            self.task.wait(5000)

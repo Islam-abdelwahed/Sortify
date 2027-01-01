@@ -25,7 +25,7 @@ def wait():
     t = time.time()
     while time.time() - t < 60:
         app.processEvents(); time.sleep(0.02)
-        if f.task is not None and not f.task.isRunning() and not f.b_cancel.isVisible(): break
+        if f.task is not None and not f.task.isRunning() and not f.b_stop.isVisible(): break
     for _ in range(5): app.processEvents()
 tile("find")
 print("folder step: title and steps shown:", f.head.isVisible() and f.steps.isVisible(), "| no panels:", not f.faces_list.isVisible() and not f.photos.isVisible() and not f.query.isVisible(), "| one main button:", f.b_read.isVisible(), "| the opening words:", f.note.text() == f.opening)
@@ -33,7 +33,7 @@ w.grab().save(str(out / f"{lang.current}_1folder.png"))
 f.b_read.click(); app.processEvents(); print("no folder typed: stays, says why:", f.step == 0 and f.flow.currentIndex() == 0 and f.folder_err.isVisible())
 f.folder.setText(str(d)); f.b_read.click(); app.processEvents()
 print("reading: its own screen:", f.flow.currentIndex() == 1, "| steps hidden:", not f.steps.isVisible(), "| no panels:", not f.photos.isVisible(), "| button off:", not f.b_read.isEnabled())
-f.on_progress("reading", 3, 10); app.processEvents(); print("   progress written there:", "3 / 10" in f.load_text.text() and f.load_bar.value() == 3); w.grab().save(str(out / f"{lang.current}_2reading.png"))
+f.on_progress("reading", 3, 10); app.processEvents(); print("   progress written there:", "3 / 10" in f.load_text.text() and f.bar.value() == 3); w.grab().save(str(out / f"{lang.current}_2reading.png"))
 wait(); print("result: panels and search shown:", f.step == 1 and f.photos.isVisible() and f.faces_list.isVisible() and f.query.isVisible(), "| title, steps and folder row gone:", not f.head.isVisible() and not f.steps.isVisible() and not f.folder.isVisible(), "| link named after the folder:", f.b_folder.isVisible() and f.b_folder.text() == "My trip", "| ring hidden:", not f.bar.isVisible())
 w.grab().save(str(out / f"{lang.current}_3result.png"))
 w.top.b_back.click(); app.processEvents(); print("back: the folder step, no question:", w.shown == "find" and f.step == 0 and not asked, "| result still held:", f.holds_result())

@@ -9,16 +9,17 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBox
 
 import licence
 import ui_theme as ui
+from task import Task
 
 PRIVACY = (T("للتفعيل، البرنامج بيبعت لسيرفر التفعيل المفتاح ورقم بيمثّل الجهاز ده بس. "
            "ولا صورة ولا اسم ملف ولا فولدر بيطلع من جهازك."))
 
 
 class LicencePage(QWidget):
-    def __init__(self, task_class, changed):
+    def __init__(self, changed):
         """*changed()* is called whenever what the program may do has changed."""
         super().__init__()
-        self.Task, self.changed = task_class, changed
+        self.changed = changed
         self.task = None
         lay = ui.page_layout(self)
         lay.addWidget(ui.header(T("الاشتراك"), T("النسخة اللي شغّالة دلوقتي، وتفعيل مفتاح اشتريته.")))
@@ -139,7 +140,7 @@ class LicencePage(QWidget):
             self.show_state()
             self.changed()
 
-        self.task = self.Task(job)
+        self.task = Task(job)
         self.task.done.connect(finished)
         self.task.failed.connect(lambda tb: finished("" if quiet else ui.explain(tb)))
         self.note.setText(doing)

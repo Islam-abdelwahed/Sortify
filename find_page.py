@@ -14,13 +14,14 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QProgressBar, QStackedWidget,
-    QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMenu, QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter,
+    QVBoxLayout, QWidget,
 )
 
 import app_log
 import ui_theme as ui
+from steps_page import StepsPage
 from organizer import faces, memory, people, search, vision
 from organizer.plan import _clean_name
 from organizer.scan import scan
@@ -29,11 +30,18 @@ DATA = Qt.ItemDataRole.UserRole
 SHOWN = 20000  # photos drawn at once; copying still takes every result
 
 
-class FindPage(QWidget):
-    def __init__(self, task_class):
-        super().__init__()
-        self.Task = task_class
-        self.task = None
+class FindPage(StepsPage):
+    HINTS = ("", "")  # no step has a standing hint, and what was said is kept from one to the next
+
+    def __init__(self):
+        # Like the sort: the folder first, then the reading, then the faces and the search.
+        super().__init__(
+            T("بحث"),
+            T("دوس على وش عشان تشوف صوره، أو اكتب اللي بتدوّر عليه (قطة، بحر، تورتة عيد ميلاد)، أو الاتنين مع بعض: "
+            "فلان على البحر. كله على جهازك."),
+            [T("الفولدر"), T("البحث")],
+            loading_hint=T("أول مرة على فولدر جديد بتاخد وقت. اللي بيتقرا بيتحفظ، فالمرة الجاية بتبقى أسرع."),
+            status_below=False)  # it sits above the photos, level with the row above the faces
         self.face_data: dict[Path, list | None] = {}
         self.persons: list[people.Person] = []
         self.index: search.Index | None = None
@@ -42,18 +50,6 @@ class FindPage(QWidget):
         self.read_for = None  # (folder, with sub-folders) the faces were read for
         self.busy = False
         self.moved_note = ""  # what a move did, said again once the folder has been read afresh
-
-        outer = ui.page_layout(self)
-        self.head = outer_head = ui.header(
-            T("بحث"),
-            T("دوس على وش عشان تشوف صوره، أو اكتب اللي بتدوّر عليه (قطة، بحر، تورتة عيد ميلاد)، أو الاتنين مع بعض: "
-            "فلان على البحر. كله على جهازك."))
-        outer.addWidget(outer_head)
-        # Like the sort: the folder first, then the reading, then the faces and the search.
-        self.steps = ui.Steps([T("الفولدر"), T("البحث")])
-        outer.addWidget(self.steps)
-        self.flow = QStackedWidget()
-        outer.addWidget(self.flow, 1)
 
         self.folder = QLineEdit()
         self.folder.setPlaceholderText(T("الفولدر اللي عايز تدوّر فيه"))
@@ -64,9 +60,9 @@ class FindPage(QWidget):
         self.chk_sub = ui.Toggle(T("وكل الفولدرات اللي تحته"))
         self.chk_sub.setChecked(True)
         self.chk_sub.toggled.connect(self.forget_folder)
-        self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
-        self.b_cancel.hide()
-        self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
+        self.b_stop = ui.kind(QPushButton(T("إيقاف")), "quiet")
+        self.b_stop.hide()
+        self.b_stop.clicked.connect(lambda: self.task and self.task.cancel())
         # On the result the folder is a link named after it: it goes back to the folder step.
         self.b_folder = ui.kind(QPushButton(""), "quiet")
         self.b_folder.clicked.connect(lambda: (self.go(0), self.folder.setFocus()))
@@ -95,16 +91,16 @@ class FindPage(QWidget):
         strict_lay.setContentsMargins(4, 0, 0, 0)
         for w in (ui.label(T("نتايج أكتر"), wrap=False), self.strict, ui.label(T("أدق"), wrap=False)):
             strict_lay.addWidget(w)
-        self.bar = ui.Ring()  # beside the search box, and only while something is being read
-        self.bar.hide()
+        self.ring = ui.Ring()  # beside the search box, and only while something is being read
+        self.ring.hide()
         ask = QHBoxLayout()
         ask.setSpacing(10)
         ask.addWidget(ui.row_label(T("البحث"), 60))
         ask.addWidget(self.query, 1)
-        ask.addWidget(self.bar)
+        ask.addWidget(self.ring)
         ask.addWidget(self.strict_box)
         ask.addWidget(self.b_folder)
-        ask.addWidget(self.b_cancel)
+        ask.addWidget(self.b_stop)
         self.opening = T("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره.")
         self.b_read = ui.kind(QPushButton(T("اقرا الفولدر")), "primary")
         self.b_read.clicked.connect(self.read_people)
@@ -122,40 +118,13 @@ class FindPage(QWidget):
         lay1.addLayout(nav1)
         lay1.addWidget(self.note)
         lay1.addStretch(1)
-        self.flow.addWidget(step1)
-
-        # the reading has a screen to itself
-        self.load_text = ui.label("", "big")
-        self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        load_hint = ui.label(T("أول مرة على فولدر جديد بتاخد وقت. اللي بيتقرا بيتحفظ، فالمرة الجاية بتبقى أسرع."), "muted")
-        load_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.load_bar = QProgressBar()
-        self.load_bar.setTextVisible(False)
-        self.load_bar.setFixedWidth(460)
-        b_stop = ui.kind(QPushButton(T("إيقاف")), "quiet")
-        b_stop.clicked.connect(lambda: self.task and self.task.cancel())
-        loading = QWidget()
-        loading.setObjectName("plain")
-        lay_l = QVBoxLayout(loading)
-        lay_l.addStretch(2)
-        lay_l.addWidget(self.load_text)
-        lay_l.addSpacing(10)
-        lay_l.addWidget(self.load_bar, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addSpacing(6)
-        lay_l.addWidget(load_hint)
-        lay_l.addWidget(b_stop, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addStretch(3)
-        self.flow.addWidget(loading)
 
         step2 = QWidget()
         res = QVBoxLayout(step2)
         res.setContentsMargins(0, 0, 0, 0)
         res.addWidget(ui.card(ask, self.query_err))
-        self.flow.addWidget(step2)
+        self.set_pages(step1, step2)
 
-        self.status = QLabel("")
-        self.status.setObjectName("status")
-        self.status.setWordWrap(True)  # it sits above the photos, level with the row above the faces
 
         # ---- people on one side, photos on the other
         self.min_photos = QSpinBox()
@@ -254,16 +223,11 @@ class FindPage(QWidget):
         self.folder.setText(str(Path(folder)))
         self.read_people()
 
-    PAGE_OF_STEP = (0, 2)  # index in self.flow; 1 is the reading screen
 
     def go(self, step: int):
         """Step 0 asks for the folder; step 1 is its faces and the search. The result keeps
         the whole page: the title and the steps show on the folder step only."""
-        self.step = step
-        self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
-        self.steps.set(step)
-        for above in (self.head, self.steps):
-            above.setVisible(step == 0)
+        super().go(step)
         if step == 1:
             path = Path(self.folder.text())
             self.b_folder.setText(path.name or str(path))
@@ -307,45 +271,31 @@ class FindPage(QWidget):
         self.say(T("الفولدر اتغيّر. اضغط Enter في خانة الفولدر عشان يتقرا."))
 
     # --------------------------------------------------------------- tasks
-    def set_busy(self, busy: bool):
+    def works_on_its_own_screen(self) -> bool:
+        return self.step == 0  # the folder being read; a search keeps its result in view
+
+    def lock(self, busy: bool):
         self.busy = busy
         for w in (self.folder, self.chk_sub, self.query):
             w.setEnabled(not busy)
-        self.b_cancel.setVisible(busy)
-        self.bar.setVisible(busy)
+        self.b_stop.setVisible(busy)
+        self.ring.setVisible(busy)
         self.b_copy.setEnabled(not busy and bool(self.results))
         self.b_read.setEnabled(not busy)
-        if busy and self.step == 0:  # the folder is being read: that has the page to itself
-            self.load_text.setText("")
-            self.load_bar.setRange(0, 0)
-            self.steps.hide()
-            self.flow.setCurrentIndex(1)
-        elif not busy and self.flow.currentIndex() == 1:
-            self.go(self.step)
         if not busy:
-            self.bar.setRange(0, 1)
-            self.bar.setValue(0)
+            self.ring.setRange(0, 1)
+            self.ring.setValue(0)
 
     def on_progress(self, text: str, done: int, total: int):
-        self.bar.setRange(0, max(total, 1))
-        self.bar.setValue(done)
+        super().on_progress(text, done, total)
+        self.ring.setRange(0, max(total, 1))
+        self.ring.setValue(done)
         self.status.setText(f"{text}  {done} / {total}")
-        self.load_bar.setRange(0, max(total, 1))
-        self.load_bar.setValue(done)
-        self.load_text.setText(f"{text}  {done} / {total}")
 
     def on_failed(self, tb: str):
         self.set_busy(False)
         self.say(T("العملية ما كملتش. ") + ui.explain(tb))
         ui.show_failure(self, tb)
-
-    def start(self, work, finished):
-        self.task = self.Task(work)
-        self.task.progress.connect(self.on_progress)
-        self.task.done.connect(lambda result: (self.set_busy(False), finished(result)))
-        self.task.failed.connect(self.on_failed)
-        self.set_busy(True)
-        self.task.start()
 
     def read_people(self):
         if self.busy:
@@ -394,7 +344,7 @@ class FindPage(QWidget):
                 self.moved_note = ""
             self.query.setFocus()
 
-        self.start(work, finished)
+        self.run_task(work, finished)
 
     def allow_download(self) -> bool:
         """The model is not on this computer yet: ask before fetching it."""
@@ -446,7 +396,7 @@ class FindPage(QWidget):
                 self.status.setText(T("{0} صورة جاهزة للبحث بالكلام.{1}").format(len(index.paths), skipped))
                 self.run_search()
 
-        self.start(work, finished)
+        self.run_task(work, finished)
 
     # -------------------------------------------------------------- people
     def person_name(self, person: people.Person) -> str:
@@ -649,9 +599,4 @@ class FindPage(QWidget):
             self.status.setText(T("اتنسخ {0} صورة {1}. الأصل زي ما هو في مكانه.").format(copied, where)
                                 + (T(" {0} ما اتنسختش.").format(failed) if failed else ""))
 
-        self.start(work, finished)
-
-    def stop(self):
-        if self.task and self.task.isRunning():
-            self.task.cancel()
-            self.task.wait(5000)
+        self.run_task(work, finished)

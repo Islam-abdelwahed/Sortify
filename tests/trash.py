@@ -36,7 +36,7 @@ print("restore: errors", err, "| back under a free name:", (d / "IMG_1000 (2).jp
 # ---- through the window
 w = A.MainWindow(); w.resize(1280, 800); w.show(); app.processEvents()
 def wait_task():
-    w.task.wait(120000)
+    w.sort.task.wait(120000)
     for _ in range(20): app.processEvents()
 def wait_delete():
     for j in list(trash_page._jobs): j.wait(60000)
@@ -44,19 +44,19 @@ def wait_delete():
 def press(widget, key):
     app.sendEvent(widget, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
 print("pages:", w.pages.count())
-w.open("sort"); w.src.setText(str(d)); w.to_settings(); w.b_analyze.click(); wait_task()
-print("plan:", len(w.items), "shots | thumbs:", w.thumbs.count())
-if not w.thumbs.count():
-    w.tree.setCurrentItem(w.tree.topLevelItem(0)); app.processEvents()
-    it = w.tree.topLevelItem(0)
+w.open("sort"); w.sort.src.setText(str(d)); w.sort.to_settings(); w.sort.b_analyze.click(); wait_task()
+print("plan:", len(w.sort.items), "shots | thumbs:", w.sort.thumbs.count())
+if not w.sort.thumbs.count():
+    w.sort.tree.setCurrentItem(w.sort.tree.topLevelItem(0)); app.processEvents()
+    it = w.sort.tree.topLevelItem(0)
     while it.childCount(): it = it.child(0)
-    w.tree.setCurrentItem(it); app.processEvents(); print("thumbs after picking a folder:", w.thumbs.count())
-w.thumbs.item(0).setSelected(True); first = w.thumbs.paths()[0]
-press(w.thumbs, Qt.Key.Key_Delete); wait_delete()
-print("Del on one photo: file gone:", not first.exists(), "| plan:", len(w.items), "| in bin:", len(trash.held()))
-w.thumbs.clearSelection(); w.thumbs.item(0).setSelected(True); w.thumbs.item(1).setSelected(True); two = w.thumbs.paths()
-w.thumbs.delete(two); wait_delete()
-print("delete two: gone:", all(not p.exists() for p in two), "| plan:", len(w.items), "| in bin:", len(trash.held()))
+    w.sort.tree.setCurrentItem(it); app.processEvents(); print("thumbs after picking a folder:", w.sort.thumbs.count())
+w.sort.thumbs.item(0).setSelected(True); first = w.sort.thumbs.paths()[0]
+press(w.sort.thumbs, Qt.Key.Key_Delete); wait_delete()
+print("Del on one photo: file gone:", not first.exists(), "| plan:", len(w.sort.items), "| in bin:", len(trash.held()))
+w.sort.thumbs.clearSelection(); w.sort.thumbs.item(0).setSelected(True); w.sort.thumbs.item(1).setSelected(True); two = w.sort.thumbs.paths()
+w.sort.thumbs.delete(two); wait_delete()
+print("delete two: gone:", all(not p.exists() for p in two), "| plan:", len(w.sort.items), "| in bin:", len(trash.held()))
 page = w.page_of["trash"]; w.open("trash"); app.processEvents()
 print("bin page:", type(page).__name__, "| shown:", page.grid.count(), "| summary:", page.summary.text(), "| restore enabled:", page.b_restore.isEnabled())
 page.grid.item(0).setSelected(True); app.processEvents(); name = page.chosen()[0]["name"]

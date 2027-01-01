@@ -6,21 +6,19 @@ can be undone.
 """
 from __future__ import annotations
 
-import lang
 from lang import T
 
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar,
-    QPushButton, QScrollArea, QSplitter, QStackedWidget, QStyle,
+    QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QSplitter, QStyle,
     QVBoxLayout, QWidget,
 )
 
 import ui_theme as ui
+from steps_page import StepsPage
 from organizer import apply as fileops
 from organizer import clean, faces
 
@@ -42,11 +40,16 @@ def mb(n: int) -> str:
     return f"{n / 1048576:.1f} MB" if n >= 104858 else f"{n / 1024:.0f} KB"
 
 
-class CleanTab(QWidget):
-    def __init__(self, task_class):
-        super().__init__()
-        self.Task = task_class
-        self.task = None
+class CleanTab(StepsPage):
+    """Stock-take and clean: the folder, what to look for, then what was found to review."""
+
+    def __init__(self):
+        super().__init__(
+            T("جرد وتنضيف"),
+            T("بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. "
+            "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه."),
+            [T("الفولدر"), T("أدوّر على إيه"), T("النتيجة")],
+            loading_hint=T("أول مرة على فولدر جديد بتاخد وقت. بعدها النتيجة بتتحفظ وأي تغيير في الأسئلة بيبقى فوري."))
         self.root: Path | None = None
         self.shots: list[clean.Shot] = []
         self.report: clean.Report | None = None
@@ -56,19 +59,6 @@ class CleanTab(QWidget):
         self.by_id: dict[int, clean.Shot] = {}
         self.shown: dict[int, tuple] = {}  # id(shot) -> (section, note, group, group number) of what the grid holds
         self._filling = False
-
-        outer = ui.page_layout(self)
-        self.head = ui.header(
-            T("جرد وتنضيف"),
-            T("بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. "
-            "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه."))
-        outer.addWidget(self.head)
-        self.steps = ui.Steps([T("الفولدر"), T("أدوّر على إيه"), T("النتيجة")])
-        outer.addWidget(self.steps)
-        self.flow = QStackedWidget()
-        outer.addWidget(self.flow, 1)
-        self.status = ui.label("", "status")
-        outer.addWidget(self.status)
 
         # step 1: the folder
         row = QHBoxLayout()
@@ -103,7 +93,6 @@ class CleanTab(QWidget):
             row, self.folder_err))
         lay1.addLayout(nav1)
         lay1.addStretch(1)
-        self.flow.addWidget(step1)
 
         # step 2: what to look for, each a question with explicit answers
         defaults = clean.Options()
@@ -183,30 +172,6 @@ class CleanTab(QWidget):
         lay2.setSpacing(10)
         lay2.addWidget(scroll, 1)
         lay2.addLayout(nav2)
-        self.flow.addWidget(step2)
-
-        # loading screen
-        self.load_text = ui.label("", "big")
-        self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        load_hint = ui.label(T("أول مرة على فولدر جديد بتاخد وقت. بعدها النتيجة بتتحفظ وأي تغيير في الأسئلة بيبقى فوري."))
-        load_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.bar = QProgressBar()
-        self.bar.setTextVisible(False)
-        self.bar.setFixedWidth(460)
-        self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
-        self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
-        loading = QWidget()
-        loading.setObjectName("plain")
-        lay_l = QVBoxLayout(loading)
-        lay_l.addStretch(2)
-        lay_l.addWidget(self.load_text)
-        lay_l.addSpacing(10)
-        lay_l.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addSpacing(6)
-        lay_l.addWidget(load_hint)
-        lay_l.addWidget(self.b_cancel, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addStretch(3)
-        self.flow.addWidget(loading)
 
         # step 3: the result
         split = QSplitter()
@@ -240,29 +205,16 @@ class CleanTab(QWidget):
         lay3.setSpacing(10)
         lay3.addWidget(split, 1)
         lay3.addLayout(foot)
-        self.flow.addWidget(step3)
+        self.set_pages(step1, step2, step3)
 
         self.analyzed = None  # (folder, scope) the current shots were read with
-        self.came_from = 0
         ui.tidy_spins(self)
         self.go(0)
 
     # --------------------------------------------------------------- steps
-    PAGE_OF_STEP = (0, 1, 3)  # index in self.flow; 2 is the loading screen
     HINTS = ("", T("كل سؤال مكتوب تحته اللي هيطلّعه بالظبط. مفيش حاجة بتتنقل دلوقتي."), "")
     BLUR = {"low": 20.0, "mid": 30.0, "high": 45.0, "off": 30.0}
     DUPES = {"exact": -1, "same": 12, "near": 32, "off": 12}
-
-    def go(self, step: int):
-        self.step = step
-        self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
-        self.steps.set(step)
-        for above in (self.head, self.steps):  # the result has the whole page
-            above.setVisible(step != len(self.PAGE_OF_STEP) - 1)
-        if self.HINTS[step]:
-            self.status.setText(self.HINTS[step])
-        elif self.status.text() in self.HINTS:
-            self.status.setText("")  # the step left behind had a hint, and this one has none
 
     def to_settings(self):
         if ui.folder_or_fail(self.folder_err) is not None:
@@ -314,40 +266,13 @@ class CleanTab(QWidget):
             want_short=self.q_short.value() == "on", want_dark=self.q_dark.value() == "on",
             want_misc=self.q_misc.value() == "on", want_bursts=self.q_bursts.value() == "on")
 
-    def run_task(self, fn, on_done):
-        self.task = self.Task(fn)
-        self.task.progress.connect(self.on_progress)
-        self.task.done.connect(lambda r: (self.set_busy(False), on_done(r)))
-        self.task.failed.connect(self.on_failed)
-        self.set_busy(True)
-        self.task.start()
-
-    def set_busy(self, busy: bool):
+    def lock(self, busy: bool):
         for w in (self.b_analyze, self.b_next, self.b_undo, self.folder):
             w.setEnabled(not busy)
         self.b_move.setEnabled(not busy and bool(self.selected()))
-        self.b_cancel.setVisible(busy)
-        # while it works there is one thing to watch: the progress; a result never shows the steps
-        self.steps.setVisible(not busy and getattr(self, "step", 0) != len(self.PAGE_OF_STEP) - 1)
-        if busy:
-            self.came_from = self.flow.currentIndex()
-            self.flow.setCurrentIndex(2)
-            self.status.setText("")
-        elif self.flow.currentIndex() == 2:
-            self.flow.setCurrentIndex(self.came_from)
-        if not busy:
-            self.bar.setRange(0, 1)
-            self.bar.setValue(0)
 
-    def on_progress(self, text: str, done: int, total: int):
-        self.bar.setRange(0, max(total, 1))
-        self.bar.setValue(done)
-        self.load_text.setText(f"{STEP_TEXT.get(text, text)}  {done} / {total}")
-
-    def on_failed(self, tb: str):
-        self.set_busy(False)
-        self.status.setText(T("العملية ما كملتش. ") + ui.explain(tb))
-        ui.show_failure(self, tb)
+    def progress_text(self, text: str) -> str:
+        return STEP_TEXT.get(text, text)
 
     # ------------------------------------------------------------ analysis
     def analyze(self):
@@ -416,7 +341,7 @@ class CleanTab(QWidget):
         self._filling = False
         self.by_id = by_id
         self.cats.setCurrentRow(keep_row)  # fills the right-hand side
-        if self.flow.currentIndex() != 1:
+        if self.flow.currentWidget() is not self.pages[1]:  # the questions keep their own hint
             self.status.setText(
                 T("الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي مكتوب تحته «هتفضل» مش هيتنقل، والباقي هيتنقل لفولدر المراجعة لما تضغط الزرار. كليك يمين على أي صورة عشان تغيّر. مفيش حاجة اتنقلت لسه.").format(len(self.shots)))
         self.update_total()
@@ -630,8 +555,3 @@ class CleanTab(QWidget):
             self.status.setText(T("تم التراجع: {0} ملف رجع مكانه، {1} اتساب زي ما هو.").format(restored, skipped))
 
         self.run_task(work, finished)
-
-    def stop(self):
-        if self.task and self.task.isRunning():
-            self.task.cancel()
-            self.task.wait(5000)

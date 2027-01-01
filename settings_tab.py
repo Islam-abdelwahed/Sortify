@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 import ui_theme as ui
+from task import Task
 from organizer import clean, faces, scan, vision
 
 # what the program keeps on disk to avoid redoing work: (title, what it is for, paths)
@@ -50,9 +51,8 @@ def mb(n: int) -> str:
 class SettingsTab(QWidget):
     theme_wanted = Signal(str)  # "light" | "dark"
 
-    def __init__(self, task_class):
+    def __init__(self):
         super().__init__()
-        self.Task = task_class
         self.task = None
         outer = ui.page_layout(self)
         outer.addWidget(ui.header(T("الإعدادات"), T("شكل البرنامج، والحاجات اللي بيحفظها على جهازك. صورك نفسها مش بتتلمس من هنا.")))
@@ -219,7 +219,7 @@ class SettingsTab(QWidget):
             self.bar.setValue(done)
             self.model_text.setText(T("بيتحمّل…  {0} / {1} ميجا").format(done, total))
 
-        self.task = self.Task(work)
+        self.task = Task(work)
         self.task.progress.connect(moved)
         self.task.done.connect(finished)
         self.task.failed.connect(failed)

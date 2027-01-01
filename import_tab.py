@@ -8,12 +8,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMessageBox, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
+    QVBoxLayout, QWidget,
 )
 
 import app_log
 import ui_theme as ui
+from steps_page import StepsPage
 from organizer import iphone, link
 
 FOLDERS = Qt.ItemDataRole.UserRole
@@ -23,16 +25,19 @@ def mb(n: int) -> str:
     return T("{0:.2f} جيجا").format(n / 1e9) if n >= 1e9 else T("{0:.0f} ميجا").format(n / 1e6)
 
 
-class ImportTab(QWidget):
+class ImportTab(StepsPage):
+    """Import from the phone: find it, choose what to bring, then see what came."""
+
     sort_requested = Signal(str)  # the folder the photos were imported into
     album_received = Signal(str, object)  # from the web server's thread
     phone_visited = Signal()
 
-    def __init__(self, task_class):
-        super().__init__()
-        self.Task = task_class
-        self.task = None
-        self.came_from = 0
+    def __init__(self):
+        super().__init__(
+            T("استيراد من التليفون"),
+            T("بينسخ الصور والفيديوهات من التليفون للكمبيوتر، على 3 خطوات. مفيش حاجة بتتمسح من التليفون إلا لو اخترت النقل بنفسك."),
+            [T("التليفون"), T("أستورد إيه"), T("النتيجة")],
+            loading_hint=T("سيب شاشة التليفون مفتوحة وما تفصلش الكابل. لو وقّفت أو قطع، شغّل الاستيراد تاني وهيكمّل من مكانه."))
         self.dest: Path | None = None
         self.network: link.OwnNetwork | None = None
         self.server: link.Server | None = None
@@ -42,18 +47,6 @@ class ImportTab(QWidget):
         self.link_timer = QTimer(self)
         self.link_timer.setInterval(1000)
         self.link_timer.timeout.connect(self.watch_link)
-
-        outer = ui.page_layout(self)
-        self.head = ui.header(
-            T("استيراد من التليفون"),
-            T("بينسخ الصور والفيديوهات من التليفون للكمبيوتر، على 3 خطوات. مفيش حاجة بتتمسح من التليفون إلا لو اخترت النقل بنفسك."))
-        outer.addWidget(self.head)
-        self.steps = ui.Steps([T("التليفون"), T("أستورد إيه"), T("النتيجة")])
-        outer.addWidget(self.steps)
-        self.flow = QStackedWidget()
-        outer.addWidget(self.flow, 1)
-        self.status = ui.label("", "status")
-        outer.addWidget(self.status)
 
         # step 1: find the phone
         self.b_find = ui.kind(QPushButton(T("دوّر على التليفون")), "primary")
@@ -80,7 +73,6 @@ class ImportTab(QWidget):
             self.find_err))
         lay1.addLayout(nav1)
         lay1.addStretch(1)
-        self.flow.addWidget(step1)
 
         # step 2: which months, and where to
         self.phone_name = ui.label("", "ask")
@@ -209,30 +201,7 @@ class ImportTab(QWidget):
         hold_lay.setSpacing(10)
         hold_lay.addWidget(scroll2, 1)
         hold_lay.addLayout(nav2)
-        self.flow.addWidget(holder2)
 
-        # loading screen
-        self.load_text = ui.label("", "big")
-        self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        load_hint = ui.label(T("سيب شاشة التليفون مفتوحة وما تفصلش الكابل. لو وقّفت أو قطع، شغّل الاستيراد تاني وهيكمّل من مكانه."))
-        load_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.bar = QProgressBar()
-        self.bar.setTextVisible(False)
-        self.bar.setFixedWidth(460)
-        self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
-        self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
-        loading = QWidget()
-        loading.setObjectName("plain")
-        lay_l = QVBoxLayout(loading)
-        lay_l.addStretch(2)
-        lay_l.addWidget(self.load_text)
-        lay_l.addSpacing(10)
-        lay_l.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addSpacing(6)
-        lay_l.addWidget(load_hint)
-        lay_l.addWidget(self.b_cancel, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay_l.addStretch(3)
-        self.flow.addWidget(loading)
 
         # step 3: what happened
         self.done_title = ui.label("", "big")
@@ -259,58 +228,24 @@ class ImportTab(QWidget):
         lay3.addWidget(ui.card(self.done_title, self.done_text, self.done_warn, self.failed_list))
         lay3.addLayout(nav3)
         lay3.addStretch(1)
-        self.flow.addWidget(step3)
+        self.set_pages(step1, holder2, step3)
 
         self.folder.setText(ui.load_settings().get("import_dest", ""))
         self.go(0)
 
     # --------------------------------------------------------------- steps
-    PAGE_OF_STEP = (0, 1, 3)  # index in self.flow; 2 is the loading screen
 
-    def go(self, step: int):
-        self.step = step
-        self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
-        self.steps.set(step)
-        for above in (self.head, self.steps):  # the result has the whole page
-            above.setVisible(step != len(self.PAGE_OF_STEP) - 1)
-        self.status.setText("")
-
-    def run_task(self, fn, on_done):
-        self.task = self.Task(fn)
-        self.task.progress.connect(self.on_progress)
-        self.task.done.connect(lambda r: (self.set_busy(False), on_done(r)))
-        self.task.failed.connect(self.on_failed)
-        self.set_busy(True)
-        self.task.start()
-
-    def set_busy(self, busy: bool):
+    def lock(self, busy: bool):
         self.b_find.setEnabled(not busy)
         self.b_start.setEnabled(not busy)
-        # while it works there is one thing to watch: the progress; a result never shows the steps
-        self.steps.setVisible(not busy and getattr(self, "step", 0) != len(self.PAGE_OF_STEP) - 1)
-        if busy:
-            self.came_from = self.flow.currentIndex()
-            self.flow.setCurrentIndex(2)
-        else:
-            self.bar.setRange(0, 1)
-            self.bar.setValue(0)
-            if self.flow.currentIndex() == 2:
-                self.flow.setCurrentIndex(self.came_from)
-
-    def on_progress(self, text: str, done: int, total: int):
-        self.bar.setRange(0, max(total, 1))
-        self.bar.setValue(done)
-        self.load_text.setText(f"{text}  {done} / {total}")
 
     def on_failed(self, tb: str):
-        self.set_busy(False)
         if "PhoneError" in tb:  # something the user can fix: say it in place, no dialog
-            message = tb.strip().splitlines()[-1].split("PhoneError:", 1)[-1].strip()
+            self.set_busy(False)
             self.go(0)
-            self.fail_find(message)
+            self.fail_find(tb.strip().splitlines()[-1].split("PhoneError:", 1)[-1].strip())
             return
-        self.status.setText(T("العملية ما كملتش. ") + ui.explain(tb))
-        ui.show_failure(self, tb)
+        super().on_failed(tb)
 
     def fail_find(self, message: str):
         self.find_err.setText("⚠  " + message)
@@ -452,7 +387,6 @@ class ImportTab(QWidget):
         self.albums_err.hide()
         self.stop_link()
         self.load_text.setText(T("بعمل شبكة Sortify…"))
-        self.bar.setRange(0, 0)  # busy animation: there is nothing to count
 
         def work(_progress, _cancelled):
             network = link.OwnNetwork()
@@ -646,6 +580,4 @@ class ImportTab(QWidget):
 
     def stop(self):
         self.stop_link()
-        if self.task and self.task.isRunning():
-            self.task.cancel()
-            self.task.wait(5000)
+        super().stop()

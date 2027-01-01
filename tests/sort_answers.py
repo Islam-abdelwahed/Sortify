@@ -11,22 +11,22 @@ from PySide6.QtWidgets import QApplication
 app = QApplication([]); ui.apply_theme(app, "light")
 import app as A
 w = A.MainWindow(); app.processEvents()
-first = {n: q.value() for n, q in w.kept_answers.items()}
-print("fresh start: nothing saved yet:", "sort_answers" not in SET, "| mode:", w.q_mode.value())
+first = {n: q.value() for n, q in w.sort.kept_answers.items()}
+print("fresh start: nothing saved yet:", "sort_answers" not in SET, "| mode:", w.sort.q_mode.value())
 for name in ("events", "selfies", "nature", "videos"):
-    q = w.kept_answers[name]; other = next(k for k in q.seg.buttons if k != q.value()); q.seg.buttons[other].click()
-w.event_gap.setValue(45); w.event_min.setValue(9)
-other_mode = next(k for k in w.q_mode.seg.buttons if k != w.q_mode.value()); w.q_mode.seg.buttons[other_mode].click()
-(tmp / "in").mkdir(); (tmp / "out").mkdir(); w.src.setText(str(tmp / "in")); w.dst.setText(str(tmp / "out")); w.save_answers()
-changed = {n: q.value() for n, q in w.kept_answers.items()}; app.processEvents(); w.close()
+    q = w.sort.kept_answers[name]; other = next(k for k in q.seg.buttons if k != q.value()); q.seg.buttons[other].click()
+w.sort.event_gap.setValue(45); w.sort.event_min.setValue(9)
+other_mode = next(k for k in w.sort.q_mode.seg.buttons if k != w.sort.q_mode.value()); w.sort.q_mode.seg.buttons[other_mode].click()
+(tmp / "in").mkdir(); (tmp / "out").mkdir(); w.sort.src.setText(str(tmp / "in")); w.sort.dst.setText(str(tmp / "out")); w.sort.save_answers()
+changed = {n: q.value() for n, q in w.sort.kept_answers.items()}; app.processEvents(); w.close()
 print("saved keys:", sorted(SET["sort_answers"]), "| mode not kept:", "mode" not in SET["sort_answers"]["choices"])
 w2 = A.MainWindow(); app.processEvents()
-back = {n: q.value() for n, q in w2.kept_answers.items()}
-print("reopened: answers back:", back == changed, "| differ from defaults:", sorted(n for n in back if back[n] != first[n]), "| numbers:", w2.event_gap.value(), w2.event_min.value())
-print("   the line under a question follows its answer:", w2.q_videos.result.text() == "← " + w2.q_videos.outcome[w2.q_videos.value()])
-print("   folders back:", w2.src.text() == str(tmp / "in"), w2.dst.text() == str(tmp / "out"), "| mode back at its default:", w2.q_mode.value() != other_mode)
+back = {n: q.value() for n, q in w2.sort.kept_answers.items()}
+print("reopened: answers back:", back == changed, "| differ from defaults:", sorted(n for n in back if back[n] != first[n]), "| numbers:", w2.sort.event_gap.value(), w2.sort.event_min.value())
+print("   the line under a question follows its answer:", w2.sort.q_videos.result.text() == "← " + w2.sort.q_videos.outcome[w2.sort.q_videos.value()])
+print("   folders back:", w2.sort.src.text() == str(tmp / "in"), w2.sort.dst.text() == str(tmp / "out"), "| mode back at its default:", w2.sort.q_mode.value() != other_mode)
 w2.close()
 SET["sort_answers"]["choices"]["events"] = "no-such-answer"; SET["sort_answers"]["choices"]["gone"] = "x"; SET["sort_answers"]["numbers"]["event_gap"] = "bad"; SET["sort_answers"]["src"] = str(tmp / "deleted")
-w3 = A.MainWindow(); app.processEvents(); print("damaged save: opens anyway:", w3.q_events.value() in w3.q_events.seg.buttons, "| missing folder not restored:", w3.src.text() == ""); w3.close()
+w3 = A.MainWindow(); app.processEvents(); print("damaged save: opens anyway:", w3.sort.q_events.value() in w3.sort.q_events.seg.buttons, "| missing folder not restored:", w3.sort.src.text() == ""); w3.close()
 from settings_tab import UI_KEYS_KEPT; print("kept when the layout is reset:", "sort_answers" in UI_KEYS_KEPT)
 shutil.rmtree(tmp, ignore_errors=True); print("closed")

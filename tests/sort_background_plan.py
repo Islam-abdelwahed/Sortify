@@ -52,6 +52,7 @@ from PySide6.QtCore import Qt
 from PIL import Image
 app = QApplication([]); ui.apply_theme(app, "light")
 import app as A
+import sort_page as SP
 fails = []
 ui.show_failure = lambda parent, tb, doing="": fails.append(tb)
 import faulthandler; faulthandler.dump_traceback_later(170, exit=True)
@@ -65,45 +66,45 @@ def settle(limit=150):
     t = time.time()
     while time.time() - t < limit:
         app.processEvents()
-        if not (w.task and w.task.isRunning()) and w.plan_job is None and w.flow.currentIndex() != 2:
+        if not (w.sort.task and w.sort.task.isRunning()) and w.sort.plan_job is None and w.sort.flow.currentIndex() != 2:
             for _ in range(5): app.processEvents()
             return
         time.sleep(0.005)
     raise SystemExit("did not settle")
-w.open("sort"); w.src.setText(str(d)); w.dst.setText(str(tmp / "out")); w.to_settings(); w.b_analyze.click()
-app.processEvents(); print("while analysing: loading screen:", w.flow.currentIndex() == 2, "| bar locked:", not w.top.isEnabled())
-settle(); print("analysed: result step:", w.flow.currentIndex() == 3, "| items:", len(w.items), "| outings:", [e.folder for e in w.events], "| apply enabled:", w.b_apply.isEnabled(), "| bar unlocked:", w.top.isEnabled())
+w.open("sort"); w.sort.src.setText(str(d)); w.sort.dst.setText(str(tmp / "out")); w.sort.to_settings(); w.sort.b_analyze.click()
+app.processEvents(); print("while analysing: loading screen:", w.sort.flow.currentIndex() == 2, "| bar locked:", not w.top.isEnabled())
+settle(); print("analysed: result step:", w.sort.flow.currentIndex() == 3, "| items:", len(w.sort.items), "| outings:", [e.folder for e in w.sort.events], "| apply enabled:", w.sort.b_apply.isEnabled(), "| bar unlocked:", w.top.isEnabled())
 # the plan is built off the window thread
-slow = A.build_plan
+slow = SP.build_plan
 def slow_plan(*a, **k): time.sleep(0.6); return slow(*a, **k)
-A.build_plan = slow_plan
-node = w.tree.findItems(w.events[1].folder, Qt.MatchFlag.MatchRecursive)[0]; w.tree.setCurrentItem(node); app.processEvents(); n_thumbs = w.thumbs.count()
-t = time.perf_counter(); w.event_min.setValue(w.event_min.value() + 1); dt = time.perf_counter() - t
+SP.build_plan = slow_plan
+node = w.sort.tree.findItems(w.sort.events[1].folder, Qt.MatchFlag.MatchRecursive)[0]; w.sort.tree.setCurrentItem(node); app.processEvents(); n_thumbs = w.sort.thumbs.count()
+t = time.perf_counter(); w.sort.event_min.setValue(w.sort.event_min.value() + 1); dt = time.perf_counter() - t
 ticks = 0
-while w.plan_job is not None: app.processEvents(); ticks += 1; time.sleep(0.01)
-print(f"changing a setting returned in {dt * 1000:.0f} ms | window kept running ({ticks} ticks) while the plan was built | apply was off meanwhile then on:", w.b_apply.isEnabled())
-print("folder still open after the rebuild:", w.tree.currentItem() is not None and w.tree.currentItem().text(0) == w.events[1].folder, "| thumbs:", w.thumbs.count() == n_thumbs)
+while w.sort.plan_job is not None: app.processEvents(); ticks += 1; time.sleep(0.01)
+print(f"changing a setting returned in {dt * 1000:.0f} ms | window kept running ({ticks} ticks) while the plan was built | apply was off meanwhile then on:", w.sort.b_apply.isEnabled())
+print("folder still open after the rebuild:", w.sort.tree.currentItem() is not None and w.sort.tree.currentItem().text(0) == w.sort.events[1].folder, "| thumbs:", w.sort.thumbs.count() == n_thumbs)
 builds = []
 def counting(*a, **k): builds.append(1); time.sleep(0.3); return slow(*a, **k)
-A.build_plan = counting
-for _ in range(6): w.event_span.setValue(w.event_span.value() + 1); app.processEvents()
-settle(); print("6 quick changes -> plans built:", len(builds), "(the first, then one for the last state) | span used:", w.event_span.value())
-A.build_plan = slow
+SP.build_plan = counting
+for _ in range(6): w.sort.event_span.setValue(w.sort.event_span.value() + 1); app.processEvents()
+settle(); print("6 quick changes -> plans built:", len(builds), "(the first, then one for the last state) | span used:", w.sort.event_span.value())
+SP.build_plan = slow
 # a decision made while a plan is in the works is not lost
-key = w.events[0].key; node = next(n for n in w.tree.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive) if n.data(0, A.EVENT_KEY) == key)
+key = w.sort.events[0].key; node = next(n for n in w.sort.tree.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive) if n.data(0, SP.EVENT_KEY) == key)
 node.setCheckState(0, Qt.CheckState.Unchecked); settle()
-print("outing turned down:", [(e.folder, e.accepted) for e in w.events], "| still on it:", w.tree.currentItem() is not None and w.tree.currentItem().data(0, A.EVENT_KEY) == key)
+print("outing turned down:", [(e.folder, e.accepted) for e in w.sort.events], "| still on it:", w.sort.tree.currentItem() is not None and w.sort.tree.currentItem().data(0, SP.EVENT_KEY) == key)
 # delete keeps the folder open
-node = w.tree.findItems(w.events[1].folder, Qt.MatchFlag.MatchRecursive)[0]; w.tree.setCurrentItem(node); app.processEvents()
+node = w.sort.tree.findItems(w.sort.events[1].folder, Qt.MatchFlag.MatchRecursive)[0]; w.sort.tree.setCurrentItem(node); app.processEvents()
 import trash_page
-w.thumbs.item(0).setSelected(True); w.thumbs.delete(w.thumbs.paths())
+w.sort.thumbs.item(0).setSelected(True); w.sort.thumbs.delete(w.sort.thumbs.paths())
 for j in list(trash_page._jobs): j.wait(30000)
-settle(); print("deleted one: items:", len(w.items), "| folder still open:", w.tree.currentItem() is not None and "2024-07-09" in w.tree.currentItem().text(0), "| thumbs:", w.thumbs.count())
+settle(); print("deleted one: items:", len(w.sort.items), "| folder still open:", w.sort.tree.currentItem() is not None and "2024-07-09" in w.sort.tree.currentItem().text(0), "| thumbs:", w.sort.thumbs.count())
 # a plan that fails is reported and does not leave the page stuck
 def broken(*a, **k): raise RuntimeError("made-up failure")
-A.build_plan = broken; w.go(1); w.b_analyze.click(); settle()
-print("failed plan: reported:", len(fails) == 1, "| not stuck on loading:", w.flow.currentIndex() != 2, "| bar unlocked:", w.top.isEnabled(), "| job cleared:", w.plan_job is None)
-A.build_plan = slow; w.b_analyze.click(); settle(); print("works again after:", w.flow.currentIndex() == 3, len(w.items))
+SP.build_plan = broken; w.sort.go(1); w.sort.b_analyze.click(); settle()
+print("failed plan: reported:", len(fails) == 1, "| not stuck on loading:", w.sort.flow.currentIndex() != 2, "| bar unlocked:", w.top.isEnabled(), "| job cleared:", w.sort.plan_job is None)
+SP.build_plan = slow; w.sort.b_analyze.click(); settle(); print("works again after:", w.sort.flow.currentIndex() == 3, len(w.sort.items))
 w.close()
 log = (tmp / "log.txt").read_text("utf-8").splitlines()
 print("log lines:", len(log), "| has:", [k for k in ("Sortify started", "Analysed 60 shots", "Plan: ", "Task failed", "made-up failure", "Sortify closed") if any(k in l for l in log)])

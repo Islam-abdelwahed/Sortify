@@ -1,9 +1,10 @@
 """For the older tests: a rebuild of the plan is waited for, with the window's event loop running."""
 import time
+import sort_page as SP
 def install(A, app):
-    real = A.MainWindow.replan
+    real = SP.SortPage.replan
     def replan(self, then=None):
         real(self, then)
         while self.plan_job is not None:
             app.processEvents(); time.sleep(0.002)
-    A.MainWindow.replan = replan
+    SP.SortPage.replan = replan

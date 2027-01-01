@@ -41,21 +41,21 @@ ui.show_failure = lambda parent, tb, doing="": print("FAILURE:", tb[-1200:], flu
 import faulthandler; faulthandler.dump_traceback_later(170, exit=True)
 def run(dest):
     w = A.MainWindow(); w.show(); app.processEvents()
-    w.open("sort"); w.src.setText(str(d)); w.dst.setText(str(dest)); w.to_settings(); w.b_analyze.click()
-    w.task.wait(160000)
+    w.open("sort"); w.sort.src.setText(str(d)); w.sort.dst.setText(str(dest)); w.sort.to_settings(); w.sort.b_analyze.click()
+    w.sort.task.wait(160000)
     for _ in range(20): app.processEvents()
     return w
 out = tmp / "out"
-w = run(out); keys = [e.key for e in w.events]
-print("window 1: events", len(w.events), [e.folder for e in w.events], "| recent list:", [(Path(r["folder"]).name, r["shots"]) for r in recent.load()])
-w.rejected.add(keys[0]); w.event_names[keys[1]] = "Wedding"; w.replan(); w.places[w.items[-1].folder] = str(tmp); w.remember_sort()
+w = run(out); keys = [e.key for e in w.sort.events]
+print("window 1: events", len(w.sort.events), [e.folder for e in w.sort.events], "| recent list:", [(Path(r["folder"]).name, r["shots"]) for r in recent.load()])
+w.sort.rejected.add(keys[0]); w.sort.event_names[keys[1]] = "Wedding"; w.sort.replan(); w.sort.places[w.sort.items[-1].folder] = str(tmp); w.sort.remember_sort()
 print("  decided: rejected 1, named 1, moved 1 | saved:", {k: recent.load()[0][k] for k in ("rejected", "names")}, "| places saved:", len(recent.load()[0]["places"]))
 w.close()
 w = run(out)
-print("window 2 (program reopened): rejected back:", w.rejected == {keys[0]}, "| name back:", w.event_names == {keys[1]: "Wedding"}, "| place back:", len(w.places) == 1,
-      "| folders:", [(e.folder, e.accepted) for e in w.events])
+print("window 2 (program reopened): rejected back:", w.sort.rejected == {keys[0]}, "| name back:", w.sort.event_names == {keys[1]: "Wedding"}, "| place back:", len(w.sort.places) == 1,
+      "| folders:", [(e.folder, e.accepted) for e in w.sort.events])
 w.close()
-w = run(tmp / "other out"); print("same folder, other output: starts clean:", not w.rejected and not w.event_names, "| recent list:", len(recent.load())); w.close()
+w = run(tmp / "other out"); print("same folder, other output: starts clean:", not w.sort.rejected and not w.sort.event_names, "| recent list:", len(recent.load())); w.close()
 recent.forget(str(d), str(tmp / "other out")); print("forget:", len(recent.load()), "| shown (folder exists):", len(recent.shown()))
 for i in range(20): recent.remember(f"X:/gone{i}", "", 1, [], {}, {})
 print("kept at most:", len(recent.load()), "| shown hides missing folders:", len(recent.shown()))
