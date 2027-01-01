@@ -829,6 +829,7 @@ class MainWindow(QMainWindow):
         self.b_apply.setEnabled(not busy and bool(self.items) and self.plan_job is None)
         self.b_cancel.setVisible(busy)
         self.top.setEnabled(not busy)
+        self.steps.setVisible(not busy and getattr(self, "step", 0) != 2)  # while it works there is one thing to watch: the progress
         if busy:
             self.came_from = self.flow.currentIndex()
             self.flow.setCurrentIndex(2)

@@ -163,6 +163,7 @@ class BackupTab(QWidget):
 
     def set_busy(self, busy: bool):
         self.b_go.setEnabled(not busy)
+        self.steps.setVisible(not busy)  # while it works there is one thing to watch: the progress
         if busy:
             self.came_from = self.flow.currentIndex()
             self.bar.setRange(0, 0)
