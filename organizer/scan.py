@@ -233,11 +233,14 @@ def file_date(path: Path) -> datetime | None:
 
 # Apps and Android cameras write the date into the name; a copy or a chat app wipes
 # every other date, so the name is the only place it survives.
+# Scanned prints and old camera files are named by date too, so the years start at 1980.
+_YEAR = r"(19[89]\d|20\d{2})"
 _NAME_DATES = [
-    re.compile(r"(?<!\d)(20\d{2})(\d{2})(\d{2})[_\- ]?(\d{2})(\d{2})(\d{2})(?!\d{4})"),  # 20240501_102030, PXL_..., VID_...
-    re.compile(r"(?<!\d)(20\d{2})-(\d{2})-(\d{2})(?:[ _\-]| at )(\d{2})[.\-:h]?(\d{2})[.\-:m]?(\d{2})(?!\d)"),  # 2024-05-01-10-20-30
-    re.compile(r"(?<!\d)(20\d{2})[\-_.]?(\d{2})[\-_.]?(\d{2})(?!\d)"),  # IMG-20240501-WA0001, 2024-05-01
+    re.compile(rf"(?<!\d){_YEAR}(\d{{2}})(\d{{2}})[_\- ]?(\d{{2}})(\d{{2}})(\d{{2}})(?!\d{{4}})"),  # 20240501_102030, PXL_..., VID_...
+    re.compile(rf"(?<!\d){_YEAR}-(\d{{2}})-(\d{{2}})(?:[ _\-]| at )(\d{{2}})[.\-:h]?(\d{{2}})[.\-:m]?(\d{{2}})(?!\d)"),  # 2024-05-01-10-20-30
+    re.compile(rf"(?<!\d){_YEAR}[\-_.]?(\d{{2}})[\-_.]?(\d{{2}})(?!\d)"),  # IMG-20240501-WA0001, 2024-05-01
 ]
+NAME_DATE_FROM = datetime(1980, 1, 1)
 _NAME_STAMP = re.compile(r"(?<!\d)(1[2-9]\d{8})(\d{3})?(?!\d)")  # seconds (or milliseconds) since 1970
 
 
@@ -280,7 +283,7 @@ def name_date(path: Path) -> datetime | None:
                 dt = datetime(*parts) if len(parts) == 6 else datetime(*parts, 12, 0, 0)
             except ValueError:
                 continue
-            if datetime(2000, 1, 1) <= dt <= latest:
+            if NAME_DATE_FROM <= dt <= latest:  # a date still to come is a number, not a date
                 return dt
     m = _NAME_STAMP.search(stem)
     if m:
@@ -325,7 +328,7 @@ def read_date(mf: MediaFile) -> None:
 # analysed before is ready at once and new files in it are still noticed.
 
 DATE_CACHE = Path.home() / ".sortify" / "dates.json"
-DATE_CACHE_VERSION = 1  # raise when read_date would answer differently for the same file
+DATE_CACHE_VERSION = 2  # raise when read_date would answer differently for the same file
 DATE_CACHE_MAX = 300_000  # files remembered; the oldest are dropped beyond this
 
 
