@@ -134,6 +134,7 @@ class FindPage(QWidget):
         seen.addWidget(self.min_photos)
         seen.addWidget(QLabel(T("صورة أو أكتر")))
         seen.addStretch(1)
+        seen.addWidget(self.chk_only)  # shown once a face is chosen; on this row it costs the faces no height
         side = QWidget()
         side_lay = QVBoxLayout(side)
         side_lay.setContentsMargins(1, 0, 1, 0)  # room for the list's own border
@@ -141,7 +142,6 @@ class FindPage(QWidget):
         side_lay.addLayout(seen)
         side_lay.addWidget(self.faces_list, 1)
         side_lay.addWidget(self.how)
-        side_lay.addWidget(self.chk_only)
 
         self.photos = ui.PhotoGrid()
         self.photos.hint = T("اختار وش، أو اكتب حاجة بتدوّر عليها")
