@@ -75,7 +75,7 @@ def remember(persons: list[people.Person]) -> None:
         centre = people._unit(np.asarray(person.centre, np.float32))
         scores = [float(row["print"] @ centre) for row in rows]
         best = int(np.argmax(scores)) if scores else -1
-        cover = person.cover.crop if person.cover is not None else None
+        cover = person.cover.crop if person.cover is not None and person.cover.has_crop() else None
         if best < 0 or scores[best] < people.MERGE:
             row_id = uuid.uuid4().hex
             rows.append({"id": row_id, "name": person.name, "photos": count, "crop": _keep_crop(cover, row_id),

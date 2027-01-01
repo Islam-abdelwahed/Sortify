@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from lang import T
+from ui.task import Task
 import app_log
 import ui
 from pages.steps_page import StepsPage
@@ -43,6 +44,8 @@ class FindPage(StepsPage):
             status_below=False)  # it sits above the photos, level with the row above the faces
         self.face_data: dict[Path, list | None] = {}
         self.persons: list[people.Person] = []
+        self.cover_job = None  # cuts face pictures behind the window
+        self.no_cover: set[int] = set()
         self.index: search.Index | None = None
         self.scores = None  # how well each indexed photo matches the words searched, or None
         self.results: list[Path] = []
@@ -291,6 +294,8 @@ class FindPage(StepsPage):
             self.go(1)  # this folder is the one already read
             return
 
+        least = self.min_photos.value()
+
         def work(progress, cancelled):
             t0 = time.monotonic()
             assets = scan(root, recursive=recursive, progress=lambda d, n: progress(T("قراءة الملفات…"), d, n))
@@ -303,6 +308,9 @@ class FindPage(StepsPage):
             t2 = time.monotonic()
             progress(T("تجميع الوشوش لأشخاص…"), 0, 1)
             persons = people.cluster(people.collect(found))
+            # one face picture per person who will be shown or remembered, not one per face read
+            people.make_covers(persons, min(least, memory.KEEP_PHOTOS), cancelled=cancelled,
+                               progress=lambda d, n: progress(T("تجهيز صور الوشوش…"), d, n))
             # how long each part took, and no file or folder name: it says which part to speed up
             app_log.write("face read: %d photos, files %.1fs, faces %.1fs, grouping %.1fs, %d people"
                           % (len(photos), t1 - t0, t2 - t1, time.monotonic() - t2, len(persons)))
@@ -313,6 +321,7 @@ class FindPage(StepsPage):
                 self.say(T("اتوقف. اللي اتقرا محفوظ، اضغط Enter في خانة الفولدر للتكملة."))
                 return
             self.face_data, self.persons = result
+            self.no_cover.clear()
             self.read_for = (str(root), recursive)
             memory.remember(self.persons)
             self.note.setText(self.opening)
@@ -400,7 +409,7 @@ class FindPage(StepsPage):
         for i, p in enumerate(self.persons):
             if len(p.photos) < self.min_photos.value():
                 continue
-            icon = QIcon(str(p.cover.crop)) if p.cover and p.cover.crop.exists() else QIcon()
+            icon = QIcon(str(p.cover.crop)) if p.cover and p.cover.has_crop() else QIcon()
             item = QListWidgetItem(icon, T("{0}\n{1} صورة").format(self.person_name(p), len(p.photos)))
             item.setData(DATA, i)
             item.setToolTip(T("كليك: اعرض صوره (تقدر تختار أكتر من وش). كليك تاني أو Esc: شيله. "
@@ -409,10 +418,41 @@ class FindPage(StepsPage):
             shown += 1
         self.faces_list.blockSignals(False)
         self.show_results()
+        self.make_covers()
         if self.persons:
             photos = sum(1 for v in self.face_data.values() if v)
             self.status.setText(
                 T("اتلقى {0} شخص مختلف في {1} صورة فيها وشوش؛ معروض منهم {2}. لو نفس الشخص ظهر مرتين، سمّيهم بنفس الاسم وهيتدمجوا.").format(len(self.persons), photos, shown))
+
+    def stop(self):
+        if self.cover_job is not None:
+            self.cover_job.cancel()
+            self.cover_job.wait(5000)
+        super().stop()
+
+    def make_covers(self):
+        """Cut, behind the window, the faces of people on show who have none yet (the number of
+        photos asked for was lowered, so people are shown who were not prepared)."""
+        if self.cover_job is not None:
+            return  # the one at work looks again when it is done
+        shown = [self.persons[self.faces_list.item(i).data(DATA)] for i in range(self.faces_list.count())]
+        missing = [p for p in shown if p.cover is not None and not p.cover.has_crop() and id(p) not in self.no_cover]
+        if not missing:
+            return
+        self.no_cover.update(id(p) for p in missing)  # asked for once: a face that cannot be cut is not tried again
+        self.cover_job = Task(lambda progress, cancelled: people.make_covers(missing, cancelled=cancelled))
+        self.cover_job.done.connect(self.covers_made)
+        self.cover_job.failed.connect(lambda _tb: setattr(self, "cover_job", None))
+        self.cover_job.start()
+
+    def covers_made(self, _made):
+        self.cover_job = None
+        for i in range(self.faces_list.count()):
+            item = self.faces_list.item(i)
+            person = self.persons[item.data(DATA)]
+            if item.icon().isNull() and person.cover is not None and person.cover.has_crop():
+                item.setIcon(QIcon(str(person.cover.crop)))
+        self.make_covers()  # people who came on show meanwhile
 
     def chosen(self) -> list[people.Person]:
         return [self.persons[it.data(DATA)] for it in self.faces_list.selectedItems()]
@@ -438,6 +478,7 @@ class FindPage(StepsPage):
     def name_person(self, person, name: str):
         people.save_name(name.strip(), person.centre)
         self.persons = people.cluster([f for p in self.persons for f in p.faces])
+        people.make_covers(self.persons, memory.KEEP_PHOTOS)  # a regrouped person may be shown by another face
         memory.remember(self.persons)
         self.fill_people()
 

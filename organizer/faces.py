@@ -82,20 +82,60 @@ def face_crop_path(path: Path, n: int) -> Path:
     return FACE_DIR / f"{file_id(path)}_{n}.jpg"
 
 
+def _picture(path: Path):
+    """The photo (or a frame of the video) at the size faces are looked for in. Read the same
+    way every time, so the faces found in it come in the same order."""
+    if path.suffix.lower() in _scan.VIDEO_EXTS:
+        im = _video_frame(path)
+        if im is None:
+            return None
+    else:
+        with Image.open(path) as src:
+            src.draft("RGB", (DETECT_SIDE, DETECT_SIDE))  # fast path for JPEG
+            im = ImageOps.exif_transpose(src).convert("RGB")
+    im.thumbnail((DETECT_SIDE, DETECT_SIDE))
+    return im
+
+
+def _face_rows(bgr):
+    """The faces in a picture, largest first."""
+    det = _detector()
+    det.setInputSize((bgr.shape[1], bgr.shape[0]))
+    _, found = det.detect(bgr)
+    return [] if found is None else sorted(found, key=lambda r: -float(r[3]))
+
+
+def make_face_crop(path: Path, n: int) -> Path | None:
+    """Cut face *n* of a photo out (numbered as detect() numbers them) and keep the picture.
+    Reading faces keeps no pictures of them: one is cut when a person needs a face to be
+    shown by, which is one per person and not one per face per photo."""
+    try:
+        dest = face_crop_path(path, n)
+        if dest.is_file():
+            return dest
+        im = _picture(path)
+        if im is None:
+            return None
+        bgr = cv2.cvtColor(np.ascontiguousarray(np.asarray(im)), cv2.COLOR_RGB2BGR)
+        rows = _face_rows(bgr)
+        if n >= len(rows):
+            return None
+        crop = _recognizer().alignCrop(bgr, rows[n])
+        FACE_DIR.mkdir(parents=True, exist_ok=True)
+        cv2.imencode(".jpg", crop)[1].tofile(str(dest))
+        return dest
+    except Exception:
+        return None
+
+
 def detect(path: Path) -> list[list] | None:
     """Return faces as [height_frac, score, print] rows, largest first, or
     None if unreadable. *print* is a 128-number face signature used to tell
     people apart; it is only present for the larger, confident faces."""
     try:
-        if path.suffix.lower() in _scan.VIDEO_EXTS:
-            im = _video_frame(path)
-            if im is None:
-                return None
-        else:
-            with Image.open(path) as src:
-                src.draft("RGB", (DETECT_SIDE, DETECT_SIDE))  # fast path for JPEG
-                im = ImageOps.exif_transpose(src).convert("RGB")
-        im.thumbnail((DETECT_SIDE, DETECT_SIDE))
+        im = _picture(path)
+        if im is None:
+            return None
         rgb = np.ascontiguousarray(np.asarray(im))
         thumb = im.copy()
         thumb.thumbnail((THUMB_SIDE, THUMB_SIDE))
@@ -105,28 +145,21 @@ def detect(path: Path) -> list[list] | None:
         return None
 
     h, w = rgb.shape[:2]
-    det = _detector()
-    det.setInputSize((w, h))
     bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-    _, found = det.detect(bgr)
     short = min(w, h)
     faces = []
-    if found is not None:
-        rows = sorted(found, key=lambda r: -float(r[3]))
-        for n, row in enumerate(rows):
-            face = [round(float(row[3]) / short, 4), round(float(row[14]), 3)]
-            if n < MAX_PRINTS and face[1] >= SCORE_MIN and face[0] >= MIN_FACE_FRAC:
-                try:
-                    rec = _recognizer()
-                    crop = rec.alignCrop(bgr, row)
-                    vec = rec.feature(crop).flatten()
-                    vec = vec / (float(np.linalg.norm(vec)) or 1.0)
-                    face.append([round(float(x), 4) for x in vec])
-                    FACE_DIR.mkdir(parents=True, exist_ok=True)
-                    cv2.imencode(".jpg", crop)[1].tofile(str(face_crop_path(path, n)))
-                except (cv2.error, OSError):
-                    pass
-            faces.append(face)
+    for n, row in enumerate(_face_rows(bgr)):
+        face = [round(float(row[3]) / short, 4), round(float(row[14]), 3)]
+        if n < MAX_PRINTS and face[1] >= SCORE_MIN and face[0] >= MIN_FACE_FRAC:
+            try:
+                rec = _recognizer()
+                crop = rec.alignCrop(bgr, row)
+                vec = rec.feature(crop).flatten()
+                vec = vec / (float(np.linalg.norm(vec)) or 1.0)
+                face.append([round(float(x), 4) for x in vec])
+            except (cv2.error, OSError):
+                pass
+        faces.append(face)
     return faces
 
 

@@ -14,6 +14,7 @@ base = [unit(rng.normal(size=128)).astype(np.float32) for _ in range(4)]
 crop = tmp / "crop.jpg"; crop.write_bytes(b"x" * 10)
 class Cover:  # stands for people.Face: only .crop is read
     def __init__(self, c): self.crop = c
+    def has_crop(self): return self.crop.is_file()
 def person(i, photos, name="", noise=0.05, cover=True):
     c = unit(base[i] + noise * rng.normal(size=128)).astype(np.float32)
     return people.Person([], c, name, Cover(crop) if cover else None, {Path(f"X:/p{i}_{k}.jpg") for k in range(photos)})

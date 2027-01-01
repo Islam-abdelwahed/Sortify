@@ -1556,6 +1556,8 @@ EN = {
         "This will be deleted: {0} ({1}).\n\nYour photos themselves are not touched. {2} Continue?",
     "مجموعة {0} · {1}\n{2}":
         "Group {0} · {1}\n{2}",
+    "تجهيز صور الوشوش…":
+        "Preparing the face pictures…",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

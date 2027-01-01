@@ -29,6 +29,13 @@ class Face:
     def crop(self) -> Path:
         return faces.face_crop_path(self.path, self.n)
 
+    def has_crop(self) -> bool:
+        """Whether this face's picture is there (it is not, too, when the photo itself is gone)."""
+        try:
+            return self.crop.is_file()
+        except OSError:
+            return False
+
 
 @dataclass
 class Person:
@@ -75,6 +82,21 @@ def forget_name(name: str) -> None:
     known = [(n, v) for n, v in load_names() if n != name]
     NAMES_FILE.write_text(json.dumps(
         [{"name": n, "print": [round(float(x), 4) for x in v]} for n, v in known], ensure_ascii=False), "utf-8")
+
+
+def make_covers(persons: list[Person], least: int = 1, progress=None, cancelled=None) -> int:
+    """Cut the face each person is shown by, for the people seen in at least *least* photos
+    and the named ones, where it is not there yet. Returns how many were cut."""
+    todo = [p for p in persons if p.cover is not None and (p.name or len(p.photos) >= least)
+            and not p.cover.has_crop()]
+    made = 0
+    for n, person in enumerate(todo, 1):
+        if cancelled and cancelled():
+            break
+        made += faces.make_face_crop(person.cover.path, person.cover.n) is not None
+        if progress:
+            progress(n, len(todo))
+    return made
 
 
 def cluster(all_faces: list[Face]) -> list[Person]:
