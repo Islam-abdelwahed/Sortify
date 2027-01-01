@@ -13,6 +13,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
+
+# OpenCV 5 warns, once per model, that it ignores the "target" its own face classes ask for
+# (the processor, which is what is used anyway). Real failures are still raised as errors.
+cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
 import numpy as np
 from PIL import Image, ImageOps
 
