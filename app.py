@@ -24,6 +24,7 @@ from clean_tab import CleanTab
 from find_page import FindPage
 from home_page import HomePage, TopBar
 from settings_tab import SettingsTab
+import app_log
 import recent
 from memory_page import MemoryPage
 from trash_page import TrashPage, ask_delete
@@ -59,7 +60,9 @@ class Task(QThread):
         try:
             self.done.emit(self.fn(self.progress.emit, lambda: self._cancel))
         except Exception:
-            self.failed.emit(traceback.format_exc())
+            tb = traceback.format_exc()
+            app_log.write_error("Task failed", tb)
+            self.failed.emit(tb)
 
 
 class MainWindow(QMainWindow):
@@ -72,6 +75,9 @@ class MainWindow(QMainWindow):
         self.scene_data = {}
         self.items = []
         self.task = None
+        self.plan_job = None  # the Task building a plan, while one is
+        self._plan_again = False  # something changed while it ran: its plan is already out of date
+        self._plan_then = []  # what to do once the new plan is on screen
         self.events = []
         self.rejected: set[str] = set()
         self.event_names: dict[str, str] = {}
@@ -295,7 +301,7 @@ class MainWindow(QMainWindow):
         for q in self.choices:
             q.changed.connect(self.settings_changed)
         for sp in (self.event_min, self.event_span, self.event_gap, self.nature_min):
-            sp.valueChanged.connect(self.replan)
+            sp.valueChanged.connect(lambda _value: self.replan())
         body = QWidget()
         body_lay = QVBoxLayout(body)
         body_lay.setContentsMargins(0, 0, 8, 0)
@@ -483,8 +489,7 @@ class MainWindow(QMainWindow):
     def to_result(self):
         src = self.src.text().strip()
         if self.assets is not None and self.analyzed_src == src and self.analyzed_lib == self.library_root():
-            self.replan()
-            self.go(2)
+            self.plan_and_show()
         else:
             self.analyze()
 
@@ -666,7 +671,7 @@ class MainWindow(QMainWindow):
     def set_busy(self, busy: bool):
         for w in (self.b_analyze, self.b_undo, self.b_next, self.src, self.dst):
             w.setEnabled(not busy)
-        self.b_apply.setEnabled(not busy and bool(self.items))
+        self.b_apply.setEnabled(not busy and bool(self.items) and self.plan_job is None)
         self.b_cancel.setVisible(busy)
         self.top.setEnabled(not busy)
         if busy:
@@ -779,30 +784,17 @@ class MainWindow(QMainWindow):
                     self.event_names = dict(saved.get("names") or {})
                     self.places = dict(saved.get("places") or {})
             self.analyzed_src = self.src.text().strip()
+            app_log.write(f"Analysed {len(assets)} shots in {src}")
             if auto:
                 self.choose_settings()
-            self.replan()
-            self.go(2)
-            if auto and self.auto_note:
-                self.status.setText(self.auto_note)
+            self.plan_and_show(lambda: auto and self.auto_note and self.status.setText(self.auto_note))
 
         self.run_task(work, finished)
 
     def files_deleted(self):
         """Photos were deleted from the result: they leave the plan too."""
-        node = self.tree.currentItem()
-        shown = node.data(0, Qt.ItemDataRole.UserRole) if node else None
         self.assets = [a for a in self.assets or [] if a.primary.path.exists()]
         self.replan()
-        if not shown:
-            return
-        # the plan was rebuilt: open the same folder again. An outing's name ends in its count, which just changed.
-        same = re.sub(r" \(\d+\)$", "", shown)
-        nodes = self.tree.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive)
-        for node in nodes:
-            if re.sub(r" \(\d+\)$", "", node.data(0, Qt.ItemDataRole.UserRole) or "") == same:
-                self.tree.setCurrentItem(node)
-                break
 
     def choose_settings(self):
         """"The program chooses": answer the questions from what the analysis found, and show the answers."""
@@ -821,12 +813,72 @@ class MainWindow(QMainWindow):
             widget.blockSignals(False)
         self.auto_note = result["note"]
 
-    def replan(self):
+    def replan(self, then=None):
+        """Build the plan again off the window thread, so a big folder does not freeze the window,
+        and draw it when it is ready. *then()* runs once it is on screen.
+
+        Asked again while one is being built, the one in the works is thrown away when it
+        arrives and a new one is built from the settings as they are by then."""
         if self.assets is None:
             return
+        if then:
+            self._plan_then.append(then)
+        if self.plan_job is not None:
+            self._plan_again = True
+            return
+        self._plan_again = False
         opts = self.options()
-        self.events = find_events(self.assets, opts, self.face_data)
-        self.items = build_plan(self.assets, self.face_data, opts, self.scene_data, self.events)
+        assets, found, scenes = list(self.assets), self.face_data, self.scene_data
+
+        def work(progress, cancelled):
+            events = find_events(assets, opts, found)
+            return events, build_plan(assets, found, opts, scenes, events), opts
+
+        self.plan_job = Task(work)
+        self.plan_job.done.connect(self.planned)
+        self.plan_job.failed.connect(self.plan_failed)
+        self.b_apply.setEnabled(False)  # the plan on screen is about to be replaced
+        self.status.setText("التقسيم بيتحدّث…")
+        self.plan_job.start()
+
+    def plan_and_show(self, after=None):
+        """Build the plan behind the loading screen, then open the result step."""
+        def shown():
+            self.set_busy(False)
+            self.go(2)
+            if after:
+                after()
+
+        self.set_busy(True)
+        self.b_cancel.hide()  # there is nothing to stop: building a plan moves no file
+        self.bar.setRange(0, 0)
+        self.load_text.setText("بيجهّز النتيجة…")
+        self.replan(shown)
+
+    def plan_failed(self, tb: str):
+        self.plan_job = None
+        self._plan_then.clear()
+        self.on_failed(tb)
+
+    def planned(self, result):
+        self.plan_job = None
+        if self.assets is None:  # the folder was changed or sorted meanwhile
+            self._plan_then.clear()
+            return
+        if self._plan_again:
+            self.replan()
+            return
+        self.events, self.items, opts = result
+        app_log.write(f"Plan: {len(self.items)} shots, {len(self.events)} outings")
+        node = self.tree.currentItem()
+        shown = node.data(0, Qt.ItemDataRole.UserRole) if node else None
+        self.draw_plan(opts)
+        self.select_folder(shown)
+        todo, self._plan_then = self._plan_then, []
+        for then in todo:
+            then()
+
+    def draw_plan(self, opts):
         summary = summarize(self.items)
         self._building = True
         self.tree.clear()
@@ -950,14 +1002,16 @@ class MainWindow(QMainWindow):
 
     def replan_keeping(self, key):
         """Re-plan, then put the selection back on the same outing."""
-        self.replan()
-        stack = [self.tree.invisibleRootItem()]
-        while stack:
-            node = stack.pop()
-            if node.data(0, EVENT_KEY) == key:
-                self.tree.setCurrentItem(node)
-                return
-            stack.extend(node.child(i) for i in range(node.childCount()))
+        def back_on_it():
+            stack = [self.tree.invisibleRootItem()]
+            while stack:
+                node = stack.pop()
+                if node.data(0, EVENT_KEY) == key:
+                    self.tree.setCurrentItem(node)
+                    return
+                stack.extend(node.child(i) for i in range(node.childCount()))
+
+        self.replan(back_on_it)
 
     def tree_menu(self, pos):
         node = self.tree.itemAt(pos)
@@ -1078,18 +1132,18 @@ class MainWindow(QMainWindow):
         else:
             faces.clear_me()
         self.update_me_bar()
-        current = self.tree.currentItem()
-        keep = current.data(0, Qt.ItemDataRole.UserRole) if current else None
         self.replan()
-        self.select_folder(keep)
 
     def select_folder(self, path):
+        """Open the folder that was open before the plan was rebuilt. An outing's name ends in its
+        count, which may have changed, so names are compared without it."""
         if not path:
             return
+        same = re.sub(r" \(\d+\)$", "", path)
         stack = [self.tree.invisibleRootItem()]
         while stack:
             node = stack.pop()
-            if node.data(0, Qt.ItemDataRole.UserRole) == path:
+            if re.sub(r" \(\d+\)$", "", node.data(0, Qt.ItemDataRole.UserRole) or "") == same:
                 self.tree.setCurrentItem(node)
                 return
             stack.extend(node.child(i) for i in range(node.childCount()))
@@ -1173,10 +1227,14 @@ class MainWindow(QMainWindow):
         if self.task and self.task.isRunning():
             self.task.cancel()
             self.task.wait(5000)
+        if self.plan_job is not None:
+            self.plan_job.wait(5000)
+        app_log.write("Sortify closed")
         event.accept()
 
 
 if __name__ == "__main__":
+    app_log.install()
     app = QApplication(sys.argv)
     apply_theme(app)
     app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)

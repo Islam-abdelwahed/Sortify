@@ -72,6 +72,7 @@ def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[
         key = _free_key("smart:" + (start.isoformat(timespec="seconds") if start else chosen[0].primary.path.name), events)
         events.append(Event(key, day, chosen, key not in opts.rejected_events))
     events = _gather_name_days(assets, opts, faces, events)
+    events = _gather_numbered_runs(assets, opts, faces, people, events)
     events.sort(key=lambda e: _shot_order(e.assets[0]))
     return events
 
@@ -227,8 +228,10 @@ def _fits_event(asset: Asset, event: Event, core: list[Asset], scores: np.ndarra
     look = float(scores.max()) if len(scores) else 0.0
     if not _dated(asset):
         # A file time is not a capture time, so a missing date does not keep a shot out. But the
-        # same person on another day is common: without a date it must be the same picture.
-        return look >= SAME_PICTURE
+        # same person on another day is common: without a date it must be the same picture, or
+        # show someone of the outing and carry a file number next to one of its shots.
+        return look >= SAME_PICTURE or bool(
+            _ids(asset, people) & core_people and any(_near_names(asset, other) for other in core))
     day = logical_day(asset, opts)
     if day and event.day and any(_dated(a) for a in event.assets) and abs((day - event.day).days) > 1:
         return False
@@ -348,6 +351,67 @@ def _outing_shots(group: list[Asset], people: dict, looks: dict) -> list[Asset]:
             or (with_people == 0 and alike >= 0.7):
         return kept
     return []
+
+
+def _gather_numbered_runs(assets: list[Asset], opts: Options, faces: dict, people: dict,
+                          events: list[Event]) -> list[Event]:
+    """Photos with no capture date are one outing when their file numbers run together and they
+    show the same people. A chat download named 1000024943.jpg has nothing else to go by.
+
+    Numbers alone are not enough (two chats can reuse close numbers), and neither is the same
+    person (they are in photos of other days too). An app's media id is not a number: _counter
+    leaves those out.
+    """
+    claimed = {id(a) for e in events if e.accepted for a in e.assets}
+    by_prefix: dict[str, list[tuple[int, Asset]]] = defaultdict(list)
+    for asset in assets:
+        if id(asset) in claimed or asset.kind != "image" or not _eligible(asset, opts) or _dated_source(asset) \
+                or not _ids(asset, people):
+            continue
+        counter = _counter(asset.primary.path)
+        if counter:
+            by_prefix[counter[0]].append((counter[1], asset))
+
+    # First into an undated outing that is already there.
+    for event in events:
+        if not event.accepted or any(_dated(a) for a in event.assets):
+            continue
+        members = list(event.assets)
+        for run in by_prefix.values():
+            for _number, asset in run:
+                if id(asset) not in claimed and any(
+                        _near_names(asset, other) and _ids(asset, people) & _ids(other, people) for other in members):
+                    event.assets.append(asset)
+                    claimed.add(id(asset))
+        event.assets.sort(key=_shot_order)
+
+    # Then runs of their own. Sorted by number, a shot is only compared with the few after it.
+    for run in by_prefix.values():
+        run = sorted(((n, a) for n, a in run if id(a) not in claimed), key=lambda pair: pair[0])
+        parent = list(range(len(run)))
+
+        def root(i: int) -> int:
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        for i, (number, asset) in enumerate(run):
+            for j in range(i + 1, len(run)):
+                if run[j][0] - number > NEAR_NAMES:
+                    break
+                if _ids(asset, people) & _ids(run[j][1], people):
+                    parent[root(j)] = root(i)
+        groups: dict[int, list[Asset]] = defaultdict(list)
+        for i, (_number, asset) in enumerate(run):
+            groups[root(i)].append(asset)
+        for group in groups.values():
+            if len(group) >= SMART_MIN:
+                group.sort(key=_shot_order)
+                key = _free_key("smart:" + group[0].primary.path.name, events)
+                # no shot has a date, so plan.find_events names the folder instead of dating it
+                events.append(Event(key, date.today(), group, key not in opts.rejected_events))
+    return events
 
 
 def _gather_name_days(assets: list[Asset], opts: Options, faces: dict, events: list[Event]) -> list[Event]:
