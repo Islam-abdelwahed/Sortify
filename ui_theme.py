@@ -109,9 +109,10 @@ QPushButton[kind="outline"]:disabled { border-color: @border; color: @faint; }
 QPushButton[kind="quiet"] { background: transparent; border: 1px solid transparent; color: @accent; padding: 7px 8px; }
 QPushButton[kind="quiet"]:hover { color: @accent_hi; text-decoration: underline; background: transparent; }
 QPushButton[kind="quiet"]:disabled { color: @faint; }
-QPushButton#browse { background: transparent; border: none; border-radius: 0; color: @accent; font-weight: 600; padding: 0 14px; }
-QPushButton#browse:hover { color: @accent_hi; text-decoration: underline; }
-QPushButton#browse:disabled { color: @faint; }
+QPushButton#browse { background: @surface; border: 1px solid @border; border-radius: 11px; color: @text; padding: 7px 14px; min-height: 20px; }
+QPushButton#browse:hover { background: @raised; }
+QPushButton#browse:pressed { background: @border; }
+QPushButton#browse:disabled { color: @faint; background: @raised; }
 QToolButton#fold { background: transparent; border: none; color: @muted; font-size: 9pt; font-weight: 600; padding: 2px; }
 QToolButton#fold:hover { color: @text; }
 
@@ -291,30 +292,25 @@ def glyph_icon(glyph: str, size: int = 22, colour: str | None = None) -> QIcon:
 
 
 def browse(edit: QLineEdit, slot, tip: str = T("اختيار فولدر…")) -> QLineEdit:
-    """A worded button at the end of the field opens the chooser. It says what it does: a bare
-    folder icon was too easy to miss."""
-    button = QPushButton(T("اختار…"), edit)
+    """Make the button that opens the folder chooser for *edit*: a button of its own with a
+    folder on it, to stand beside the field as it does in other programs. The caller puts
+    edit._browse next to the field."""
+    button = QPushButton(T("اختار فولدر…"))
     button.setObjectName("browse")
+    button.setIcon(glyph_icon(ICON_FOLDER, 16, c["muted"]))
     button.setToolTip(tip)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.clicked.connect(lambda *_: slot())
     edit._browse = button
 
-    class _Place(QObject):
+    class _Follow(QObject):  # a field switched off while the page works takes its button with it
         def eventFilter(self, obj, event):
-            if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutDirectionChange, QEvent.Type.Show):
-                place()
+            if event.type() == QEvent.Type.EnabledChange:
+                button.setEnabled(edit.isEnabled())
             return False
 
-    def place():
-        width = button.sizeHint().width()
-        rtl = edit.layoutDirection() == Qt.LayoutDirection.RightToLeft
-        button.setGeometry(1 if rtl else edit.width() - width - 1, 1, width, edit.height() - 2)
-        edit.setTextMargins(width if rtl else 0, 0, 0 if rtl else width, 0)  # the path never runs under it
-
-    edit._browse_place = _Place(edit)
-    edit.installEventFilter(edit._browse_place)
-    place()
+    edit._browse_follow = _Follow(edit)
+    edit.installEventFilter(edit._browse_follow)
     return edit
 
 

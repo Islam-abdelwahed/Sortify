@@ -101,6 +101,7 @@ class CleanTab(QWidget):
         ui.browse(self.folder, self.pick)
         row.addWidget(ui.row_label(T("الفولدر"), 60))
         row.addWidget(self.folder, 1)
+        row.addWidget(self.folder._browse)
         self.folder_err = ui.FieldError(self.folder)
         self.folder.returnPressed.connect(self.to_settings)
         self.b_next = ui.kind(QPushButton(T("التالي: أدوّر على إيه")), "primary")

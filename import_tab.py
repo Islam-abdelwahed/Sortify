@@ -107,6 +107,7 @@ class ImportTab(QWidget):
         dest_row.setSpacing(10)
         dest_row.addWidget(ui.row_label(T("فولدر الحفظ")))
         dest_row.addWidget(self.folder, 1)
+        dest_row.addWidget(self.folder._browse)
 
         self.q_mode = ui.Choice(
             T("بعد النسخ"),

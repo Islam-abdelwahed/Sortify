@@ -74,6 +74,7 @@ class FindPage(QWidget):
         row.setSpacing(10)
         row.addWidget(ui.row_label(T("الفولدر"), 60))
         row.addWidget(self.folder, 1)
+        row.addWidget(self.folder._browse)
         row.addWidget(self.chk_sub)
 
         self.query = QLineEdit()
