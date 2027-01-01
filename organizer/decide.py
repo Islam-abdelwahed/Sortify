@@ -129,13 +129,8 @@ def decide(assets: list[Asset], faces: dict, scenes: dict, choices: dict, spins:
         resolved["selfies"] = "on" if selfies >= 8 else "off"
         notes.append("السيلفي: " + ("فولدر لوحده" if resolved["selfies"] == "on" else "زي باقي الصور"))
 
-    if choices.get("people") == "auto":
-        resolved["people"] = "on" if people_shots >= 3 else "off"
-        notes.append("صور الناس: " + ("مقسومة بعدد الأشخاص" if resolved["people"] == "on" else "من غير تقسيم"))
-
-    people_on = resolved.get("people") == "on"
     if choices.get("me") == "auto":
-        if people_on and owner is not None:
+        if owner is not None:
             resolved["me"] = "on"
         else:
             resolved["me"] = "off"

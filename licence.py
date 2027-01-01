@@ -45,7 +45,7 @@ TRIAL, YEARLY, LIFETIME, FREE = "trial", "yearly", "lifetime", "free"
 PAID = (TRIAL, YEARLY, LIFETIME)
 # what only the full version does, and what each is called where it is locked
 FEATURES = {
-    "faces": "الوشوش والأشخاص",
+    "faces": "التعرف على الأشخاص",
     "words": "البحث بالكلام",
     "smart": "تجميع الخروجات بالوقت والشبه",
     "auto": "البرنامج يختار الإعدادات",
