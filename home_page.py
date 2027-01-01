@@ -2,6 +2,8 @@
 Also the bar above every page, which leads back here."""
 from __future__ import annotations
 
+from lang import T
+
 from datetime import datetime
 from pathlib import Path
 
@@ -14,15 +16,15 @@ import ui_theme as ui
 
 # key, icon, name, what it is for
 FEATURES = [
-    ("sort", ui.ICON_SORT, "ترتيب وتقسيم", "حوّل فولدر ملخبط لسنين وخروجات وأشخاص."),
-    ("clean", ui.ICON_CLEAN, "جرد وتنضيف", "طلّع المكرر والمهزوز والفيديوهات القصيرة."),
-    ("find", ui.ICON_SEARCH, "بحث", "دوّر بالأشخاص أو بالكلام، أو بالاتنين مع بعض."),
-    ("import", ui.ICON_PHONE, "استيراد من التليفون", "انقل صور الموبايل للكمبيوتر."),
-    ("backup", ui.ICON_BACKUP, "فحص النسخة الاحتياطية", "اتأكد إن النسخة فيها كل ملفاتك."),
+    ("sort", ui.ICON_SORT, T("ترتيب وتقسيم"), T("حوّل فولدر ملخبط لسنين وخروجات وأشخاص.")),
+    ("clean", ui.ICON_CLEAN, T("جرد وتنضيف"), T("طلّع المكرر والمهزوز والفيديوهات القصيرة.")),
+    ("find", ui.ICON_SEARCH, T("بحث"), T("دوّر بالأشخاص أو بالكلام، أو بالاتنين مع بعض.")),
+    ("import", ui.ICON_PHONE, T("استيراد من التليفون"), T("انقل صور الموبايل للكمبيوتر.")),
+    ("backup", ui.ICON_BACKUP, T("فحص النسخة الاحتياطية"), T("اتأكد إن النسخة فيها كل ملفاتك.")),
 ]
 # the pages reached from the icons of the bar
-SHORTCUTS = [("people", ui.ICON_FACES, "الأشخاص"), ("trash", ui.ICON_TRASH, "المحذوفات"),
-             ("licence", ui.ICON_KEY, "الاشتراك"), ("settings", ui.ICON_SETTINGS, "الإعدادات")]
+SHORTCUTS = [("people", ui.ICON_FACES, T("الأشخاص")), ("trash", ui.ICON_TRASH, T("المحذوفات")),
+             ("licence", ui.ICON_KEY, T("الاشتراك")), ("settings", ui.ICON_SETTINGS, T("الإعدادات"))]
 # the pages only the full version opens, and the feature of licence.FEATURES each one needs
 PAID_PAGES = {"find": "faces", "people": "faces", "backup": "backup"}
 RECENT_SHOWN = 5
@@ -46,7 +48,7 @@ class Tile(QFrame):
         about = QLabel(hint)
         about.setObjectName("muted")
         about.setWordWrap(True)
-        self.paid = QLabel("النسخة الكاملة")  # shown while the feature is locked
+        self.paid = QLabel(T("النسخة الكاملة"))  # shown while the feature is locked
         self.paid.setObjectName("muted")
         self.paid.hide()
         lay = QVBoxLayout(self)
@@ -81,7 +83,7 @@ class HomePage(QWidget):
     def __init__(self):
         super().__init__()
         lay = ui.page_layout(self)
-        lay.addWidget(ui.header("عايز تعمل إيه؟", "كل حاجة بتحصل على جهازك، ومفيش ملف بيتنقل أو يتمسح من غير ما تأكّد."))
+        lay.addWidget(ui.header(T("عايز تعمل إيه؟"), T("كل حاجة بتحصل على جهازك، ومفيش ملف بيتنقل أو يتمسح من غير ما تأكّد.")))
         grid = QGridLayout()
         grid.setSpacing(14)
         self.tiles = {}
@@ -102,7 +104,7 @@ class HomePage(QWidget):
 
         self.recent_rows = QVBoxLayout()
         self.recent_rows.setSpacing(2)
-        self.recent_card = ui.card(self.recent_rows, title="كمّل ترتيب بدأته")
+        self.recent_card = ui.card(self.recent_rows, title=T("كمّل ترتيب بدأته"))
         lay.addWidget(self.recent_card)
         lay.addStretch(1)
         self.refresh()
@@ -129,9 +131,9 @@ class HomePage(QWidget):
         for row in rows:
             dest = f"  ←  {Path(row['dest']).name}" if row.get("dest") else ""
             link = ui.kind(QPushButton(Path(row["folder"]).name + dest), "quiet")
-            link.setToolTip(f"{row['folder']}\nيفتح نتيجة الترتيب ده تاني، بكل اللي قررته فيه.")
+            link.setToolTip(T("{0}\nيفتح نتيجة الترتيب ده تاني، بكل اللي قررته فيه.").format(row['folder']))
             link.clicked.connect(lambda _=False, r=row: self.open_recent.emit(r))
-            about = QLabel(f"{row.get('shots', 0)} صورة  ·  {datetime.fromtimestamp(row.get('when', 0)):%Y-%m-%d %H:%M}")
+            about = QLabel(T("{0} صورة  ·  {1:%Y-%m-%d %H:%M}").format(row.get('shots', 0), datetime.fromtimestamp(row.get('when', 0))))
             about.setObjectName("muted")
             line = QHBoxLayout()
             line.addWidget(link)
@@ -155,10 +157,10 @@ class TopBar(QFrame):
         self.setObjectName("topbar")
         self.brand = QLabel("Sortify")
         self.brand.setObjectName("brand")
-        self.tagline = QLabel("منظّم مكتبة الصور")
+        self.tagline = QLabel(T("منظّم مكتبة الصور"))
         self.tagline.setObjectName("muted")
-        self.b_home = ui.kind(QPushButton("الرئيسية"), "quiet")
-        self.b_home.setToolTip("ارجع للصفحة الرئيسية")
+        self.b_home = ui.kind(QPushButton(T("الرئيسية")), "quiet")
+        self.b_home.setToolTip(T("ارجع للصفحة الرئيسية"))
         self.b_home.clicked.connect(lambda: self.open_page.emit("home"))
         lay = QHBoxLayout(self)
         lay.setContentsMargins(28, 12, 24, 0)

@@ -5,6 +5,8 @@ folders and thumbnails -> Apply -> Undo if you do not like the result.
 """
 from __future__ import annotations
 
+from lang import T
+
 import re
 import sys
 import traceback
@@ -25,6 +27,7 @@ from find_page import FindPage
 from home_page import PAID_PAGES, HomePage, TopBar
 from settings_tab import SettingsTab
 import app_log
+import lang
 import thumbs
 import licence
 import recent
@@ -71,7 +74,7 @@ class Task(QThread):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Sortify — منظّم الصور")
+        self.setWindowTitle(T("Sortify — منظّم الصور"))
         self.resize(1320, 840)
         self.assets = None
         self.face_data = {}
@@ -126,11 +129,11 @@ class MainWindow(QMainWindow):
         self.me_text = QLabel()
         self.me_text.setObjectName("muted")
         self.me_text.setWordWrap(True)
-        b_me = QPushButton("حدّد وشّي من صور…")
-        b_me.setToolTip("اختار من 3 إلى 5 صور ليك لوحدك ووشّك واضح فيها.\n"
-                        "لو الصورة فيها أكتر من شخص، البرنامج بياخد أقرب وش للكاميرا.")
+        b_me = QPushButton(T("حدّد وشّي من صور…"))
+        b_me.setToolTip(T("اختار من 3 إلى 5 صور ليك لوحدك ووشّك واضح فيها.\n"
+                        "لو الصورة فيها أكتر من شخص، البرنامج بياخد أقرب وش للكاميرا."))
         b_me.clicked.connect(self.pick_me)
-        self.b_me_clear = ui.kind(QPushButton("رجّع للتخمين التلقائي"), "quiet")
+        self.b_me_clear = ui.kind(QPushButton(T("رجّع للتخمين التلقائي")), "quiet")
         self.b_me_clear.clicked.connect(self.clear_me)
         me_top = QHBoxLayout()
         me_top.setSpacing(14)
@@ -139,8 +142,8 @@ class MainWindow(QMainWindow):
         me_top.addWidget(b_me)
         me_top.addWidget(self.b_me_clear)
         self.settings_tab.add_section(1, ui.card(
-            ui.label("البرنامج بيستعمل وشّك عشان يفصل صورك لوحدك عن صور باقي الناس في الترتيب."),
-            me_top, title="صاحب الصور"))
+            ui.label(T("البرنامج بيستعمل وشّك عشان يفصل صورك لوحدك عن صور باقي الناس في الترتيب.")),
+            me_top, title=T("صاحب الصور")))
         self.refresh_icons()
 
         shell = QWidget()
@@ -156,9 +159,9 @@ class MainWindow(QMainWindow):
         # ---- page: sort and split, as steps
         outer = ui.page_layout(root)
         self.sort_header = ui.header(
-            "ترتيب وتقسيم", "حوّل فولدر صور ملخبط لسنين وخروجات وأشخاص، على 3 خطوات.")
+            T("ترتيب وتقسيم"), T("حوّل فولدر صور ملخبط لسنين وخروجات وأشخاص، على 3 خطوات."))
         outer.addWidget(self.sort_header)
-        self.steps = ui.Steps(["الفولدر", "الإعدادات", "النتيجة"])
+        self.steps = ui.Steps([T("الفولدر"), T("الإعدادات"), T("النتيجة")])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
         outer.addWidget(self.flow, 1)
@@ -167,27 +170,27 @@ class MainWindow(QMainWindow):
 
         # step 1: folders
         self.src = QLineEdit()
-        self.src.setPlaceholderText("الفولدر اللي فيه الصور الملخبطة")
+        self.src.setPlaceholderText(T("الفولدر اللي فيه الصور الملخبطة"))
         self.dst = QLineEdit()
-        self.dst.setPlaceholderText("بيتحدد تلقائيًا جنب فولدر الصور")
+        self.dst.setPlaceholderText(T("بيتحدد تلقائيًا جنب فولدر الصور"))
         ui.browse(self.src, self.pick_source)
         ui.browse(self.dst, lambda: self.pick_into(self.dst))
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
-        grid.addWidget(ui.row_label("فولدر الصور"), 0, 0)
+        grid.addWidget(ui.row_label(T("فولدر الصور")), 0, 0)
         grid.addWidget(self.src, 0, 1)
         self.src_err = ui.FieldError(self.src)
         self.dst_err = ui.FieldError(self.dst)
         grid.addWidget(self.src_err, 1, 1)
-        grid.addWidget(ui.row_label("فولدر الناتج"), 2, 0)
+        grid.addWidget(ui.row_label(T("فولدر الناتج")), 2, 0)
         grid.addWidget(self.dst, 2, 1)
         grid.addWidget(self.dst_err, 3, 1)
         self.src.returnPressed.connect(self.to_settings)
         self.dst.returnPressed.connect(self.to_settings)
-        self.b_next = ui.kind(QPushButton("التالي: الإعدادات"), "primary")
+        self.b_next = ui.kind(QPushButton(T("التالي: الإعدادات")), "primary")
         self.b_next.clicked.connect(self.to_settings)
-        self.b_undo = ui.kind(QPushButton("تراجع عن آخر تنفيذ في فولدر الناتج"), "quiet")
+        self.b_undo = ui.kind(QPushButton(T("تراجع عن آخر تنفيذ في فولدر الناتج")), "quiet")
         self.b_undo.clicked.connect(self.undo)
         nav1 = QHBoxLayout()
         nav1.addWidget(self.b_next)
@@ -199,7 +202,7 @@ class MainWindow(QMainWindow):
         lay1.setContentsMargins(0, 6, 0, 0)
         lay1.setSpacing(12)
         lay1.addWidget(ui.card(
-            ui.label("اختار الفولدر اللي فيه الصور. مفيش حاجة هتتنقل قبل ما تشوف النتيجة وتوافق عليها.", "ask"),
+            ui.label(T("اختار الفولدر اللي فيه الصور. مفيش حاجة هتتنقل قبل ما تشوف النتيجة وتوافق عليها."), "ask"),
             grid))
         lay1.addLayout(nav1)
         lay1.addStretch(1)
@@ -212,93 +215,93 @@ class MainWindow(QMainWindow):
         self.nature_min = self._spin(10, 100, int(Options.nature_min * 100))
         self.nature_min.setSuffix(" %")
         self.q_library = ui.Choice(
-            "فولدر الناتج فيه صور مترتبة من قبل كده",
-            [("add", "كمّل على المكتبة"), ("fresh", "اعتبره فولدر جديد")],
-            {"add": "الصور الجديدة هتتوزع على نفس الفولدرات الموجودة. الصورة اللي موجودة في المكتبة أصلًا مش هتتنسخ تاني "
-                    "وهتفضل في فولدر الصور، والصورة اللي من خروجة ليها فولدر هتروح فولدرها. قراءة المكتبة أول مرة بتاخد وقت.",
-             "fresh": "مش هيبص على اللي في فولدر الناتج: ممكن صور تتكرر، وكل خروجة هتتعمل فولدر جديد."})
+            T("فولدر الناتج فيه صور مترتبة من قبل كده"),
+            [("add", T("كمّل على المكتبة")), ("fresh", T("اعتبره فولدر جديد"))],
+            {"add": T("الصور الجديدة هتتوزع على نفس الفولدرات الموجودة. الصورة اللي موجودة في المكتبة أصلًا مش هتتنسخ تاني "
+                    "وهتفضل في فولدر الصور، والصورة اللي من خروجة ليها فولدر هتروح فولدرها. قراءة المكتبة أول مرة بتاخد وقت."),
+             "fresh": T("مش هيبص على اللي في فولدر الناتج: ممكن صور تتكرر، وكل خروجة هتتعمل فولدر جديد.")})
         self.q_events = ui.Choice(
-            "الخروجات والرحلات والمناسبات",
-            [("on", "كل خروجة في فولدر"), ("off", "من غير فولدرات خروجات")],
-            {"on": "كل صور وفيديوهات الخروجة هتتلم في فولدر باسم تاريخها جوه «1 - Events»، وهتراجعهم واحدة واحدة قبل التنفيذ.",
-             "off": "مفيش فولدرات خروجات. كل الصور هتتوزع حسب اللي فيها (أشخاص، طبيعة…)."},
-            extra=ui.sub("الخروجة هي:", self.event_min, "صورة أو أكتر، على مدى", self.event_span,
-                         "دقيقة أو أكتر، ومفيش بين صورة واللي بعدها أكتر من", self.event_gap, "دقيقة"),
+            T("الخروجات والرحلات والمناسبات"),
+            [("on", T("كل خروجة في فولدر")), ("off", T("من غير فولدرات خروجات"))],
+            {"on": T("كل صور وفيديوهات الخروجة هتتلم في فولدر باسم تاريخها جوه «1 - Events»، وهتراجعهم واحدة واحدة قبل التنفيذ."),
+             "off": T("مفيش فولدرات خروجات. كل الصور هتتوزع حسب اللي فيها (أشخاص، طبيعة…).")},
+            extra=ui.sub(T("الخروجة هي:"), self.event_min, T("صورة أو أكتر، على مدى"), self.event_span,
+                         T("دقيقة أو أكتر، ومفيش بين صورة واللي بعدها أكتر من"), self.event_gap, T("دقيقة")),
             extra_for=("on",))
         self.q_decide = ui.Choice(
-            "مين يختار الإعدادات",
-            [("me", "أنا أختار"), ("auto", "البرنامج يختار")],
-            {"me": "إنت اللي بتجاوب على الأسئلة اللي تحت.",
-             "auto": "بعد التحليل البرنامج هيجاوب على الأسئلة اللي تحت من اللي لقاه في الفولدر (عدد الصور، التواريخ، "
-                     "الوشوش، الأماكن)، وهيقولك اختار إيه. تقدر ترجع لـ«أنا أختار» وتغيّر أي حاجة."})
+            T("مين يختار الإعدادات"),
+            [("me", T("أنا أختار")), ("auto", T("البرنامج يختار"))],
+            {"me": T("إنت اللي بتجاوب على الأسئلة اللي تحت."),
+             "auto": T("بعد التحليل البرنامج هيجاوب على الأسئلة اللي تحت من اللي لقاه في الفولدر (عدد الصور، التواريخ، "
+                     "الوشوش، الأماكن)، وهيقولك اختار إيه. تقدر ترجع لـ«أنا أختار» وتغيّر أي حاجة.")})
         self.q_smart = ui.Choice(
-            "تجميع الخروجة",
-            [("off", "بالوقت بس"), ("on", "بالوقت والشبه")],
-            {"off": "الخروجة هي الصور اللي اتصورت ورا بعض في نفس الوقت.",
-             "on": "بعد تجميع الوقت، البرنامج بيدوّر في الباقي على صور لنفس الناس وشبه بعض ويلمّها في خروجة، حتى لو "
-                   "تاريخ التصوير مش موجود (صور واتساب والباك أب). أبطأ شوية في الفولدرات الكبيرة."})
+            T("تجميع الخروجة"),
+            [("off", T("بالوقت بس")), ("on", T("بالوقت والشبه"))],
+            {"off": T("الخروجة هي الصور اللي اتصورت ورا بعض في نفس الوقت."),
+             "on": T("بعد تجميع الوقت، البرنامج بيدوّر في الباقي على صور لنفس الناس وشبه بعض ويلمّها في خروجة، حتى لو "
+                   "تاريخ التصوير مش موجود (صور واتساب والباك أب). أبطأ شوية في الفولدرات الكبيرة.")})
         self.q_place = ui.Choice(
-            "اسم فولدر الخروجة",
-            [("on", "التاريخ والمكان"), ("off", "التاريخ بس")],
-            {"on": "لو صور الخروجة متسجل فيها المكان (GPS)، اسم المدينة هيتكتب جنب التاريخ، زي «2026-06-10 Alexandria». "
-                   "اللي مفيهاش مكان هتتسمى بالتاريخ بس. المكان بيتعرف من قايمة مدن على الجهاز، من غير إنترنت.",
-             "off": "كل خروجة باسم تاريخها بس."})
+            T("اسم فولدر الخروجة"),
+            [("on", T("التاريخ والمكان")), ("off", T("التاريخ بس"))],
+            {"on": T("لو صور الخروجة متسجل فيها المكان (GPS)، اسم المدينة هيتكتب جنب التاريخ، زي «2026-06-10 Alexandria». "
+                   "اللي مفيهاش مكان هتتسمى بالتاريخ بس. المكان بيتعرف من قايمة مدن على الجهاز، من غير إنترنت."),
+             "off": T("كل خروجة باسم تاريخها بس.")})
         self.q_received = ui.Choice(
-            "الصور اللي مش من كاميرتك",
-            [("on", "افصلها في فولدر"), ("off", "سيبها مع الباقي")],
-            {"on": "أي صورة أو فيديو مش متصور بكاميرتك (محفوظ من واتساب أو النت أو تطبيق، أو مبعوتلك من تليفون تاني) "
+            T("الصور اللي مش من كاميرتك"),
+            [("on", T("افصلها في فولدر")), ("off", T("سيبها مع الباقي"))],
+            {"on": T("أي صورة أو فيديو مش متصور بكاميرتك (محفوظ من واتساب أو النت أو تطبيق، أو مبعوتلك من تليفون تاني) "
                    "هيروح «10 - Saved and received». ده بيتعرف من بيانات الملف نفسه مش من اسمه، فما يقدرش يقول "
-                   "جاية من أنهي تطبيق. اللي مبعوتلك وتاريخه جوه خروجة بيفضل في الخروجة.",
-             "off": "هتتوزع زي أي صورة تانية حسب اللي فيها."})
+                   "جاية من أنهي تطبيق. اللي مبعوتلك وتاريخه جوه خروجة بيفضل في الخروجة."),
+             "off": T("هتتوزع زي أي صورة تانية حسب اللي فيها.")})
         self.q_selfies = ui.Choice(
-            "صور السيلفي",
-            [("off", "وزّعها زي باقي الصور"), ("on", "في فولدر Selfies")],
-            {"off": "السيلفي هيتصنف حسب اللي فيه: لوحدك يروح «Me»، مع حد يروح «Two people»، وهكذا.",
-             "on": "أي صورة متصورة بالكاميرا الأمامية هتروح «11 - Selfies»، سواء إنت لوحدك أو معاك ناس، "
+            T("صور السيلفي"),
+            [("off", T("وزّعها زي باقي الصور")), ("on", T("في فولدر Selfies"))],
+            {"off": T("السيلفي هيتصنف حسب اللي فيه: لوحدك يروح «Me»، مع حد يروح «Two people»، وهكذا."),
+             "on": T("أي صورة متصورة بالكاميرا الأمامية هتروح «11 - Selfies»، سواء إنت لوحدك أو معاك ناس، "
                    "وبكده مش هتظهر في فولدرات الأشخاص. اللي جوه خروجة بيفضل في الخروجة. "
-                   "ده بيتعرف من بيانات الصورة، وبيشتغل على الصور مش الفيديوهات."})
+                   "ده بيتعرف من بيانات الصورة، وبيشتغل على الصور مش الفيديوهات.")})
         self.q_people = ui.Choice(
-            "الصور اللي فيها ناس",
-            [("on", "قسّمها بعدد الأشخاص"), ("off", "من غير تقسيم")],
-            {"on": "3 فولدرات: «2 - One person» و«3 - Two people» و«4 - Group» (تلاتة أو أكتر).",
-             "off": "صور الناس مش هتتفصل: هتروح «9 - Other» مع باقي الصور."})
+            T("الصور اللي فيها ناس"),
+            [("on", T("قسّمها بعدد الأشخاص")), ("off", T("من غير تقسيم"))],
+            {"on": T("3 فولدرات: «2 - One person» و«3 - Two people» و«4 - Group» (تلاتة أو أكتر)."),
+             "off": T("صور الناس مش هتتفصل: هتروح «9 - Other» مع باقي الصور.")})
         self.q_me = ui.Choice(
-            "صورك إنت لوحدك",
-            [("on", "في فولدر Me"), ("names", "أنا وكل شخص سمّيته"), ("off", "مع باقي صور الشخص الواحد")],
-            {"on": "فولدر الشخص الواحد هيتقسم: «Me» لصورك و«Others» لصور أي حد تاني لوحده.",
-             "names": "زي اللي قبله، وكمان كل شخص سمّيته في صفحة «بحث» صوره لوحده هتروح فولدر باسمه. "
-                      "اللي مش متسمّي يفضل في «Others».",
-             "off": "صورك وصور غيرك لوحدهم هيبقوا مع بعض في «2 - One person»."})
+            T("صورك إنت لوحدك"),
+            [("on", T("في فولدر Me")), ("names", T("أنا وكل شخص سمّيته")), ("off", T("مع باقي صور الشخص الواحد"))],
+            {"on": T("فولدر الشخص الواحد هيتقسم: «Me» لصورك و«Others» لصور أي حد تاني لوحده."),
+             "names": T("زي اللي قبله، وكمان كل شخص سمّيته في صفحة «بحث» صوره لوحده هتروح فولدر باسمه. "
+                      "اللي مش متسمّي يفضل في «Others»."),
+             "off": T("صورك وصور غيرك لوحدهم هيبقوا مع بعض في «2 - One person».")})
         self.q_nature = ui.Choice(
-            "صور الطبيعة (سما، شجر، بحر…)",
-            [("on", "في فولدر Nature"), ("off", "سيبها مع Other")],
-            {"on": "أي صورة من غير ناس والبرنامج متأكد إنها منظر طبيعي بالنسبة اللي تحت هتروح «7 - Nature».",
-             "off": "صور الطبيعة مش هتتفصل: هتروح «9 - Other»."},
-            extra=ui.sub("تتحسب طبيعة لو البرنامج متأكد بنسبة", self.nature_min, "أو أكتر (نسبة أعلى = صور أقل وأدق)"),
+            T("صور الطبيعة (سما، شجر، بحر…)"),
+            [("on", T("في فولدر Nature")), ("off", T("سيبها مع Other"))],
+            {"on": T("أي صورة من غير ناس والبرنامج متأكد إنها منظر طبيعي بالنسبة اللي تحت هتروح «7 - Nature»."),
+             "off": T("صور الطبيعة مش هتتفصل: هتروح «9 - Other».")},
+            extra=ui.sub(T("تتحسب طبيعة لو البرنامج متأكد بنسبة"), self.nature_min, T("أو أكتر (نسبة أعلى = صور أقل وأدق)")),
             extra_for=("on",))
         self.q_buildings = ui.Choice(
-            "صور المباني والمعالم (مسجد، برج، كوبري…)",
-            [("nature", "مع الطبيعة"), ("own", "في فولدر Buildings"), ("other", "سيبها مع Other")],
-            {"nature": "المباني بتتحسب جزء من المنظر: صورة مبنى قدام سما هتروح «7 - Nature».",
-             "own": "الصور اللي المبنى واضح فيها هتروح فولدر لوحدها «8 - Buildings»، والطبيعة الصافية تفضل في Nature.",
-             "other": "المباني مش بتتحسب: صورة المبنى هتروح «9 - Other»، والطبيعة الصافية بس هي اللي تروح Nature."})
+            T("صور المباني والمعالم (مسجد، برج، كوبري…)"),
+            [("nature", T("مع الطبيعة")), ("own", T("في فولدر Buildings")), ("other", T("سيبها مع Other"))],
+            {"nature": T("المباني بتتحسب جزء من المنظر: صورة مبنى قدام سما هتروح «7 - Nature»."),
+             "own": T("الصور اللي المبنى واضح فيها هتروح فولدر لوحدها «8 - Buildings»، والطبيعة الصافية تفضل في Nature."),
+             "other": T("المباني مش بتتحسب: صورة المبنى هتروح «9 - Other»، والطبيعة الصافية بس هي اللي تروح Nature.")})
         self.q_videos = ui.Choice(
-            "الفيديوهات",
-            [("on", "في فولدر Videos"), ("off", "وزّعها زي الصور")],
-            {"on": "كل الفيديوهات اللي بره الخروجات هتروح «5 - Videos».",
-             "off": "الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه."})
+            T("الفيديوهات"),
+            [("on", T("في فولدر Videos")), ("off", T("وزّعها زي الصور"))],
+            {"on": T("كل الفيديوهات اللي بره الخروجات هتروح «5 - Videos»."),
+             "off": T("الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه.")})
         self.q_dates = ui.Choice(
-            "تاريخ الملف على الكمبيوتر",
-            [("keep", "سيبه زي ما هو"), ("fix", "خليه تاريخ التصوير")],
-            {"keep": "تاريخ التعديل اللي ويندوز بيعرضه مش هيتغيّر. (توزيع الصور على السنين بيستعمل تاريخ التصوير "
-                     "الحقيقي في الحالتين، ولو مش موجود جوه الصورة بياخده من اسم الملف لو مكتوب فيه.)",
-             "fix": "كل ملف هيتختم بتاريخ تصويره، فلما ترتّب في ويندوز بالتاريخ يطلعوا صح حتى لو النسخ كان بوّظ التواريخ. "
-                    "اللي تاريخه مش معروف مش بيتلمس. التراجع بيرجّع التاريخ القديم."})
+            T("تاريخ الملف على الكمبيوتر"),
+            [("keep", T("سيبه زي ما هو")), ("fix", T("خليه تاريخ التصوير"))],
+            {"keep": T("تاريخ التعديل اللي ويندوز بيعرضه مش هيتغيّر. (توزيع الصور على السنين بيستعمل تاريخ التصوير "
+                     "الحقيقي في الحالتين، ولو مش موجود جوه الصورة بياخده من اسم الملف لو مكتوب فيه.)"),
+             "fix": T("كل ملف هيتختم بتاريخ تصويره، فلما ترتّب في ويندوز بالتاريخ يطلعوا صح حتى لو النسخ كان بوّظ التواريخ. "
+                    "اللي تاريخه مش معروف مش بيتلمس. التراجع بيرجّع التاريخ القديم.")})
         self.q_mode = ui.Choice(
-            "طريقة التنفيذ",
-            [("move", "نقل"), ("copy", "نسخ")],
-            {"move": "الملفات هتتنقل من فولدر الصور لفولدر الناتج. الفولدر الأصلي هيفضى، وتقدر تتراجع.",
-             "copy": "الملفات هتتنسخ. الفولدر الأصلي يفضل زي ما هو، وهتحتاج مساحة قد حجم الصور."})
+            T("طريقة التنفيذ"),
+            [("move", T("نقل")), ("copy", T("نسخ"))],
+            {"move": T("الملفات هتتنقل من فولدر الصور لفولدر الناتج. الفولدر الأصلي هيفضى، وتقدر تتراجع."),
+             "copy": T("الملفات هتتنسخ. الفولدر الأصلي يفضل زي ما هو، وهتحتاج مساحة قد حجم الصور.")})
         # the questions the program can answer by itself: name in organizer.decide -> question
         self.auto_choices = {
             "events": self.q_events, "smart": self.q_smart, "place": self.q_place, "received": self.q_received,
@@ -329,10 +332,10 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setWidget(body)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.b_back1 = ui.kind(QPushButton("رجوع"), "quiet")
+        self.b_back1 = ui.kind(QPushButton(T("رجوع")), "quiet")
         self.b_back1.clicked.connect(lambda: self.go(0))
-        self.b_analyze = ui.kind(QPushButton("حلّل واعرض النتيجة"), "primary")
-        self.b_analyze.setToolTip("بيقرا الصور ويقترح التقسيم. مفيش أي ملف بيتنقل في الخطوة دي.")
+        self.b_analyze = ui.kind(QPushButton(T("حلّل واعرض النتيجة")), "primary")
+        self.b_analyze.setToolTip(T("بيقرا الصور ويقترح التقسيم. مفيش أي ملف بيتنقل في الخطوة دي."))
         self.b_analyze.clicked.connect(self.to_result)
         nav2 = QHBoxLayout()
         nav2.addWidget(self.b_analyze)
@@ -350,12 +353,12 @@ class MainWindow(QMainWindow):
         # loading screen
         self.load_text = ui.label("", "big")
         self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.load_hint = ui.label("أول مرة على فولدر جديد بتاخد كام دقيقة. بعدها النتيجة بتتحفظ وأي تغيير في الإعدادات بيبقى فوري.")
+        self.load_hint = ui.label(T("أول مرة على فولدر جديد بتاخد كام دقيقة. بعدها النتيجة بتتحفظ وأي تغيير في الإعدادات بيبقى فوري."))
         self.load_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setFixedWidth(460)
-        self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
+        self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         loading = QWidget()
         loading.setObjectName("plain")
@@ -373,7 +376,7 @@ class MainWindow(QMainWindow):
         # step 3: result
         self.split = QSplitter()
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["الفولدر", "صور/فيديو", "ملفات", "هيطلع فين"])
+        self.tree.setHeaderLabels([T("الفولدر"), T("صور/فيديو"), T("ملفات"), T("هيطلع فين")])
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)  # several outings, to merge them
         self.tree_count = ui.SelectionCount(self.tree, least=2)  # one selected row is just the folder being shown
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -400,16 +403,16 @@ class MainWindow(QMainWindow):
         self.split.setStretchFactor(1, 1)
         ui.remember_split(self.split, "split_sort", [440, 700])
         self.q_where = ui.Choice(
-            "الناتج يطلع فين",
-            [("one", "كله في فولدر واحد"), ("each", "كل فولدر في مكان")],
-            {"one": "كل الفولدرات هتطلع جوه فولدر الناتج اللي اخترته في أول خطوة.",
-             "each": "دوس «اختيار…» جنب أي سنة أو نوع أو خروجة وحدد مكانها. الفولدر بيتحط باسمه جوه المكان "
-                     "ومعاه كل اللي تحته، واللي ما تختارلوش مكان يروح فولدر الناتج."})
+            T("الناتج يطلع فين"),
+            [("one", T("كله في فولدر واحد")), ("each", T("كل فولدر في مكان"))],
+            {"one": T("كل الفولدرات هتطلع جوه فولدر الناتج اللي اخترته في أول خطوة."),
+             "each": T("دوس «اختيار…» جنب أي سنة أو نوع أو خروجة وحدد مكانها. الفولدر بيتحط باسمه جوه المكان "
+                     "ومعاه كل اللي تحته، واللي ما تختارلوش مكان يروح فولدر الناتج.")})
         self.q_where.changed.connect(self.show_places)
-        self.b_apply = ui.kind(QPushButton("تنفيذ"), "go")
+        self.b_apply = ui.kind(QPushButton(T("تنفيذ")), "go")
         self.b_apply.setEnabled(False)
         self.b_apply.clicked.connect(self.apply)
-        self.b_back2 = ui.kind(QPushButton("رجوع للإعدادات"), "quiet")
+        self.b_back2 = ui.kind(QPushButton(T("رجوع للإعدادات")), "quiet")
         self.b_back2.clicked.connect(lambda: self.go(1))
         nav3 = QHBoxLayout()
         nav3.addWidget(self.b_apply)
@@ -453,7 +456,7 @@ class MainWindow(QMainWindow):
 
     # -------------------------------------------------------------- steps
     PAGE_OF_STEP = (0, 1, 3)  # index in self.flow for steps 1-3; 2 is the loading screen
-    HINTS = ("", "كل سؤال مكتوب تحته اللي هيحصل بالظبط. غيّر براحتك، مفيش حاجة بتتنقل دلوقتي.", "")
+    HINTS = ("", T("كل سؤال مكتوب تحته اللي هيحصل بالظبط. غيّر براحتك، مفيش حاجة بتتنقل دلوقتي."), "")
 
     def go(self, step: int):
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
@@ -480,12 +483,12 @@ class MainWindow(QMainWindow):
         dst = Path(self.dst.text().strip().strip('"'))
         there = bool(self.dst.text().strip()) and library.looks_like_one(dst)
         self.q_library.setEnabled(there)
-        self.q_library.refresh(None if there else "مش مستخدم: فولدر الناتج فاضي أو ما اترتبش فيه حاجة قبل كده، فدي أول مرة.")
+        self.q_library.refresh(None if there else T("مش مستخدم: فولدر الناتج فاضي أو ما اترتبش فيه حاجة قبل كده، فدي أول مرة."))
 
     def check_folders(self) -> bool:
         """Light the wrong folder box red and say why. True when both are usable."""
         self.dst_err.clear()
-        src = ui.folder_or_fail(self.src_err, "فولدر الصور")
+        src = ui.folder_or_fail(self.src_err, T("فولدر الصور"))
         if src is None:
             self.go(0)
             return False
@@ -498,15 +501,15 @@ class MainWindow(QMainWindow):
             inside = src.resolve() in dst.resolve().parents
         except OSError:
             same = inside = False
-            problem = "المسار ده مش صالح. اتأكد من كتابته."
+            problem = T("المسار ده مش صالح. اتأكد من كتابته.")
         if same:
-            problem = "فولدر الناتج هو نفسه فولدر الصور. اختار فولدر تاني عشان الصور المترتبة ما تتلخبطش مع الأصل."
+            problem = T("فولدر الناتج هو نفسه فولدر الصور. اختار فولدر تاني عشان الصور المترتبة ما تتلخبطش مع الأصل.")
         elif inside:
-            problem = "فولدر الناتج جوه فولدر الصور. اختاره بره عشان ما يتحللش مع الصور في المرة الجاية."
+            problem = T("فولدر الناتج جوه فولدر الصور. اختاره بره عشان ما يتحللش مع الصور في المرة الجاية.")
         elif dst.is_file():
-            problem = "ده ملف مش فولدر. اكتب مسار فولدر (لو مش موجود البرنامج هيعمله)."
+            problem = T("ده ملف مش فولدر. اكتب مسار فولدر (لو مش موجود البرنامج هيعمله).")
         elif not problem and not Path(dst.anchor or ".").exists():
-            problem = f"الهارد {dst.anchor} مش متوصل. اختار مكان تاني لفولدر الناتج."
+            problem = T("الهارد {0} مش متوصل. اختار مكان تاني لفولدر الناتج.").format(dst.anchor)
         if problem:
             self.go(0)
             self.dst_err.fail(problem)
@@ -552,7 +555,7 @@ class MainWindow(QMainWindow):
         auto = self.auto_on()
         for q in self.auto_choices.values():
             q.setEnabled(not auto)
-            q.refresh("البرنامج هيختار بعد التحليل." if auto and not self.auto_note else None)
+            q.refresh(T("البرنامج هيختار بعد التحليل.") if auto and not self.auto_note else None)
         if auto:
             self.apply_locks()
             self.replan()
@@ -560,12 +563,12 @@ class MainWindow(QMainWindow):
         self.auto_note = ""
         for q in (self.q_place, self.q_smart):
             q.setEnabled(events_on)
-            q.refresh(None if events_on else "مش مستخدم: مفيش فولدرات خروجات أصلًا (السؤال اللي فوق).")
+            q.refresh(None if events_on else T("مش مستخدم: مفيش فولدرات خروجات أصلًا (السؤال اللي فوق)."))
         self.q_me.setEnabled(people_on)
-        self.q_me.refresh(None if people_on else "مش مستخدم: صور الناس مش بتتقسم أصلًا (السؤال اللي فوق).")
+        self.q_me.refresh(None if people_on else T("مش مستخدم: صور الناس مش بتتقسم أصلًا (السؤال اللي فوق)."))
         if self.q_nature.value() == "off" and self.q_buildings.value() == "nature":
-            self.q_buildings.refresh("الطبيعة نفسها رايحة Other، فالمباني هتروح «9 - Other» معاها. "
-                                     "اختار «في فولدر Buildings» لو عايزها لوحدها.")
+            self.q_buildings.refresh(T("الطبيعة نفسها رايحة Other، فالمباني هتروح «9 - Other» معاها. "
+                                     "اختار «في فولدر Buildings» لو عايزها لوحدها."))
         else:
             self.q_buildings.refresh()
         self.apply_locks()
@@ -637,7 +640,7 @@ class MainWindow(QMainWindow):
         for q, feature in ((self.q_decide, "auto"), (self.q_smart, "smart"), (self.q_me, "faces")):
             if not licence.allows(feature):
                 q.setEnabled(False)
-                q.refresh(f"مش شغّال: «{licence.FEATURES[feature]}» من مميزات النسخة الكاملة.")
+                q.refresh(T("مش شغّال: «{0}» من مميزات النسخة الكاملة.").format(licence.FEATURES[feature]))
             elif q is self.q_decide:
                 q.setEnabled(True)
                 q.refresh()
@@ -663,19 +666,19 @@ class MainWindow(QMainWindow):
         pic = QPixmap(str(faces.ME_PICTURE)) if refs and faces.ME_PICTURE.exists() else QPixmap()
         if pic.isNull():
             self.me_face.clear()
-            self.me_face.setText("؟")
+            self.me_face.setText(T("؟"))
         else:
             self.me_face.setPixmap(pic.scaled(56, 56, Qt.AspectRatioMode.KeepAspectRatio,
                                               Qt.TransformationMode.SmoothTransformation))
         if refs:
-            self.me_text.setText(f"محدد من {len(refs)} صورة اخترتها.")
+            self.me_text.setText(T("محدد من {0} صورة اخترتها.").format(len(refs)))
         else:
-            self.me_text.setText("مش محدد. البرنامج هيخمّن إنه أكتر وش بيظهر لوحده.")
+            self.me_text.setText(T("مش محدد. البرنامج هيخمّن إنه أكتر وش بيظهر لوحده."))
 
     def pick_me(self):
         start = self.src.text().strip() or str(Path.home())
         files, _ = QFileDialog.getOpenFileNames(
-            self, "اختار من 3 إلى 5 صور ليك ووشّك واضح فيها", start,
+            self, T("اختار من 3 إلى 5 صور ليك ووشّك واضح فيها"), start,
             "Photos (*.jpg *.jpeg *.png *.heic *.heif *.webp *.bmp)")
         if not files:
             return
@@ -686,14 +689,14 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
         lines = []
         if result["used"]:
-            lines.append(f"تمام: وشّك اتحدد من {result['used']} صورة. الصورة الصغيرة فوق هي الوش اللي اتاخد — اتأكد إنه إنت.")
+            lines.append(T("تمام: وشّك اتحدد من {0} صورة. الصورة الصغيرة فوق هي الوش اللي اتاخد — اتأكد إنه إنت.").format(result['used']))
         else:
-            lines.append("ما اتحددش وش. التحديد القديم (لو فيه) زي ما هو.")
+            lines.append(T("ما اتحددش وش. التحديد القديم (لو فيه) زي ما هو."))
         if result["no_face"]:
-            lines.append("مفيش وش واضح في: " + "، ".join(p.name for p in result["no_face"]))
+            lines.append(T("مفيش وش واضح في: ") + T("، ").join(p.name for p in result["no_face"]))
         if result["odd"]:
-            lines.append("الوش في دول شكله شخص تاني فاتسابوا: " + "، ".join(p.name for p in result["odd"]))
-        QMessageBox.information(self, "صاحب الصور", "\n\n".join(lines))
+            lines.append(T("الوش في دول شكله شخص تاني فاتسابوا: ") + T("، ").join(p.name for p in result["odd"]))
+        QMessageBox.information(self, T("صاحب الصور"), "\n\n".join(lines))
         self.update_me_bar()
         self.replan()
 
@@ -711,7 +714,7 @@ class MainWindow(QMainWindow):
         return sp
 
     def pick_into(self, edit: QLineEdit):
-        folder = QFileDialog.getExistingDirectory(self, "اختيار فولدر", edit.text())
+        folder = QFileDialog.getExistingDirectory(self, T("اختيار فولدر"), edit.text())
         if folder:
             edit.setText(str(Path(folder)))
         return folder
@@ -788,7 +791,7 @@ class MainWindow(QMainWindow):
 
     def on_failed(self, tb: str):
         self.set_busy(False)
-        self.status.setText("العملية ما كملتش. " + ui.explain(tb))
+        self.status.setText(T("العملية ما كملتش. ") + ui.explain(tb))
         ui.show_failure(self, tb)
 
     # ------------------------------------------------------------ analyze
@@ -796,14 +799,12 @@ class MainWindow(QMainWindow):
         """The scenery model is not on this computer yet: "get", "skip" or None (cancel)."""
         mb = round(vision.missing_bytes("images") / 1e6)
         box = QMessageBox(self)
-        box.setWindowTitle("موديل فهم الصور")
+        box.setWindowTitle(T("موديل فهم الصور"))
         box.setText(
-            "فصل صور الطبيعة والمباني محتاج موديل بيفهم محتوى الصورة، ولسه مش متحمّل على الجهاز ده.\n\n"
-            f"حجمه {mb} ميجا وبيتحمّل مرة واحدة بس من النت. بعد كده بيشتغل من غير نت، "
-            "وصورك ما بتطلعش من جهازك في أي وقت.")
-        get = box.addButton(f"حمّله ({mb} ميجا)", QMessageBox.ButtonRole.AcceptRole)
-        skip = box.addButton("كمّل من غير فصل الطبيعة", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("إلغاء", QMessageBox.ButtonRole.RejectRole)
+            T("فصل صور الطبيعة والمباني محتاج موديل بيفهم محتوى الصورة، ولسه مش متحمّل على الجهاز ده.\n\nحجمه {0} ميجا وبيتحمّل مرة واحدة بس من النت. بعد كده بيشتغل من غير نت، وصورك ما بتطلعش من جهازك في أي وقت.").format(mb))
+        get = box.addButton(T("حمّله ({0} ميجا)").format(mb), QMessageBox.ButtonRole.AcceptRole)
+        skip = box.addButton(T("كمّل من غير فصل الطبيعة"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(T("إلغاء"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         return "get" if box.clickedButton() is get else "skip" if box.clickedButton() is skip else None
 
@@ -828,11 +829,11 @@ class MainWindow(QMainWindow):
                 want_scene = False
 
         def work(progress, cancelled):
-            assets = scan(src, progress=lambda d, n: progress("قراءة التواريخ…", d, n))
+            assets = scan(src, progress=lambda d, n: progress(T("قراءة التواريخ…"), d, n))
             photos = [a.primary.path for a in assets
                       if a.kind in ("image", "video") and not a.primary.is_screenshot]
             found = faces.detect_many(
-                photos, progress=lambda d, n: progress("البحث عن الأشخاص في الصور…", d, n),
+                photos, progress=lambda d, n: progress(T("البحث عن الأشخاص في الصور…"), d, n),
                 cancelled=cancelled)
             empty = [p for p in photos if p.suffix.lower() not in faces._scan.VIDEO_EXTS
                      and faces.count_people(found.get(p)) == 0]
@@ -840,19 +841,19 @@ class MainWindow(QMainWindow):
             if want_scene and not cancelled():
                 if not vision.ready("images"):
                     vision.download(["images"], cancelled=cancelled, progress=lambda d, n: progress(
-                        "تحميل موديل فهم الصور (ميجا)…", d >> 20, n >> 20))
+                        T("تحميل موديل فهم الصور (ميجا)…"), d >> 20, n >> 20))
                 if vision.ready("images"):
                     scenes = scene.measure_many(
-                        empty, progress=lambda d, n: progress("البحث عن صور الطبيعة…", d, n), cancelled=cancelled)
+                        empty, progress=lambda d, n: progress(T("البحث عن صور الطبيعة…"), d, n), cancelled=cancelled)
             lib, already = None, frozenset()
             if lib_root is not None and not cancelled():
-                lib = library.load(lib_root, progress=lambda d, n: progress("قراءة المكتبة…", d, n), cancelled=cancelled)
+                lib = library.load(lib_root, progress=lambda d, n: progress(T("قراءة المكتبة…"), d, n), cancelled=cancelled)
                 seen = set()
                 for i, a in enumerate(assets):
                     if cancelled():
                         break
                     if i % 20 == 0:
-                        progress("بدوّر على الصور اللي في المكتبة أصلًا…", i, len(assets))
+                        progress(T("بدوّر على الصور اللي في المكتبة أصلًا…"), i, len(assets))
                     if lib.has(a.primary.path):
                         seen.add(a.primary.path)
                 lib.save()
@@ -862,12 +863,12 @@ class MainWindow(QMainWindow):
         def finished(result):
             assets, found, scenes, was_cancelled, lib, already = result
             if was_cancelled:
-                self.status.setText("اتوقف. اللي اتحلل محفوظ، اضغط تحليل تاني للتكملة.")
+                self.status.setText(T("اتوقف. اللي اتحلل محفوظ، اضغط تحليل تاني للتكملة."))
                 return
             if not assets:
                 self.go(0)
-                self.src_err.fail("الفولدر ده مفيش فيه صور ولا فيديوهات. البرنامج بيقرا الملفات اللي في الفولدر "
-                                  "نفسه مش اللي جوه فولدرات فرعية، فاختار الفولدر اللي الصور فيه مباشرة.")
+                self.src_err.fail(T("الفولدر ده مفيش فيه صور ولا فيديوهات. البرنامج بيقرا الملفات اللي في الفولدر "
+                                  "نفسه مش اللي جوه فولدرات فرعية، فاختار الفولدر اللي الصور فيه مباشرة."))
                 return
             self.assets, self.face_data, self.scene_data = assets, found, scenes
             self.library, self.already, self.analyzed_lib = lib, already, lib_root
@@ -938,7 +939,7 @@ class MainWindow(QMainWindow):
         self.plan_job.done.connect(self.planned)
         self.plan_job.failed.connect(self.plan_failed)
         self.b_apply.setEnabled(False)  # the plan on screen is about to be replaced
-        self.status.setText("التقسيم بيتحدّث…")
+        self.status.setText(T("التقسيم بيتحدّث…"))
         self.plan_job.start()
 
     def plan_and_show(self, after=None):
@@ -952,7 +953,7 @@ class MainWindow(QMainWindow):
         self.set_busy(True)
         self.b_cancel.hide()  # there is nothing to stop: building a plan moves no file
         self.bar.setRange(0, 0)
-        self.load_text.setText("بيجهّز النتيجة…")
+        self.load_text.setText(T("بيجهّز النتيجة…"))
         self.replan(shown)
 
     def plan_failed(self, tb: str):
@@ -1024,7 +1025,7 @@ class MainWindow(QMainWindow):
                 node.setData(0, Qt.ItemDataRole.UserRole, "event:" + ev.key)
                 for col in range(3):
                     node.setForeground(col, grey)
-                node.setToolTip(0, "مش هتتحسب خروجة: صورها هتتوزع عادي على باقي الفولدرات.")
+                node.setToolTip(0, T("مش هتتحسب خروجة: صورها هتتوزع عادي على باقي الفولدرات."))
             node.setData(0, EVENT_KEY, ev.key)
             node.setFlags(node.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             node.setCheckState(0, Qt.CheckState.Checked if ev.accepted else Qt.CheckState.Unchecked)
@@ -1038,9 +1039,7 @@ class MainWindow(QMainWindow):
         files = sum(len(it.moves) for it in self.items)
         accepted = sum(e.accepted for e in self.events)
         self.status.setText(
-            f"التحليل خلص: {len(self.items)} صورة/فيديو ({files} ملف) هتتوزع على {len(summary)} فولدر، "
-            f"منهم {accepted} خروجة من {len(self.events)} مقترحة. شيل علامة الصح من أي واحدة مش خروجة، "
-            f"وكليك يمين لتسميتها. عشان تدمج كذا خروجة في واحدة، حدّدهم بـ Ctrl وكليك يمين. مفيش حاجة اتنقلت لسه." + self.library_note(opts))
+            T("التحليل خلص: {0} صورة/فيديو ({1} ملف) هتتوزع على {2} فولدر، منهم {3} خروجة من {4} مقترحة. شيل علامة الصح من أي واحدة مش خروجة، وكليك يمين لتسميتها. عشان تدمج كذا خروجة في واحدة، حدّدهم بـ Ctrl وكليك يمين. مفيش حاجة اتنقلت لسه.").format(len(self.items), files, len(summary), accepted, len(self.events)) + self.library_note(opts))
         self.b_apply.setEnabled(True)
         self.remember_sort()
 
@@ -1056,8 +1055,7 @@ class MainWindow(QMainWindow):
         from organizer.plan import _old_outing
 
         joined = sum(1 for a in self.assets if a.primary.path not in opts.already_there and _old_outing(a, opts))
-        return (f"\nالمكتبة فيها {len(opts.library)} ملف: {len(opts.already_there)} صورة/فيديو من الفولدر ده موجودين فيها "
-                f"أصلًا واتخطّوا (هيفضلوا في فولدر الصور)، و{joined} هيكمّلوا خروجات ليها فولدر.")
+        return (T("\nالمكتبة فيها {0} ملف: {1} صورة/فيديو من الفولدر ده موجودين فيها أصلًا واتخطّوا (هيفضلوا في فولدر الصور)، و{2} هيكمّلوا خروجات ليها فولدر.").format(len(opts.library), len(opts.already_there), joined))
 
     def show_folder(self, node, _prev=None):
         self.thumbs.clear()
@@ -1125,20 +1123,20 @@ class MainWindow(QMainWindow):
         picked = [n.data(0, EVENT_KEY) for n in self.tree.selectedItems()]
         picked = [e.key for e in self.events if e.key in picked and e.accepted]
         if key:
-            act_name = menu.addAction("تسمية الخروجة…")
-            act_reset = menu.addAction("شيل الاسم")
+            act_name = menu.addAction(T("تسمية الخروجة…"))
+            act_reset = menu.addAction(T("شيل الاسم"))
             act_reset.setEnabled(key in self.event_names)
             menu.addSeparator()
             if key in picked and len(picked) > 1:
-                act_merge = menu.addAction(f"ادمج الـ {len(picked)} خروجات دول في خروجة واحدة")
+                act_merge = menu.addAction(T("ادمج الـ {0} خروجات دول في خروجة واحدة").format(len(picked)))
             if by_key[key].parts > 1:
-                act_split = menu.addAction(f"فك الدمج ({by_key[key].parts} خروجات)")
+                act_split = menu.addAction(T("فك الدمج ({0} خروجات)").format(by_key[key].parts))
             menu.addSeparator()
         act_all = act_none = None
         if self.events:  # from any row: tick every outing, or none
-            act_all = menu.addAction("علّم كل الخروجات")
+            act_all = menu.addAction(T("علّم كل الخروجات"))
             act_all.setEnabled(any(not e.accepted for e in self.events))
-            act_none = menu.addAction("شيل العلامة من كل الخروجات")
+            act_none = menu.addAction(T("شيل العلامة من كل الخروجات"))
             act_none.setEnabled(any(e.accepted for e in self.events))
         if menu.isEmpty():
             return
@@ -1146,7 +1144,7 @@ class MainWindow(QMainWindow):
         if chosen is None:
             return
         if chosen == act_name:
-            text, ok = QInputDialog.getText(self, "تسمية الخروجة", "الاسم (مثلًا: رحلة اسكندرية):",
+            text, ok = QInputDialog.getText(self, T("تسمية الخروجة"), T("الاسم (مثلًا: رحلة اسكندرية):"),
                                             text=self.event_names.get(key, ""))
             if not ok:
                 return
@@ -1208,17 +1206,17 @@ class MainWindow(QMainWindow):
             row = QHBoxLayout(cell)
             row.setContentsMargins(2, 1, 2, 1)
             row.setSpacing(4)
-            pick = QPushButton(f"📁 {Path(place).name or place}" if place else "اختيار…")
+            pick = QPushButton(f"📁 {Path(place).name or place}" if place else T("اختيار…"))
             pick.setStyleSheet("padding: 1px 8px; min-height: 0;")
-            pick.setToolTip(f"هيطلع في:\n{Path(place) / path.rsplit('/', 1)[-1]}\n\nدوس عشان تغيّر المكان." if place
-                            else "هيروح فولدر الناتج. دوس عشان تختارله مكان تاني.")
+            pick.setToolTip(T("هيطلع في:\n{0}\n\nدوس عشان تغيّر المكان.").format(Path(place) / path.rsplit('/', 1)[-1]) if place
+                            else T("هيروح فولدر الناتج. دوس عشان تختارله مكان تاني."))
             pick.clicked.connect(lambda _=False, p=path: self.pick_place(p))
             row.addWidget(pick, 1)
             if place:
                 drop = QPushButton("✕")
                 drop.setFixedWidth(26)
                 drop.setStyleSheet("padding: 1px 0; min-height: 0;")
-                drop.setToolTip("رجّعه لفولدر الناتج")
+                drop.setToolTip(T("رجّعه لفولدر الناتج"))
                 drop.clicked.connect(lambda _=False, p=path: self.pick_place(p, clear=True))
                 row.addWidget(drop)
             self.tree.setItemWidget(node, 3, cell)
@@ -1234,12 +1232,12 @@ class MainWindow(QMainWindow):
     def choose_place(self, path: str):
         """Ask where one result folder should go instead of the main output folder."""
         place = QFileDialog.getExistingDirectory(
-            self, f"المكان اللي هيتحط فيه فولدر «{path.rsplit('/', 1)[-1]}»", self.places.get(path, ""))
+            self, T("المكان اللي هيتحط فيه فولدر «{0}»").format(path.rsplit('/', 1)[-1]), self.places.get(path, ""))
         if not place:
             return
         problem = self.place_problem(Path(place))
         if problem:
-            QMessageBox.warning(self, "المكان ده ما ينفعش", problem)
+            QMessageBox.warning(self, T("المكان ده ما ينفعش"), problem)
             return
         self.places[path] = str(Path(place))
 
@@ -1248,25 +1246,25 @@ class MainWindow(QMainWindow):
         try:
             place, src = place.resolve(), src.resolve()
         except OSError:
-            return "ما قدرتش أوصل للمكان ده."
+            return T("ما قدرتش أوصل للمكان ده.")
         if place == src or src in place.parents:
-            return ("المكان ده جوه فولدر الصور الأصلي نفسه، فالصور هتتلخبط مع اللي لسه ما اترتبش. "
-                    "اختار مكان بره الفولدر الأصلي.")
+            return (T("المكان ده جوه فولدر الصور الأصلي نفسه، فالصور هتتلخبط مع اللي لسه ما اترتبش. "
+                    "اختار مكان بره الفولدر الأصلي."))
         return ""
 
     def thumb_menu(self, menu, entry) -> dict:
         """This page's own entries in the photo menu: who the owner is."""
         path = entry.data(Qt.ItemDataRole.UserRole) if entry else None
         refs = faces.load_me_refs()
-        act_me = menu.addAction("ده أنا (استخدم الصورة دي كمرجع)")
+        act_me = menu.addAction(T("ده أنا (استخدم الصورة دي كمرجع)"))
         act_me.setEnabled(bool(path))
-        act_clear = menu.addAction(f"امسح المراجع اللي اخترتها ({len(refs)}) وارجع للتخمين التلقائي")
+        act_clear = menu.addAction(T("امسح المراجع اللي اخترتها ({0}) وارجع للتخمين التلقائي").format(len(refs)))
         act_clear.setEnabled(bool(refs))
         own = {act_me: lambda: self.set_me(path, refs), act_clear: lambda: self.set_me(None, refs)}
         dragged = [str(p) for p in self.thumbs.paths() if str(p) in self.moved]
         if dragged:  # photos the user dragged here: they can go back to where the program put them
             more = f" ({len(dragged)})" if len(dragged) > 1 else ""
-            own[menu.addAction(f"رجّعها لمكانها الأصلي{more}")] = lambda: self.unmove_photos(dragged)
+            own[menu.addAction(T("رجّعها لمكانها الأصلي{0}").format(more))] = lambda: self.unmove_photos(dragged)
         return own
 
     # ------------------------------------------------- dragging photos onto a folder
@@ -1306,8 +1304,7 @@ class MainWindow(QMainWindow):
             self.moved[p] = target
         name = next((e.folder for e in self.events if IN_EVENT + e.key == target), target.rsplit("/", 1)[-1])
         self.replan(lambda: self.status.setText(
-            f"{len(chosen)} صورة راحت «{re.sub(r' [(][0-9]+[)]$', '', name)}» في التقسيم. مفيش ملف اتنقل على الجهاز لسه. "
-            "عشان ترجّعها: كليك يمين عليها ← «رجّعها لمكانها الأصلي»."))
+            T("{0} صورة راحت «{1}» في التقسيم. مفيش ملف اتنقل على الجهاز لسه. عشان ترجّعها: كليك يمين عليها ← «رجّعها لمكانها الأصلي».").format(len(chosen), re.sub(r' [(][0-9]+[)]$', '', name))))
 
     def unmove_photos(self, paths: list):
         for p in paths:
@@ -1319,7 +1316,7 @@ class MainWindow(QMainWindow):
         if path:
             print_ = faces.main_print(self.face_data.get(Path(path)))
             if print_ is None:
-                QMessageBox.information(self, "ده أنا", "مفيش وش واضح كفاية في الصورة دي. اختار صورة تانية وشّك فيها أوضح.")
+                QMessageBox.information(self, T("ده أنا"), T("مفيش وش واضح كفاية في الصورة دي. اختار صورة تانية وشّك فيها أوضح."))
                 return
             faces.save_me_refs(refs + [print_])
         else:
@@ -1348,24 +1345,24 @@ class MainWindow(QMainWindow):
         dst = self.dst.text().strip().strip('"')
         mode = self.q_mode.value()
         files = sum(len(it.moves) for it in self.items)
-        verb = "نقل" if mode == "move" else "نسخ"
+        verb = T("نقل") if mode == "move" else T("نسخ")
         fix_dates = self.q_dates.value() == "fix"
         places = dict(self.places) if self.q_where.value() == "each" else {}
         for place in places.values():
             if self.place_problem(Path(place)):
-                QMessageBox.warning(self, "مكان ما ينفعش", f"{place}\n\n{self.place_problem(Path(place))}")
+                QMessageBox.warning(self, T("مكان ما ينفعش"), f"{place}\n\n{self.place_problem(Path(place))}")
                 return
         elsewhere = "".join(f"\n•  {key}  ←  {Path(place) / key.rsplit('/', 1)[-1]}" for key, place in places.items())
         ok = QMessageBox.question(
-            self, "تأكيد", f"هيتم {verb} {files} ملف إلى:\n{dst}\n"
-            + (f"\nما عدا الفولدرات دي، هتطلع في أماكنها اللي اخترتها:{elsewhere}\n" if places else "")
-            + "\nتقدر تتراجع بعدها من زرار التراجع. نكمل؟")
+            self, T("تأكيد"), T("هيتم {0} {1} ملف إلى:\n{2}\n").format(verb, files, dst)
+            + (T("\nما عدا الفولدرات دي، هتطلع في أماكنها اللي اخترتها:{0}\n").format(elsewhere) if places else "")
+            + T("\nتقدر تتراجع بعدها من زرار التراجع. نكمل؟"))
         if ok != QMessageBox.StandardButton.Yes:
             return
         items = self.items
 
         def work(progress, cancelled):
-            verb_ing = "جاري النقل…" if mode == "move" else "جاري النسخ…"
+            verb_ing = T("جاري النقل…") if mode == "move" else T("جاري النسخ…")
             return fileops.apply_plan(items, dst, mode,
                                       progress=lambda d, n: progress(verb_ing, d, n),
                                       cancelled=cancelled, places=places, fix_dates=fix_dates)
@@ -1381,7 +1378,7 @@ class MainWindow(QMainWindow):
             self.thumbs.clear()
             self.go(0)
             ui.save_setting("last_sort_dest", dst)  # the cleaning page offers to go through it next
-            self.status.setText(f"تم التنفيذ. الصور دلوقتي في فولدر الناتج. سجل العملية: {log_path.name}")
+            self.status.setText(T("تم التنفيذ. الصور دلوقتي في فولدر الناتج. سجل العملية: {0}").format(log_path.name))
 
         self.run_task(work, finished)
 
@@ -1389,26 +1386,26 @@ class MainWindow(QMainWindow):
         dst = self.dst.text().strip().strip('"')
         if not dst:
             self.go(0)
-            self.dst_err.fail("اكتب هنا فولدر الناتج اللي عايز تتراجع عن آخر تنفيذ فيه.")
+            self.dst_err.fail(T("اكتب هنا فولدر الناتج اللي عايز تتراجع عن آخر تنفيذ فيه."))
             return
         log_path = fileops.last_log(dst) if Path(dst).is_dir() else None
         if log_path is None:
             self.go(0)
-            self.dst_err.fail("مفيش عملية سابقة متسجلة في فولدر الناتج ده عشان أتراجع عنها. "
-                              "اكتب هنا الفولدر اللي الصور اترتبت فيه.")
+            self.dst_err.fail(T("مفيش عملية سابقة متسجلة في فولدر الناتج ده عشان أتراجع عنها. "
+                              "اكتب هنا الفولدر اللي الصور اترتبت فيه."))
             return
-        ok = QMessageBox.question(self, "تراجع", f"هيتم التراجع عن العملية:\n{log_path.name}\nنكمل؟")
+        ok = QMessageBox.question(self, T("تراجع"), T("هيتم التراجع عن العملية:\n{0}\nنكمل؟").format(log_path.name))
         if ok != QMessageBox.StandardButton.Yes:
             return
 
         def work(progress, _cancelled):
-            return fileops.undo(log_path, progress=lambda d, n: progress("جاري التراجع…", d, n))
+            return fileops.undo(log_path, progress=lambda d, n: progress(T("جاري التراجع…"), d, n))
 
         def finished(result):
             restored, skipped = result
             self.assets = None
             self.go(0)
-            self.status.setText(f"تم التراجع: {restored} ملف رجع مكانه، {skipped} اتساب زي ما هو.")
+            self.status.setText(T("تم التراجع: {0} ملف رجع مكانه، {1} اتساب زي ما هو.").format(restored, skipped))
 
         self.run_task(work, finished)
 
@@ -1434,7 +1431,7 @@ if __name__ == "__main__":
     app_log.install()
     app = QApplication(sys.argv)
     apply_theme(app)
-    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if lang.RTL else Qt.LayoutDirection.LeftToRight)
     win = MainWindow()
     win.show()
     sys.exit(app.exec())

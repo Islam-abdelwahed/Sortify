@@ -13,6 +13,8 @@ function here finds the phone again by itself and can run in a worker thread.
 """
 from __future__ import annotations
 
+from lang import T
+
 import os
 import re
 import sys
@@ -82,7 +84,7 @@ def _phone(shell):
         if is_apple(item.Name):
             return item
     for item in devices:  # an Android in "File transfer" mode shows up the same way
-        if "Portable" in str(item.Type) or "Phone" in str(item.Type) or "محمول" in str(item.Type) or len(devices) == 1:
+        if "Portable" in str(item.Type) or "Phone" in str(item.Type) or T("محمول") in str(item.Type) or len(devices) == 1:
             return item
     return None
 
@@ -100,17 +102,17 @@ class _Place:
 
 # (path inside the phone's storage, what to call it, ticked from the start)
 ANDROID_PLACES = [
-    ("Pictures", "صور متفرقة (Pictures)", True),
-    ("Movies", "فيديوهات (Movies)", True),
-    ("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images", "صور واتساب", True),
-    ("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video", "فيديوهات واتساب", True),
-    ("WhatsApp/Media/WhatsApp Images", "صور واتساب", True),
-    ("WhatsApp/Media/WhatsApp Video", "فيديوهات واتساب", True),
-    ("Download", "التنزيلات (Download)", False),
+    ("Pictures", T("صور متفرقة (Pictures)"), True),
+    ("Movies", T("فيديوهات (Movies)"), True),
+    ("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images", T("صور واتساب"), True),
+    ("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video", T("فيديوهات واتساب"), True),
+    ("WhatsApp/Media/WhatsApp Images", T("صور واتساب"), True),
+    ("WhatsApp/Media/WhatsApp Video", T("فيديوهات واتساب"), True),
+    ("Download", T("التنزيلات (Download)"), False),
 ]
-ANDROID_TITLES = {"camera": "الكاميرا", "screenshots": "سكرين شوتس", "screen recordings": "تسجيلات الشاشة",
-                  "telegram": "تيليجرام", "instagram": "إنستجرام", "snapchat": "سناب شات", "facebook": "فيسبوك",
-                  "messenger": "ماسنجر", "bluetooth": "بلوتوث"}
+ANDROID_TITLES = {"camera": T("الكاميرا"), "screenshots": T("سكرين شوتس"), "screen recordings": T("تسجيلات الشاشة"),
+                  "telegram": T("تيليجرام"), "instagram": T("إنستجرام"), "snapchat": T("سناب شات"), "facebook": T("فيسبوك"),
+                  "messenger": T("ماسنجر"), "bluetooth": T("بلوتوث")}
 _titles: dict[str, tuple[str, bool]] = {}
 
 
@@ -166,21 +168,21 @@ def _month_folders(phone) -> list:
     storage = list(phone.GetFolder.Items())
     if not is_apple(phone.Name):
         if not storage:
-            raise PhoneError("التليفون متوصل بس مش باعت ملفاته. افتح قفل الشاشة، انزل بإشعارات التليفون، دوس على إشعار "
-                             "USB واختار «File transfer / نقل الملفات»، وجرّب تاني.")
+            raise PhoneError(T("التليفون متوصل بس مش باعت ملفاته. افتح قفل الشاشة، انزل بإشعارات التليفون، دوس على إشعار "
+                             "USB واختار «File transfer / نقل الملفات»، وجرّب تاني."))
         inside = [s for s in storage if not SD_CARD.search(s.Name)] or storage  # the phone itself, not its card
         found = _android_folders(inside[0])
         if not found:
-            raise PhoneError("التليفون متوصل بس مش لاقي فيه فولدرات صور (DCIM أو Pictures). اتأكد إن وضع USB هو "
-                             "«File transfer / نقل الملفات».")
+            raise PhoneError(T("التليفون متوصل بس مش لاقي فيه فولدرات صور (DCIM أو Pictures). اتأكد إن وضع USB هو "
+                             "«File transfer / نقل الملفات»."))
         return found
     if not storage:
-        raise PhoneError("التليفون متوصل بس مقفول. افتح قفل الشاشة ودوس «Trust» أو «Allow» على التليفون، وجرّب تاني.")
+        raise PhoneError(T("التليفون متوصل بس مقفول. افتح قفل الشاشة ودوس «Trust» أو «Allow» على التليفون، وجرّب تاني."))
     top = [f for f in storage[0].GetFolder.Items() if f.IsFolder]
     if len(top) == 1 and top[0].Name.upper() == "DCIM":
         top = [f for f in top[0].GetFolder.Items() if f.IsFolder]
     if not top:
-        raise PhoneError("التليفون متوصل بس مفيش فولدرات صور ظاهرة. افتح قفل الشاشة ودوس «Trust» على التليفون، وجرّب تاني.")
+        raise PhoneError(T("التليفون متوصل بس مفيش فولدرات صور ظاهرة. افتح قفل الشاشة ودوس «Trust» على التليفون، وجرّب تاني."))
     return top
 
 
@@ -281,21 +283,21 @@ def import_months(names: list[str], dest: Path, progress=lambda text, done, tota
     result = Result()
     phone = _phone(_shell())
     if phone is None:
-        raise PhoneError("التليفون مش متوصل. وصّله بالكابل وافتح قفل الشاشة.")
+        raise PhoneError(T("التليفون مش متوصل. وصّله بالكابل وافتح قفل الشاشة."))
     if delete_after and not is_apple(phone.Name):
-        raise PhoneError("النقل (المسح من التليفون بعد النسخ) متاح للآيفون بس دلوقتي. اختار النسخ.")
+        raise PhoneError(T("النقل (المسح من التليفون بعد النسخ) متاح للآيفون بس دلوقتي. اختار النسخ."))
     folders = {f.Name: f for f in _month_folders(phone)}
 
     # 1) list what is in the chosen folders (the phone answers slowly the first time)
     todo = []  # (folder name, shell item, file name, size, created)
     for n, name in enumerate(names):
         if cancelled():
-            result.stopped = "اتوقف بطلبك."
+            result.stopped = T("اتوقف بطلبك.")
             return result
-        progress(f"قراءة قايمة الملفات من التليفون ({_as_month(name).label})…", n, len(names))
+        progress(T("قراءة قايمة الملفات من التليفون ({0})…").format(_as_month(name).label), n, len(names))
         folder = folders.get(name)
         if folder is None:
-            result.failed.append((name, "الفولدر مش موجود على التليفون"))
+            result.failed.append((name, T("الفولدر مش موجود على التليفون")))
             continue
         try:
             items = folder.GetFolder.Items()
@@ -306,9 +308,9 @@ def import_months(names: list[str], dest: Path, progress=lambda text, done, tota
                 todo.append((name, it, it.Name, it.ExtendedProperty("System.Size"),
                              it.ExtendedProperty("System.DateCreated"), dest))
         except pywintypes.com_error:
-            result.stopped = "الاتصال بالتليفون اتقطع وهو بيقرا قايمة الملفات. اتأكد من الكابل وإن الشاشة مفتوحة، وشغّل الاستيراد تاني."
+            result.stopped = T("الاتصال بالتليفون اتقطع وهو بيقرا قايمة الملفات. اتأكد من الكابل وإن الشاشة مفتوحة، وشغّل الاستيراد تاني.")
             return result
-    progress("قراءة قايمة الملفات من التليفون…", len(names), len(names))
+    progress(T("قراءة قايمة الملفات من التليفون…"), len(names), len(names))
     return _copy_all(todo, result, progress, cancelled, delete_after)
 
 
@@ -322,9 +324,9 @@ def _copy_all(todo: list, result: Result, progress, cancelled, delete_after: boo
     safe: dict[tuple[str, str], list] = {}  # shot -> its phone items now on the computer
     for n, (folder_name, item, name, size, created, dest) in enumerate(todo):
         if cancelled():
-            result.stopped = "اتوقف بطلبك. اللي اتنسخ محفوظ، وتشغيل الاستيراد تاني هيكمّل من مكانه."
+            result.stopped = T("اتوقف بطلبك. اللي اتنسخ محفوظ، وتشغيل الاستيراد تاني هيكمّل من مكانه.")
             break
-        progress("جاري النسخ من التليفون…", n, len(todo))
+        progress(T("جاري النسخ من التليفون…"), n, len(todo))
         size = int(size) if size else None
         target, already = _free_name(dest, name, size)
         if already:
@@ -339,7 +341,7 @@ def _copy_all(todo: list, result: Result, progress, cancelled, delete_after: boo
                 part.unlink(missing_ok=True)
                 continue  # the loop's check above ends the run
             if size is not None and written != size:
-                raise OSError(f"اتنسخ {written} بايت من {size}")
+                raise OSError(T("اتنسخ {0} بايت من {1}").format(written, size))
             os.replace(part, target)
             if created is not None:
                 try:
@@ -355,18 +357,18 @@ def _copy_all(todo: list, result: Result, progress, cancelled, delete_after: boo
         except (pywintypes.com_error, OSError) as err:
             part.unlink(missing_ok=True)
             if isinstance(err, OSError) and getattr(err, "winerror", None) == 112:
-                result.stopped = "المساحة خلصت على الهارد اللي فيه فولدر الحفظ. فضّي مساحة وشغّل الاستيراد تاني."
+                result.stopped = T("المساحة خلصت على الهارد اللي فيه فولدر الحفظ. فضّي مساحة وشغّل الاستيراد تاني.")
                 break
-            why = "التليفون ما بعتش الملف" if isinstance(err, pywintypes.com_error) else str(err)
+            why = T("التليفون ما بعتش الملف") if isinstance(err, pywintypes.com_error) else str(err)
             result.failed.append((f"{folder_name}/{name}", why))
             fails_in_a_row += 1
             if fails_in_a_row >= MAX_FAILS_IN_A_ROW:
-                result.stopped = ("الاتصال بالتليفون اتقطع. اتأكد من الكابل وإن الشاشة مفتوحة، وشغّل الاستيراد تاني: "
+                result.stopped = (T("الاتصال بالتليفون اتقطع. اتأكد من الكابل وإن الشاشة مفتوحة، وشغّل الاستيراد تاني: "
                                   "هيكمّل من مكانه. لو بيتكرر، غيّر على التليفون Settings ← Photos ← "
-                                  "Transfer to Mac or PC إلى Keep Originals.")
+                                  "Transfer to Mac or PC إلى Keep Originals."))
                 del result.failed[-MAX_FAILS_IN_A_ROW:]
                 break
-    progress("جاري النسخ من التليفون…", len(todo), len(todo))
+    progress(T("جاري النسخ من التليفون…"), len(todo), len(todo))
 
     # 3) move only: delete the shots that are completely and verifiably on the computer
     if delete_after and not result.stopped:
@@ -382,17 +384,17 @@ def _copy_all(todo: list, result: Result, progress, cancelled, delete_after: boo
         done = 0
         for items in whole:
             if cancelled():
-                result.stopped = "اتوقف بطلبك أثناء المسح من التليفون. كل اللي اتمسح نسخته موجودة على الكمبيوتر."
+                result.stopped = T("اتوقف بطلبك أثناء المسح من التليفون. كل اللي اتمسح نسخته موجودة على الكمبيوتر.")
                 break
             for item in items:
-                progress("جاري المسح من التليفون…", done, total)
+                progress(T("جاري المسح من التليفون…"), done, total)
                 try:
                     _delete(item)
                     result.deleted += 1
                 except (pywintypes.com_error, OSError):
                     result.delete_failed += 1
                 done += 1
-        progress("جاري المسح من التليفون…", total, total)
+        progress(T("جاري المسح من التليفون…"), total, total)
     return result
 
 
@@ -441,7 +443,7 @@ def import_albums(albums: list[tuple[str, list[dict]]], dest: Path,
     result = Result()
     phone = _phone(_shell())
     if phone is None:
-        raise PhoneError("التليفون مش متوصل بالكابل. الأسماء وصلت، بس النسخ نفسه بييجي من الكابل: وصّله وافتح قفل الشاشة.")
+        raise PhoneError(T("التليفون مش متوصل بالكابل. الأسماء وصلت، بس النسخ نفسه بييجي من الكابل: وصّله وافتح قفل الشاشة."))
     by_month: dict[tuple[int, int], list] = {}
     for f in _month_folders(phone):
         m = _as_month(f.Name)
@@ -470,9 +472,9 @@ def import_albums(albums: list[tuple[str, list[dict]]], dest: Path,
             seen = set()
             for pick in files:
                 if cancelled():
-                    result.stopped = "اتوقف بطلبك."
+                    result.stopped = T("اتوقف بطلبك.")
                     return result
-                progress("بدوّر على صور الألبوم على التليفون…", done, total)
+                progress(T("بدوّر على صور الألبوم على التليفون…"), done, total)
                 done += 1
                 key = _shot_key("", pick["name"])[1]
                 month = _picked_month(pick.get("modified", ""))
@@ -494,9 +496,9 @@ def import_albums(albums: list[tuple[str, list[dict]]], dest: Path,
                     todo.append((match.Name, it, name, it.ExtendedProperty("System.Size"),
                                  it.ExtendedProperty("System.DateCreated"), target))
     except pywintypes.com_error:
-        result.stopped = "الاتصال بالتليفون اتقطع وهو بيدوّر على الصور. اتأكد من الكابل وإن الشاشة مفتوحة، وجرّب تاني."
+        result.stopped = T("الاتصال بالتليفون اتقطع وهو بيدوّر على الصور. اتأكد من الكابل وإن الشاشة مفتوحة، وجرّب تاني.")
         return result
-    progress("بدوّر على صور الألبوم على التليفون…", total, total)
+    progress(T("بدوّر على صور الألبوم على التليفون…"), total, total)
     for folder in {entry[5] for entry in todo}:
         folder.mkdir(parents=True, exist_ok=True)
     return _copy_all(todo, result, progress, cancelled, delete_after)
@@ -509,14 +511,14 @@ def list_files(progress=lambda text, done, total: None, cancelled=lambda: False)
 
     phone = _phone(_shell())
     if phone is None:
-        raise PhoneError("التليفون مش متوصل. وصّله بالكابل وافتح قفل الشاشة.")
+        raise PhoneError(T("التليفون مش متوصل. وصّله بالكابل وافتح قفل الشاشة."))
     folders = _month_folders(phone)
     out = []
     try:
         for n, folder in enumerate(folders):
             if cancelled():
                 return None
-            progress(f"بقرا قايمة ملفات التليفون ({_as_month(folder.Name).label})…", n, len(folders))
+            progress(T("بقرا قايمة ملفات التليفون ({0})…").format(_as_month(folder.Name).label), n, len(folders))
             items = folder.GetFolder.Items()
             for i in range(items.Count):
                 it = items.Item(i)
@@ -524,6 +526,6 @@ def list_files(progress=lambda text, done, total: None, cancelled=lambda: False)
                     size = it.ExtendedProperty("System.Size")
                     out.append((folder.Name, it.Name, int(size) if size else None))
     except pywintypes.com_error:
-        raise PhoneError("الاتصال بالتليفون اتقطع وهو بيقرا قايمة الملفات. اتأكد من الكابل وإن الشاشة مفتوحة، وجرّب تاني.")
-    progress("بقرا قايمة ملفات التليفون…", len(folders), len(folders))
+        raise PhoneError(T("الاتصال بالتليفون اتقطع وهو بيقرا قايمة الملفات. اتأكد من الكابل وإن الشاشة مفتوحة، وجرّب تاني."))
+    progress(T("بقرا قايمة ملفات التليفون…"), len(folders), len(folders))
     return out

@@ -6,6 +6,8 @@ changes a file: the result is a list of suggestions for the user to review.
 """
 from __future__ import annotations
 
+from lang import T
+
 import hashlib
 import json
 import os
@@ -319,7 +321,7 @@ def _pick_best(group: list[Shot], exact: bool) -> tuple[Shot, str]:
 
     if exact:
         best = min(group, key=name_rank)
-        return best, "النسخ متطابقة تمامًا؛ دي صاحبة الاسم الأصلي"
+        return best, T("النسخ متطابقة تمامًا؛ دي صاحبة الاسم الأصلي")
 
     top_px = max(s.pixels for s in group)
     full = [s for s in group if s.pixels >= top_px * 0.9]
@@ -334,16 +336,16 @@ def _pick_best(group: list[Shot], exact: bool) -> tuple[Shot, str]:
 
     reasons = []
     if len(full) < len(group):
-        reasons.append(f"أعلى دقة ({best.width}×{best.height})")
+        reasons.append(T("أعلى دقة ({0}×{1})").format(best.width, best.height))
     if len(crisp) < len(full):
-        reasons.append("الأوضح")
+        reasons.append(T("الأوضح"))
     if len(crisp) > 1 and from_camera(best) and not all(from_camera(s) for s in crisp):
-        reasons.append("الأصلية من الكاميرا (فيها تاريخ التصوير)")
+        reasons.append(T("الأصلية من الكاميرا (فيها تاريخ التصوير)"))
     elif len(crisp) > 1 and best.bytes > min(s.bytes for s in crisp):
-        reasons.append("أكبر حجم (ضغط أقل)")
+        reasons.append(T("أكبر حجم (ضغط أقل)"))
     if any(m.kind == "image" and m is not best.asset.primary for m in best.asset.members):
-        reasons.append("معاها نسختها المعدّلة")
-    return best, "، ".join(reasons) or "كلهم قريبين من بعض؛ دي صاحبة الاسم الأصلي"
+        reasons.append(T("معاها نسختها المعدّلة"))
+    return best, T("، ").join(reasons) or T("كلهم قريبين من بعض؛ دي صاحبة الاسم الأصلي")
 
 
 def find_dupes(shots: list[Shot], distance: int) -> list[DupeGroup]:
@@ -435,12 +437,12 @@ def find_bursts(shots: list[Shot], opts: Options, skip: set[int], faces: dict | 
         if len(seen) == len(run) and len(set(seen.values())) > 1:
             most = max(seen.values())
             pool = [s for s in run if seen[id(s)] == most]
-            why.append(f"كل الوشوش باينة فيها ({most})")
+            why.append(T("كل الوشوش باينة فيها ({0})").format(most))
         best = max(pool, key=lambda s: (s.sharp, s.bytes))
         if len(pool) > 1:
-            why.append("الأوضح")
+            why.append(T("الأوضح"))
         group = sorted(run, key=lambda s: (s is not best, s.asset.taken, s.path.name))
-        out.append(DupeGroup(group, best, False, " و".join(why) or "الأوضح", takes=True))
+        out.append(DupeGroup(group, best, False, T(" و").join(why) or T("الأوضح"), takes=True))
     return out
 
 
@@ -449,24 +451,24 @@ def judge(shots: list[Shot], opts: Options, faces: dict | None = None) -> Report
     for s in shots:
         kind = s.asset.kind
         if kind not in ("image", "video"):
-            what = "ملف تعديل من غير صورته" if kind == "sidecar" else "مش صورة ولا فيديو"
+            what = T("ملف تعديل من غير صورته") if kind == "sidecar" else T("مش صورة ولا فيديو")
             rep.misc.append((s, what))
         elif s.bytes == 0:
-            rep.misc.append((s, "ملف فاضي (0 بايت)"))
+            rep.misc.append((s, T("ملف فاضي (0 بايت)")))
         elif not s.readable:
-            rep.misc.append((s, "تالف أو مش بيتفتح"))
+            rep.misc.append((s, T("تالف أو مش بيتفتح")))
         elif kind == "video":
             if s.duration is not None and s.duration <= opts.short_seconds:
                 rep.short.append(s)
         elif s.sharp is not None:
             if max(s.width, s.height) < opts.tiny_side:
-                rep.misc.append((s, f"صورة صغيرة جدًا ({s.width}×{s.height})"))
+                rep.misc.append((s, T("صورة صغيرة جدًا ({0}×{1})").format(s.width, s.height)))
             elif s.std < 6:
-                rep.dark.append((s, "لون واحد تقريبًا (لقطة فاضية)"))
+                rep.dark.append((s, T("لون واحد تقريبًا (لقطة فاضية)")))
             elif s.mean < 18:
-                rep.dark.append((s, "مظلمة جدًا"))
+                rep.dark.append((s, T("مظلمة جدًا")))
             elif s.mean > 242:
-                rep.dark.append((s, "محروقة (بيضا تقريبًا)"))
+                rep.dark.append((s, T("محروقة (بيضا تقريبًا)")))
             elif s.sharp < opts.blur_max and not s.asset.primary.is_screenshot:
                 rep.blurry.append(s)
     if not opts.want_blurry:

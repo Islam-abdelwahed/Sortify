@@ -9,6 +9,8 @@ Files of one shot (the edited copy, the live clip, a sidecar) travel together.
 """
 from __future__ import annotations
 
+from lang import T
+
 import json
 import os
 import threading
@@ -34,7 +36,7 @@ def delete(paths: list[Path], to: str = TO_RECYCLE) -> list[str]:
         to_recycle_bin([f for shot in shots for f in shot])
     except OSError as e:
         return [str(e)]
-    return [f"{shot[0].name}: لسه في مكانه." for shot in shots if shot[0].exists()]
+    return [T("{0}: لسه في مكانه.").format(shot[0].name) for shot in shots if shot[0].exists()]
 
 
 def to_recycle_bin(files: list[Path]) -> None:
@@ -55,7 +57,7 @@ def to_recycle_bin(files: list[Path]) -> None:
     finally:
         pythoncom.CoUninitialize()
     if code or aborted:
-        raise OSError("ويندوز ما نقلش الملفات لسلة المحذوفات.")
+        raise OSError(T("ويندوز ما نقلش الملفات لسلة المحذوفات."))
 
 
 # ------------------------------------------------------- the program's bin

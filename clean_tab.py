@@ -6,6 +6,9 @@ can be undone.
 """
 from __future__ import annotations
 
+import lang
+from lang import T
+
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -26,14 +29,14 @@ GROUPS_PER_PAGE = 60
 SHOT = Qt.ItemDataRole.UserRole
 
 CATEGORIES = [
-    (clean.DUPES, "صور مكررة"),
-    (clean.BURSTS, "لقطات كتير لنفس المشهد"),
-    (clean.BLURRY, "مهزوزة / مش واضحة"),
-    (clean.DARK, "مظلمة أو فاضية"),
-    (clean.SHORT, "فيديوهات قصيرة جدًا"),
-    (clean.MISC, "ملفات تانية (تالف، صغير، مش صورة)"),
+    (clean.DUPES, T("صور مكررة")),
+    (clean.BURSTS, T("لقطات كتير لنفس المشهد")),
+    (clean.BLURRY, T("مهزوزة / مش واضحة")),
+    (clean.DARK, T("مظلمة أو فاضية")),
+    (clean.SHORT, T("فيديوهات قصيرة جدًا")),
+    (clean.MISC, T("ملفات تانية (تالف، صغير، مش صورة)")),
 ]
-STEP_TEXT = {"scan": "قراءة الملفات…", "measure": "فحص الصور والفيديوهات…"}
+STEP_TEXT = {"scan": T("قراءة الملفات…"), "measure": T("فحص الصور والفيديوهات…")}
 
 
 def mb(n: int) -> str:
@@ -48,13 +51,13 @@ class Thumb(QLabel):
         self.path = shot.path
         self.setFixedSize(side, side)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setToolTip(f"{shot.path}\nدبل كليك لفتح الملف بالحجم الكامل، كليك يمين للنسخ والفتح")
+        self.setToolTip(T("{0}\nدبل كليك لفتح الملف بالحجم الكامل، كليك يمين للنسخ والفتح").format(shot.path))
         t = faces.thumb_path(shot.path)
         if t.exists():
             self.setPixmap(QPixmap(str(t)).scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio,
                                                   Qt.TransformationMode.SmoothTransformation))
         else:
-            self.setText("(مفيش معاينة)")
+            self.setText(T("(مفيش معاينة)"))
 
     def mouseDoubleClickEvent(self, _event):
         ui.open_file(self.path)
@@ -80,10 +83,10 @@ class CleanTab(QWidget):
 
         outer = ui.page_layout(self)
         outer.addWidget(ui.header(
-            "جرد وتنضيف",
-            "بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. "
-            "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه."))
-        self.steps = ui.Steps(["الفولدر", "أدوّر على إيه", "النتيجة"])
+            T("جرد وتنضيف"),
+            T("بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. "
+            "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه.")))
+        self.steps = ui.Steps([T("الفولدر"), T("أدوّر على إيه"), T("النتيجة")])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
         outer.addWidget(self.flow, 1)
@@ -94,17 +97,17 @@ class CleanTab(QWidget):
         row = QHBoxLayout()
         row.setSpacing(10)
         self.folder = QLineEdit()
-        self.folder.setPlaceholderText("الفولدر اللي عايز تجرده")
+        self.folder.setPlaceholderText(T("الفولدر اللي عايز تجرده"))
         ui.browse(self.folder, self.pick)
-        row.addWidget(ui.row_label("الفولدر", 60))
+        row.addWidget(ui.row_label(T("الفولدر"), 60))
         row.addWidget(self.folder, 1)
         self.folder_err = ui.FieldError(self.folder)
         self.folder.returnPressed.connect(self.to_settings)
-        self.b_next = ui.kind(QPushButton("التالي: أدوّر على إيه"), "primary")
+        self.b_next = ui.kind(QPushButton(T("التالي: أدوّر على إيه")), "primary")
         self.b_next.clicked.connect(self.to_settings)
-        self.b_undo = ui.kind(QPushButton("تراجع عن آخر نقل في الفولدر ده"), "quiet")
+        self.b_undo = ui.kind(QPushButton(T("تراجع عن آخر نقل في الفولدر ده")), "quiet")
         self.b_undo.clicked.connect(self.undo)
-        self.b_sorted = ui.kind(QPushButton("استخدم الفولدر اللي لسه مترتّب"), "quiet")  # shown after a sort
+        self.b_sorted = ui.kind(QPushButton(T("استخدم الفولدر اللي لسه مترتّب")), "quiet")  # shown after a sort
         self.b_sorted.clicked.connect(lambda: self.folder.setText(self.sorted_folder()))
         self.folder.textChanged.connect(self.offer_sorted)
         nav1 = QHBoxLayout()
@@ -118,7 +121,7 @@ class CleanTab(QWidget):
         lay1.setContentsMargins(0, 6, 0, 0)
         lay1.setSpacing(12)
         lay1.addWidget(ui.card(
-            ui.label("اختار الفولدر اللي عايز تجرده. مفيش حاجة هتتنقل قبل ما تراجع النتيجة بنفسك.", "ask"),
+            ui.label(T("اختار الفولدر اللي عايز تجرده. مفيش حاجة هتتنقل قبل ما تراجع النتيجة بنفسك."), "ask"),
             row, self.folder_err))
         lay1.addLayout(nav1)
         lay1.addStretch(1)
@@ -133,47 +136,47 @@ class CleanTab(QWidget):
         self.short.setValue(defaults.short_seconds)
         self.short.valueChanged.connect(self.rejudge)
         self.q_scope = ui.Choice(
-            "أفحص فين",
-            [("deep", "الفولدر وكل اللي جواه"), ("flat", "الفولدر نفسه بس")],
-            {"deep": "هيتفحص الفولدر وكل الفولدرات الفرعية اللي تحته مهما كان عمقها.",
-             "flat": "هتتفحص الملفات اللي في الفولدر مباشرة بس. الفولدرات الفرعية مش هتتلمس."})
+            T("أفحص فين"),
+            [("deep", T("الفولدر وكل اللي جواه")), ("flat", T("الفولدر نفسه بس"))],
+            {"deep": T("هيتفحص الفولدر وكل الفولدرات الفرعية اللي تحته مهما كان عمقها."),
+             "flat": T("هتتفحص الملفات اللي في الفولدر مباشرة بس. الفولدرات الفرعية مش هتتلمس.")})
         self.q_dupes = ui.Choice(
-            "الصور المكررة",
-            [("exact", "المتطابقة تمامًا بس"), ("same", "نفس الصورة"), ("near", "والمتشابهة كمان"), ("off", "ما تدوّرش")],
-            {"exact": "النسخ اللي هي نفس الملف بالظبط بس. آمن جدًا، بس مش هيمسك نسخة واتساب من نفس الصورة.",
-             "same": "نفس الصورة حتى لو بجودة أو مقاس أو صيغة مختلفة (نسخة واتساب، نسخة متصغّرة). هتشوف كل النسخ جنب بعض والأفضل متعلّم.",
-             "near": "كمان اللقطات اللي شبه بعض جدًا ومتاخدة ورا بعض. هيطلّع أكتر، وبعضهم لقطات مختلفة فعلًا، فراجعهم كويس.",
-             "off": "مش هيدوّر على مكرر خالص."}, value="same")
+            T("الصور المكررة"),
+            [("exact", T("المتطابقة تمامًا بس")), ("same", T("نفس الصورة")), ("near", T("والمتشابهة كمان")), ("off", T("ما تدوّرش"))],
+            {"exact": T("النسخ اللي هي نفس الملف بالظبط بس. آمن جدًا، بس مش هيمسك نسخة واتساب من نفس الصورة."),
+             "same": T("نفس الصورة حتى لو بجودة أو مقاس أو صيغة مختلفة (نسخة واتساب، نسخة متصغّرة). هتشوف كل النسخ جنب بعض والأفضل متعلّم."),
+             "near": T("كمان اللقطات اللي شبه بعض جدًا ومتاخدة ورا بعض. هيطلّع أكتر، وبعضهم لقطات مختلفة فعلًا، فراجعهم كويس."),
+             "off": T("مش هيدوّر على مكرر خالص.")}, value="same")
         self.q_blur = ui.Choice(
-            "الصور المهزوزة",
-            [("low", "الواضح اهتزازها بس"), ("mid", "متوسط"), ("high", "أي صورة مش حادة"), ("off", "ما تدوّرش")],
-            {"low": "الصور المهزوزة بشكل واضح بس. أقل عدد، وقليل لما يطلّع صورة كويسة بالغلط.",
-             "mid": "الإعداد المجرَّب: بيمسك المهزوز والمموّه. ممكن يطلّع كام صورة كويسة، فراجعهم.",
-             "high": "أي صورة مش حادة. هيطلّع صور كتير، منهم صور كويسة خلفيتها مموّهة.",
-             "off": "مش هيدوّر على مهزوز خالص."}, value="mid")
+            T("الصور المهزوزة"),
+            [("low", T("الواضح اهتزازها بس")), ("mid", T("متوسط")), ("high", T("أي صورة مش حادة")), ("off", T("ما تدوّرش"))],
+            {"low": T("الصور المهزوزة بشكل واضح بس. أقل عدد، وقليل لما يطلّع صورة كويسة بالغلط."),
+             "mid": T("الإعداد المجرَّب: بيمسك المهزوز والمموّه. ممكن يطلّع كام صورة كويسة، فراجعهم."),
+             "high": T("أي صورة مش حادة. هيطلّع صور كتير، منهم صور كويسة خلفيتها مموّهة."),
+             "off": T("مش هيدوّر على مهزوز خالص.")}, value="mid")
         self.q_short = ui.Choice(
-            "الفيديوهات القصيرة جدًا",
-            [("on", "طلّعها"), ("off", "ما تدوّرش")],
-            {"on": "أي فيديو مدته أقل من المدة اللي تحت (غالبًا ضغطة غلط على الزرار).",
-             "off": "مش هيدوّر على فيديوهات قصيرة."},
-            extra=ui.sub("الفيديو يتحسب قصير لو مدته", self.short, "ثانية أو أقل"), extra_for=("on",))
+            T("الفيديوهات القصيرة جدًا"),
+            [("on", T("طلّعها")), ("off", T("ما تدوّرش"))],
+            {"on": T("أي فيديو مدته أقل من المدة اللي تحت (غالبًا ضغطة غلط على الزرار)."),
+             "off": T("مش هيدوّر على فيديوهات قصيرة.")},
+            extra=ui.sub(T("الفيديو يتحسب قصير لو مدته"), self.short, T("ثانية أو أقل")), extra_for=("on",))
         self.q_dark = ui.Choice(
-            "الصور المظلمة والمحروقة والفاضية",
-            [("on", "طلّعها"), ("off", "ما تدوّرش")],
-            {"on": "الصور السودا تقريبًا، أو البيضا المحروقة، أو اللي لون واحد (صورة جيب أو إيد على العدسة).",
-             "off": "مش هيدوّر عليها."})
+            T("الصور المظلمة والمحروقة والفاضية"),
+            [("on", T("طلّعها")), ("off", T("ما تدوّرش"))],
+            {"on": T("الصور السودا تقريبًا، أو البيضا المحروقة، أو اللي لون واحد (صورة جيب أو إيد على العدسة)."),
+             "off": T("مش هيدوّر عليها.")})
         self.q_misc = ui.Choice(
-            "الملفات التالفة والصغيرة وأي حاجة غريبة",
-            [("on", "طلّعها"), ("off", "ما تدوّرش")],
-            {"on": "ملفات مش بتتفتح، ملفات فاضية، صور أصغر من 400 بكسل، وملفات مش صور ولا فيديو.",
-             "off": "مش هيدوّر عليها."})
+            T("الملفات التالفة والصغيرة وأي حاجة غريبة"),
+            [("on", T("طلّعها")), ("off", T("ما تدوّرش"))],
+            {"on": T("ملفات مش بتتفتح، ملفات فاضية، صور أصغر من 400 بكسل، وملفات مش صور ولا فيديو."),
+             "off": T("مش هيدوّر عليها.")})
         self.q_bursts = ui.Choice(
-            "اللقطات الكتير لنفس المشهد",
-            [("on", "اقترح أحسن واحدة"), ("off", "ما تدوّرش")],
-            {"on": "لما تصوّر نفس اللقطة كذا مرة ورا بعض (ثواني بين الصورة والتانية وشكلهم قريب)، هيجمعهم في مجموعة "
+            T("اللقطات الكتير لنفس المشهد"),
+            [("on", T("اقترح أحسن واحدة")), ("off", T("ما تدوّرش"))],
+            {"on": T("لما تصوّر نفس اللقطة كذا مرة ورا بعض (ثواني بين الصورة والتانية وشكلهم قريب)، هيجمعهم في مجموعة "
                    "ويقترح الأوضح، والباقي يتعلّم للمراجعة. ده اقتراح: هتشوفهم كلهم وتقدر تختار واحدة تانية. "
-                   "هو بيحكم بالوضوح وعدد الوشوش الباينة، ومش بيعرف العيون مفتوحة ولا لأ.",
-             "off": "مش هيدوّر عليها."})
+                   "هو بيحكم بالوضوح وعدد الوشوش الباينة، ومش بيعرف العيون مفتوحة ولا لأ."),
+             "off": T("مش هيدوّر عليها.")})
         self.choices = (self.q_scope, self.q_dupes, self.q_bursts, self.q_blur, self.q_short, self.q_dark, self.q_misc)
         for q in self.choices[1:]:
             q.changed.connect(self.rejudge)
@@ -189,10 +192,10 @@ class CleanTab(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(body)
-        self.b_analyze = ui.kind(QPushButton("اجرد واعرض النتيجة"), "primary")
-        self.b_analyze.setToolTip("بيفحص ويقترح بس. مفيش أي ملف بيتنقل في الخطوة دي.")
+        self.b_analyze = ui.kind(QPushButton(T("اجرد واعرض النتيجة")), "primary")
+        self.b_analyze.setToolTip(T("بيفحص ويقترح بس. مفيش أي ملف بيتنقل في الخطوة دي."))
         self.b_analyze.clicked.connect(self.to_result)
-        b_back1 = ui.kind(QPushButton("رجوع"), "quiet")
+        b_back1 = ui.kind(QPushButton(T("رجوع")), "quiet")
         b_back1.clicked.connect(lambda: self.go(0))
         nav2 = QHBoxLayout()
         nav2.addWidget(self.b_analyze)
@@ -210,12 +213,12 @@ class CleanTab(QWidget):
         # loading screen
         self.load_text = ui.label("", "big")
         self.load_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        load_hint = ui.label("أول مرة على فولدر جديد بتاخد وقت. بعدها النتيجة بتتحفظ وأي تغيير في الأسئلة بيبقى فوري.")
+        load_hint = ui.label(T("أول مرة على فولدر جديد بتاخد وقت. بعدها النتيجة بتتحفظ وأي تغيير في الأسئلة بيبقى فوري."))
         load_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setFixedWidth(460)
-        self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
+        self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         loading = QWidget()
         loading.setObjectName("plain")
@@ -253,8 +256,8 @@ class CleanTab(QWidget):
         sizer.slider.sliderReleased.connect(
             lambda: self.pages.currentWidget() is self.dupe_scroll and self.fill_dupes())
         self.sizer = sizer.slider
-        self.b_all = ui.kind(QPushButton("علّم كل القسم"), "quiet")
-        self.b_none = ui.kind(QPushButton("شيل العلامات"), "quiet")
+        self.b_all = ui.kind(QPushButton(T("علّم كل القسم")), "quiet")
+        self.b_none = ui.kind(QPushButton(T("شيل العلامات")), "quiet")
         self.b_all.clicked.connect(lambda: self.set_category(True))
         self.b_none.clicked.connect(lambda: self.set_category(False))
         tools.addWidget(self.b_all)
@@ -265,10 +268,10 @@ class CleanTab(QWidget):
         foot = QHBoxLayout()
         self.total = QLabel("")
         self.total.setObjectName("status")
-        self.b_move = ui.kind(QPushButton("انقل المعلَّم لفولدر المراجعة"), "go")
+        self.b_move = ui.kind(QPushButton(T("انقل المعلَّم لفولدر المراجعة")), "go")
         self.b_move.clicked.connect(self.move_selected)
         self.b_move.setEnabled(False)
-        b_back2 = ui.kind(QPushButton("رجوع للأسئلة"), "quiet")
+        b_back2 = ui.kind(QPushButton(T("رجوع للأسئلة")), "quiet")
         b_back2.clicked.connect(lambda: self.go(1))
         foot.addWidget(self.b_move)
         foot.addWidget(b_back2)
@@ -291,7 +294,7 @@ class CleanTab(QWidget):
 
     # --------------------------------------------------------------- steps
     PAGE_OF_STEP = (0, 1, 3)  # index in self.flow; 2 is the loading screen
-    HINTS = ("", "كل سؤال مكتوب تحته اللي هيطلّعه بالظبط. مفيش حاجة بتتنقل دلوقتي.", "")
+    HINTS = ("", T("كل سؤال مكتوب تحته اللي هيطلّعه بالظبط. مفيش حاجة بتتنقل دلوقتي."), "")
     BLUR = {"low": 20.0, "mid": 30.0, "high": 45.0, "off": 30.0}
     DUPES = {"exact": -1, "same": 12, "near": 32, "off": 12}
 
@@ -329,7 +332,7 @@ class CleanTab(QWidget):
         self.offer_sorted()
 
     def pick(self):
-        folder = QFileDialog.getExistingDirectory(self, "اختيار فولدر", self.folder.text())
+        folder = QFileDialog.getExistingDirectory(self, T("اختيار فولدر"), self.folder.text())
         if folder:
             self.folder.setText(str(Path(folder)))
             self.reset()
@@ -382,7 +385,7 @@ class CleanTab(QWidget):
 
     def on_failed(self, tb: str):
         self.set_busy(False)
-        self.status.setText("العملية ما كملتش. " + ui.explain(tb))
+        self.status.setText(T("العملية ما كملتش. ") + ui.explain(tb))
         ui.show_failure(self, tb)
 
     # ------------------------------------------------------------ analysis
@@ -400,13 +403,13 @@ class CleanTab(QWidget):
         def finished(result):
             shots, was_cancelled = result
             if was_cancelled:
-                self.status.setText("اتوقف. اللي اتفحص محفوظ، اضغط جرد تاني للتكملة.")
+                self.status.setText(T("اتوقف. اللي اتفحص محفوظ، اضغط جرد تاني للتكملة."))
                 return
             if not shots:
                 self.go(0)
                 self.status.setText("")
-                self.folder_err.fail("الفولدر ده مفيش فيه صور ولا فيديوهات"
-                                     + ("." if recursive else ". لو الصور جوه فولدرات فرعية اختار «الفولدر وكل اللي جواه» في الخطوة الجاية."))
+                self.folder_err.fail(T("الفولدر ده مفيش فيه صور ولا فيديوهات")
+                                     + ("." if recursive else T(". لو الصور جوه فولدرات فرعية اختار «الفولدر وكل اللي جواه» في الخطوة الجاية.")))
                 return
             self.root, self.shots, self.analyzed = root, shots, key
             self.rejudge()
@@ -435,14 +438,14 @@ class CleanTab(QWidget):
                 want = self.best_override.get(id(s))
                 if want in {id(x) for x in g.shots}:
                     g.best = by_id[want]
-                    g.why = "اختيارك"
+                    g.why = T("اختيارك")
                     break
         self.suggested = self.report.suggested()
         self._filling = True
         self.cats.clear()
         rep = self.report
-        counts = {clean.DUPES: f"{len(rep.dupes)} مجموعة، {sum(len(g.shots) - 1 for g in rep.dupes)} نسخة زيادة",
-                  clean.BURSTS: f"{len(rep.bursts)} مجموعة، {sum(len(g.shots) - 1 for g in rep.bursts)} لقطة زيادة",
+        counts = {clean.DUPES: T("{0} مجموعة، {1} نسخة زيادة").format(len(rep.dupes), sum(len(g.shots) - 1 for g in rep.dupes)),
+                  clean.BURSTS: T("{0} مجموعة، {1} لقطة زيادة").format(len(rep.bursts), sum(len(g.shots) - 1 for g in rep.bursts)),
                   clean.BLURRY: str(len(rep.blurry)), clean.DARK: str(len(rep.dark)),
                   clean.SHORT: str(len(rep.short)), clean.MISC: str(len(rep.misc))}
         for key, title in CATEGORIES:
@@ -454,8 +457,7 @@ class CleanTab(QWidget):
         self.cats.setCurrentRow(keep_row)  # fills the right-hand side
         if self.flow.currentIndex() != 1:
             self.status.setText(
-                f"الجرد خلص: {len(self.shots)} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي عليه علامة هيتنقل لفولدر "
-                f"المراجعة لما تضغط الزرار. دبل كليك على أي صورة يفتحها بالحجم الكامل. مفيش حاجة اتنقلت لسه.")
+                T("الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي عليه علامة هيتنقل لفولدر المراجعة لما تضغط الزرار. دبل كليك على أي صورة يفتحها بالحجم الكامل. مفيش حاجة اتنقلت لسه.").format(len(self.shots)))
         self.update_total()
 
     # ----------------------------------------------------------- selection
@@ -475,7 +477,7 @@ class CleanTab(QWidget):
     def update_total(self):
         chosen = self.selected()
         files = sum(len(s.asset.members) for s in chosen)
-        self.total.setText(f"المعلَّم للنقل: {len(chosen)} صورة/فيديو ({files} ملف) — {mb(sum(s.total_bytes for s in chosen))}")
+        self.total.setText(T("المعلَّم للنقل: {0} صورة/فيديو ({1} ملف) — {2}").format(len(chosen), files, mb(sum(s.total_bytes for s in chosen))))
         self.b_move.setEnabled(bool(chosen) and not (self.task and self.task.isRunning()))
 
     def shots_in(self, key: str) -> list[clean.Shot]:
@@ -536,9 +538,9 @@ class CleanTab(QWidget):
 
     def describe(self, key: str, shot: clean.Shot, note: str = "") -> str:
         if key == clean.BLURRY:
-            return f"{shot.path.name}\nوضوح {shot.sharp:.0f}"
+            return T("{0}\nوضوح {1:.0f}").format(shot.path.name, shot.sharp)
         if key == clean.SHORT:
-            return f"{shot.path.name}\n{shot.duration:.1f} ثانية — {mb(shot.bytes)}"
+            return T("{0}\n{1:.1f} ثانية — {2}").format(shot.path.name, shot.duration, mb(shot.bytes))
         return f"{shot.path.name}\n{note}"
 
     def fill_flat(self, key: str):
@@ -555,7 +557,7 @@ class CleanTab(QWidget):
             icon = video_icon if shot.asset.kind == "video" else file_icon
             item = QListWidgetItem(icon, self.describe(key, shot, note))
             item.setData(SHOT, id(shot))
-            item.setToolTip(f"{shot.path}\nعلامة الصح = هيتنقل لفولدر المراجعة. دبل كليك للفتح، كليك يمين للنسخ والفتح.")
+            item.setToolTip(T("{0}\nعلامة الصح = هيتنقل لفولدر المراجعة. دبل كليك للفتح، كليك يمين للنسخ والفتح.").format(shot.path))
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if self.is_on(shot) else Qt.CheckState.Unchecked)
             if shot.bytes:
@@ -563,7 +565,7 @@ class CleanTab(QWidget):
             else:
                 self.flat.addItem(item)
         if len(rows) > MAX_FLAT:
-            self.flat.addItem(QListWidgetItem(f"… +{len(rows) - MAX_FLAT} (انقل دول الأول وبعدين اعمل جرد تاني)"))
+            self.flat.addItem(QListWidgetItem(T("… +{0} (انقل دول الأول وبعدين اعمل جرد تاني)").format(len(rows) - MAX_FLAT)))
         self._filling = False
 
     def flat_path(self, item: QListWidgetItem):
@@ -583,23 +585,23 @@ class CleanTab(QWidget):
         self.dupe_page = min(self.dupe_page, pages - 1)
         start = self.dupe_page * GROUPS_PER_PAGE
         host = QWidget()
-        host.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        host.setLayoutDirection(Qt.LayoutDirection.RightToLeft if lang.RTL else Qt.LayoutDirection.LeftToRight)
         col = QVBoxLayout(host)
         if not groups:
-            col.addWidget(QLabel("مفيش مجموعات بالإعداد الحالي."))
+            col.addWidget(QLabel(T("مفيش مجموعات بالإعداد الحالي.")))
         for n, group in enumerate(groups[start:start + GROUPS_PER_PAGE], start + 1):
             col.addWidget(self.group_box(n, group))
         if pages > 1:
             nav = QHBoxLayout()
-            prev = QPushButton("السابق")
-            nxt = QPushButton("التالي")
+            prev = QPushButton(T("السابق"))
+            nxt = QPushButton(T("التالي"))
             prev.setEnabled(self.dupe_page > 0)
             nxt.setEnabled(self.dupe_page < pages - 1)
             prev.clicked.connect(lambda: self.turn_page(-1))
             nxt.clicked.connect(lambda: self.turn_page(1))
             nav.addStretch(1)
             nav.addWidget(prev)
-            nav.addWidget(QLabel(f"صفحة {self.dupe_page + 1} من {pages}"))
+            nav.addWidget(QLabel(T("صفحة {0} من {1}").format(self.dupe_page + 1, pages)))
             nav.addWidget(nxt)
             nav.addStretch(1)
             col.addLayout(nav)
@@ -615,10 +617,10 @@ class CleanTab(QWidget):
         box.setObjectName("dupeGroup")
         lay = QVBoxLayout(box)
         lay.setContentsMargins(6, 10, 6, 16)
-        kind = ("لقطات ورا بعض لنفس المشهد" if group.takes else
-                "متطابقة تمامًا (نفس الملف)" if group.exact else "نفس الصورة بجودة أو مقاس مختلف")
-        count = f"{len(group.shots)} لقطات" if group.takes else f"{len(group.shots)} نسخ"
-        head = QLabel(f"<b>مجموعة {number}</b> — {count} — {kind}<br>الأفضل: {group.why}")
+        kind = (T("لقطات ورا بعض لنفس المشهد") if group.takes else
+                T("متطابقة تمامًا (نفس الملف)") if group.exact else T("نفس الصورة بجودة أو مقاس مختلف"))
+        count = T("{0} لقطات").format(len(group.shots)) if group.takes else T("{0} نسخ").format(len(group.shots))
+        head = QLabel(T("<b>مجموعة {0}</b> — {1} — {2}<br>الأفضل: {3}").format(number, count, kind, group.why))
         head.setWordWrap(True)
         lay.addWidget(head)
         strip = QHBoxLayout()
@@ -644,22 +646,21 @@ class CleanTab(QWidget):
         except (ValueError, TypeError):
             where = str(shot.path.parent)
         sharp = f"{shot.sharp:.0f}" if shot.sharp is not None else "—"
-        dated = "أيوه" if shot.asset.primary.date_source == "exif" else "لا"
-        info = QLabel(f"{shot.path.name}\n{shot.width}×{shot.height} — {mb(shot.bytes)}\n"
-                      f"وضوح {sharp} — تاريخ كاميرا: {dated}\n📁 {where if where != '.' else '(الفولدر نفسه)'}")
+        dated = T("أيوه") if shot.asset.primary.date_source == "exif" else T("لا")
+        info = QLabel(T("{0}\n{1}×{2} — {3}\nوضوح {4} — تاريخ كاميرا: {5}\n📁 {6}").format(shot.path.name, shot.width, shot.height, mb(shot.bytes), sharp, dated, where if where != '.' else T('(الفولدر نفسه)')))
         info.setWordWrap(True)
         info.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         lay.addWidget(info)
         if is_best:
-            tag = QLabel("★ الأفضل — هتفضل")
+            tag = QLabel(T("★ الأفضل — هتفضل"))
             tag.setObjectName("bestTag")
             lay.addWidget(tag)
         else:
-            tick = QCheckBox("انقلها للمراجعة")
+            tick = QCheckBox(T("انقلها للمراجعة"))
             tick.setChecked(self.is_on(shot))
             tick.toggled.connect(lambda on, s=shot: self.card_toggled(s, on))
             lay.addWidget(tick)
-            keep = QPushButton("خلي دي هي اللي تفضل")
+            keep = QPushButton(T("خلي دي هي اللي تفضل"))
             keep.clicked.connect(lambda _=False, g=group, s=shot: self.make_best(g, s))
             lay.addWidget(keep)
         return card
@@ -684,10 +685,8 @@ class CleanTab(QWidget):
         dest = self.root / clean.REVIEW_DIR
         files = sum(len(s.asset.members) for s in chosen)
         ok = QMessageBox.question(
-            self, "تأكيد",
-            f"هيتنقل {files} ملف ({mb(sum(s.total_bytes for s in chosen))}) إلى:\n{dest}\n\n"
-            f"مفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، "
-            f"أو اضغط تراجع يرجّع كل حاجة مكانها. نكمل؟")
+            self, T("تأكيد"),
+            T("هيتنقل {0} ملف ({1}) إلى:\n{2}\n\nمفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، أو اضغط تراجع يرجّع كل حاجة مكانها. نكمل؟").format(files, mb(sum(s.total_bytes for s in chosen)), dest))
         if ok != QMessageBox.StandardButton.Yes:
             return
         cats = {id(s): self.category_of(s) for s in chosen}
@@ -695,12 +694,12 @@ class CleanTab(QWidget):
 
         def work(progress, cancelled):
             return fileops.apply_plan(items, dest, "move",
-                                      progress=lambda d, n: progress("جاري النقل…", d, n), cancelled=cancelled)
+                                      progress=lambda d, n: progress(T("جاري النقل…"), d, n), cancelled=cancelled)
 
         def finished(log_path):
             self.reset()
             self.go(0)
-            self.status.setText(f"تم النقل إلى {dest}. راجع الفولدر ده وامسحه بنفسك لما تتأكد. سجل العملية: {log_path.name}")
+            self.status.setText(T("تم النقل إلى {0}. راجع الفولدر ده وامسحه بنفسك لما تتأكد. سجل العملية: {1}").format(dest, log_path.name))
 
         self.run_task(work, finished)
 
@@ -710,20 +709,20 @@ class CleanTab(QWidget):
             return
         log_path = fileops.last_log(root / clean.REVIEW_DIR)
         if log_path is None:
-            self.folder_err.fail("مفيش عملية نقل سابقة متسجلة في الفولدر ده عشان أتراجع عنها.")
+            self.folder_err.fail(T("مفيش عملية نقل سابقة متسجلة في الفولدر ده عشان أتراجع عنها."))
             return
-        ok = QMessageBox.question(self, "تراجع", f"هيرجع كل اللي اتنقل في العملية:\n{log_path.name}\nنكمل؟")
+        ok = QMessageBox.question(self, T("تراجع"), T("هيرجع كل اللي اتنقل في العملية:\n{0}\nنكمل؟").format(log_path.name))
         if ok != QMessageBox.StandardButton.Yes:
             return
 
         def work(progress, _cancelled):
-            return fileops.undo(log_path, progress=lambda d, n: progress("جاري التراجع…", d, n))
+            return fileops.undo(log_path, progress=lambda d, n: progress(T("جاري التراجع…"), d, n))
 
         def finished(result):
             restored, skipped = result
             self.reset()
             self.go(0)
-            self.status.setText(f"تم التراجع: {restored} ملف رجع مكانه، {skipped} اتساب زي ما هو.")
+            self.status.setText(T("تم التراجع: {0} ملف رجع مكانه، {1} اتساب زي ما هو.").format(restored, skipped))
 
         self.run_task(work, finished)
 

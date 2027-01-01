@@ -5,6 +5,8 @@ doing both shows the chosen people in photos that match the words.
 """
 from __future__ import annotations
 
+from lang import T
+
 import shutil
 from pathlib import Path
 
@@ -38,53 +40,53 @@ class FindPage(QWidget):
 
         outer = ui.page_layout(self)
         outer.addWidget(ui.header(
-            "بحث",
-            "دوس على وش عشان تشوف صوره، أو اكتب اللي بتدوّر عليه (قطة، بحر، تورتة عيد ميلاد)، أو الاتنين مع بعض: "
-            "فلان على البحر. كله على جهازك."))
+            T("بحث"),
+            T("دوس على وش عشان تشوف صوره، أو اكتب اللي بتدوّر عليه (قطة، بحر، تورتة عيد ميلاد)، أو الاتنين مع بعض: "
+            "فلان على البحر. كله على جهازك.")))
 
         self.folder = QLineEdit()
-        self.folder.setPlaceholderText("الفولدر اللي عايز تدوّر فيه")
+        self.folder.setPlaceholderText(T("الفولدر اللي عايز تدوّر فيه"))
         ui.browse(self.folder, self.pick)
         self.folder.returnPressed.connect(self.read_people)
         self.folder.textChanged.connect(self.forget_folder)
         self.folder_err = ui.FieldError(self.folder)
-        self.chk_sub = QCheckBox("وكل الفولدرات اللي تحته")
+        self.chk_sub = QCheckBox(T("وكل الفولدرات اللي تحته"))
         self.chk_sub.setChecked(True)
         self.chk_sub.toggled.connect(self.forget_folder)
-        self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
+        self.b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
         self.b_cancel.hide()
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         row = QHBoxLayout()
         row.setSpacing(10)
-        row.addWidget(ui.row_label("الفولدر", 60))
+        row.addWidget(ui.row_label(T("الفولدر"), 60))
         row.addWidget(self.folder, 1)
         row.addWidget(self.chk_sub)
         row.addWidget(self.b_cancel)
 
         self.query = QLineEdit()
-        self.query.setPlaceholderText("اكتب اسم شخص سمّيته، أو حاجة في الصورة…")
+        self.query.setPlaceholderText(T("اكتب اسم شخص سمّيته، أو حاجة في الصورة…"))
         ui.search_field(self.query, self.run_search)  # Enter searches; the first search prepares the folder
         self.query_err = ui.FieldError(self.query)
         self.strict = QSlider(Qt.Orientation.Horizontal)
         self.strict.setRange(35, 90)
         self.strict.setFixedWidth(150)
         self.strict.setValue(int(ui.load_settings().get("search_strict", 60)))
-        self.strict.setToolTip("ناحية «أكتر»: صور أكتر وفيها غلط أكتر. ناحية «أدق»: صور أقل وأقرب للمطلوب.")
+        self.strict.setToolTip(T("ناحية «أكتر»: صور أكتر وفيها غلط أكتر. ناحية «أدق»: صور أقل وأقرب للمطلوب."))
         self.strict.valueChanged.connect(self.show_results)
         self.strict.sliderReleased.connect(lambda: ui.save_setting("search_strict", self.strict.value()))
         self.strict_box = QWidget()
         strict_lay = QHBoxLayout(self.strict_box)
         strict_lay.setContentsMargins(4, 0, 0, 0)
-        for w in (ui.label("نتايج أكتر", wrap=False), self.strict, ui.label("أدق", wrap=False)):
+        for w in (ui.label(T("نتايج أكتر"), wrap=False), self.strict, ui.label(T("أدق"), wrap=False)):
             strict_lay.addWidget(w)
         ask = QHBoxLayout()
         ask.setSpacing(10)
-        ask.addWidget(ui.row_label("البحث", 60))
+        ask.addWidget(ui.row_label(T("البحث"), 60))
         ask.addWidget(self.query, 1)
         ask.addWidget(self.strict_box)
         outer.addWidget(ui.card(row, self.folder_err, ask, self.query_err))
 
-        self.status = QLabel("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره.")
+        self.status = QLabel(T("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره."))
         self.status.setObjectName("status")
         self.status.setWordWrap(True)
         self.bar = QProgressBar()
@@ -98,7 +100,7 @@ class FindPage(QWidget):
         self.min_photos.setValue(3)
         self.min_photos.valueChanged.connect(self.fill_people)
         self.faces_list = ui.HintList()
-        self.faces_list.hint = "الوشوش اللي في الفولدر هتظهر هنا"
+        self.faces_list.hint = T("الوشوش اللي في الفولدر هتظهر هنا")
         self.faces_list.setViewMode(QListWidget.ViewMode.IconMode)
         self.faces_list.setIconSize(QSize(96, 96))
         self.faces_list.setGridSize(QSize(124, 150))
@@ -114,14 +116,14 @@ class FindPage(QWidget):
         self.faces_list.customContextMenuRequested.connect(self.face_menu)
         self.faces_list.itemDoubleClicked.connect(lambda it: self.ask_name(self.persons[it.data(DATA)]))
         # how several chosen faces combine; shown only when there is something to combine
-        self.how = ui.Segmented([("all", "مع بعض في نفس الصورة"), ("any", "أي واحد منهم")], "all")
+        self.how = ui.Segmented([("all", T("مع بعض في نفس الصورة")), ("any", T("أي واحد منهم"))], "all")
         self.how.changed.connect(self.show_results)
-        self.chk_only = QCheckBox("من غير حد تاني في الصورة")
+        self.chk_only = QCheckBox(T("من غير حد تاني في الصورة"))
         self.chk_only.toggled.connect(self.show_results)
         seen = QHBoxLayout()
-        seen.addWidget(QLabel("اللي ظهر في"))
+        seen.addWidget(QLabel(T("اللي ظهر في")))
         seen.addWidget(self.min_photos)
-        seen.addWidget(QLabel("صورة أو أكتر"))
+        seen.addWidget(QLabel(T("صورة أو أكتر")))
         seen.addStretch(1)
         side = QWidget()
         side_lay = QVBoxLayout(side)
@@ -133,7 +135,7 @@ class FindPage(QWidget):
         side_lay.addWidget(self.chk_only)
 
         self.photos = ui.PhotoGrid()
-        self.photos.hint = "اختار وش، أو اكتب حاجة بتدوّر عليها"
+        self.photos.hint = T("اختار وش، أو اكتب حاجة بتدوّر عليها")
         self.photos.setIconSize(QSize(170, 170))
         self.photos.setGridSize(QSize(190, 206))
         self.photos.itemSelectionChanged.connect(self.selection_changed)
@@ -148,14 +150,14 @@ class FindPage(QWidget):
         self.summary = QLabel("")
         self.summary.setObjectName("status")
         self.summary.setWordWrap(True)
-        self.b_folders = ui.kind(QPushButton("فولدر لكل شخص متسمّي…"), "quiet")
-        self.b_folders.setToolTip("ينسخ صور كل شخص سمّيته في فولدر باسمه، جوه مكان تختاره.")
+        self.b_folders = ui.kind(QPushButton(T("فولدر لكل شخص متسمّي…")), "quiet")
+        self.b_folders.setToolTip(T("ينسخ صور كل شخص سمّيته في فولدر باسمه، جوه مكان تختاره."))
         self.b_folders.clicked.connect(self.copy_named)
-        self.b_copy = ui.kind(QPushButton("انسخ الصور لفولدر…"), "primary")
+        self.b_copy = ui.kind(QPushButton(T("انسخ الصور لفولدر…")), "primary")
         self.b_copy.clicked.connect(self.copy_results)
-        ui.steady_footer(self.summary, self.b_copy, "انسخ المحدد (99999)…")
+        ui.steady_footer(self.summary, self.b_copy, T("انسخ المحدد (99999)…"))
         foot = QHBoxLayout()
-        foot.addWidget(ui.thumb_slider(self.faces_list, "thumb_faces", 96, 54, "حجم الوشوش"))
+        foot.addWidget(ui.thumb_slider(self.faces_list, "thumb_faces", 96, 54, T("حجم الوشوش")))
         foot.addSpacing(12)
         foot.addWidget(ui.thumb_slider(self.photos, "thumb_find", 170, 36))
         foot.addSpacing(12)
@@ -168,7 +170,7 @@ class FindPage(QWidget):
 
     # -------------------------------------------------------------- folder
     def pick(self):
-        folder = QFileDialog.getExistingDirectory(self, "اختيار فولدر", self.folder.text())
+        folder = QFileDialog.getExistingDirectory(self, T("اختيار فولدر"), self.folder.text())
         if folder:
             self.open_folder(folder)
 
@@ -185,7 +187,7 @@ class FindPage(QWidget):
         self.index = self.scores = None
         self.faces_list.clear()
         self.show_results()
-        self.status.setText("الفولدر اتغيّر. اضغط Enter في خانة الفولدر عشان يتقرا.")
+        self.status.setText(T("الفولدر اتغيّر. اضغط Enter في خانة الفولدر عشان يتقرا."))
 
     # --------------------------------------------------------------- tasks
     def set_busy(self, busy: bool):
@@ -204,7 +206,7 @@ class FindPage(QWidget):
 
     def on_failed(self, tb: str):
         self.set_busy(False)
-        self.status.setText("العملية ما كملتش. " + ui.explain(tb))
+        self.status.setText(T("العملية ما كملتش. ") + ui.explain(tb))
         ui.show_failure(self, tb)
 
     def start(self, work, finished):
@@ -222,27 +224,27 @@ class FindPage(QWidget):
         recursive = self.chk_sub.isChecked()
 
         def work(progress, cancelled):
-            assets = scan(root, recursive=recursive, progress=lambda d, n: progress("قراءة الملفات…", d, n))
+            assets = scan(root, recursive=recursive, progress=lambda d, n: progress(T("قراءة الملفات…"), d, n))
             photos = [a.primary.path for a in assets if a.kind == "image" and not a.primary.is_screenshot]
-            found = faces.detect_many(photos, progress=lambda d, n: progress("قراءة الوشوش…", d, n),
+            found = faces.detect_many(photos, progress=lambda d, n: progress(T("قراءة الوشوش…"), d, n),
                                       cancelled=cancelled)
             if cancelled():
                 return None
-            progress("تجميع الوشوش لأشخاص…", 0, 1)
+            progress(T("تجميع الوشوش لأشخاص…"), 0, 1)
             return found, people.cluster(people.collect(found))
 
         def finished(result):
             if result is None:
-                self.status.setText("اتوقف. اللي اتقرا محفوظ، اضغط Enter في خانة الفولدر للتكملة.")
+                self.status.setText(T("اتوقف. اللي اتقرا محفوظ، اضغط Enter في خانة الفولدر للتكملة."))
                 return
             self.face_data, self.persons = result
             self.read_for = (str(root), recursive)
             memory.remember(self.persons)
             self.fill_people()
             if not self.persons:
-                self.status.setText("ملقتش وشوش واضحة في الفولدر ده"
-                                    + ("." if recursive else " (من غير الفولدرات اللي تحته).")
-                                    + " تقدر تدوّر فيه بالكلام عادي.")
+                self.status.setText(T("ملقتش وشوش واضحة في الفولدر ده")
+                                    + ("." if recursive else T(" (من غير الفولدرات اللي تحته)."))
+                                    + T(" تقدر تدوّر فيه بالكلام عادي."))
             self.query.setFocus()
 
         self.start(work, finished)
@@ -251,13 +253,11 @@ class FindPage(QWidget):
         """The model is not on this computer yet: ask before fetching it."""
         mb = round(vision.missing_bytes() / 1e6)
         box = QMessageBox(self)
-        box.setWindowTitle("موديل فهم الصور")
+        box.setWindowTitle(T("موديل فهم الصور"))
         box.setText(
-            "البحث بالكلام محتاج موديل بيفهم محتوى الصور والكلام، ولسه مش متحمّل على الجهاز ده.\n\n"
-            f"الباقي منه {mb} ميجا وبيتحمّل مرة واحدة بس من النت. بعد كده البحث بيشتغل من غير نت، "
-            "وصورك ما بتطلعش من جهازك في أي وقت.")
-        get = box.addButton(f"حمّله ({mb} ميجا)", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("إلغاء", QMessageBox.ButtonRole.RejectRole)
+            T("البحث بالكلام محتاج موديل بيفهم محتوى الصور والكلام، ولسه مش متحمّل على الجهاز ده.\n\nالباقي منه {0} ميجا وبيتحمّل مرة واحدة بس من النت. بعد كده البحث بيشتغل من غير نت، وصورك ما بتطلعش من جهازك في أي وقت.").format(mb))
+        get = box.addButton(T("حمّله ({0} ميجا)").format(mb), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(T("إلغاء"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         return box.clickedButton() is get
 
@@ -270,36 +270,36 @@ class FindPage(QWidget):
 
         def work(progress, cancelled):
             if not vision.ready() and not vision.download(cancelled=cancelled, progress=lambda d, n: progress(
-                    "تحميل موديل فهم الصور (ميجا)…", d >> 20, n >> 20)):
+                    T("تحميل موديل فهم الصور (ميجا)…"), d >> 20, n >> 20)):
                 return None
-            assets = scan(root, recursive=recursive, progress=lambda d, n: progress("قراءة الملفات…", d, n))
+            assets = scan(root, recursive=recursive, progress=lambda d, n: progress(T("قراءة الملفات…"), d, n))
             photos = [a.primary.path for a in assets if a.kind == "image"]
             vecs = vision.embed_images(photos, cancelled=cancelled,
-                                       progress=lambda d, n: progress("تجهيز الصور للبحث…", d, n))
+                                       progress=lambda d, n: progress(T("تجهيز الصور للبحث…"), d, n))
             if cancelled():
                 return None
             vision.unload()  # the image half is not needed any more; the text half loads next
-            progress("تحميل جزء الكلام من الموديل…", 0, 1)
+            progress(T("تحميل جزء الكلام من الموديل…"), 0, 1)
             vision.embed_text("photo")
             return search.Index(vecs)
 
         def finished(index):
             if index is None:
-                self.status.setText("اتوقف. اللي اتجهّز محفوظ، اضغط Enter في البحث للتكملة.")
+                self.status.setText(T("اتوقف. اللي اتجهّز محفوظ، اضغط Enter في البحث للتكملة."))
             elif not index.paths:
-                self.folder_err.fail("ملقتش صور في الفولدر ده"
-                                     + ("." if recursive else ". جرّب تعلّم على «وكل الفولدرات اللي تحته»."))
+                self.folder_err.fail(T("ملقتش صور في الفولدر ده")
+                                     + ("." if recursive else T(". جرّب تعلّم على «وكل الفولدرات اللي تحته».")))
             else:
                 self.index = index
-                skipped = f" ({index.unreadable} صورة ما اتقرتش.)" if index.unreadable else ""
-                self.status.setText(f"{len(index.paths)} صورة جاهزة للبحث بالكلام.{skipped}")
+                skipped = T(" ({0} صورة ما اتقرتش.)").format(index.unreadable) if index.unreadable else ""
+                self.status.setText(T("{0} صورة جاهزة للبحث بالكلام.{1}").format(len(index.paths), skipped))
                 self.run_search()
 
         self.start(work, finished)
 
     # -------------------------------------------------------------- people
     def person_name(self, person: people.Person) -> str:
-        return person.name or f"شخص {self.persons.index(person) + 1}"
+        return person.name or T("شخص {0}").format(self.persons.index(person) + 1)
 
     def fill_people(self):
         self.faces_list.blockSignals(True)
@@ -309,10 +309,10 @@ class FindPage(QWidget):
             if len(p.photos) < self.min_photos.value():
                 continue
             icon = QIcon(str(p.cover.crop)) if p.cover and p.cover.crop.exists() else QIcon()
-            item = QListWidgetItem(icon, f"{self.person_name(p)}\n{len(p.photos)} صورة")
+            item = QListWidgetItem(icon, T("{0}\n{1} صورة").format(self.person_name(p), len(p.photos)))
             item.setData(DATA, i)
-            item.setToolTip("كليك: اعرض صوره (تقدر تختار أكتر من وش). كليك تاني أو Esc: شيله. "
-                            "دبل كليك أو كليك يمين: سمّيه.")
+            item.setToolTip(T("كليك: اعرض صوره (تقدر تختار أكتر من وش). كليك تاني أو Esc: شيله. "
+                            "دبل كليك أو كليك يمين: سمّيه."))
             self.faces_list.addItem(item)
             shown += 1
         self.faces_list.blockSignals(False)
@@ -320,8 +320,7 @@ class FindPage(QWidget):
         if self.persons:
             photos = sum(1 for v in self.face_data.values() if v)
             self.status.setText(
-                f"اتلقى {len(self.persons)} شخص مختلف في {photos} صورة فيها وشوش؛ معروض منهم {shown}. "
-                "لو نفس الشخص ظهر مرتين، سمّيهم بنفس الاسم وهيتدمجوا.")
+                T("اتلقى {0} شخص مختلف في {1} صورة فيها وشوش؛ معروض منهم {2}. لو نفس الشخص ظهر مرتين، سمّيهم بنفس الاسم وهيتدمجوا.").format(len(self.persons), photos, shown))
 
     def chosen(self) -> list[people.Person]:
         return [self.persons[it.data(DATA)] for it in self.faces_list.selectedItems()]
@@ -329,8 +328,8 @@ class FindPage(QWidget):
     def face_menu(self, pos):
         item = self.faces_list.itemAt(pos)
         menu = QMenu(self)
-        name = menu.addAction("تسمية…") if item is not None else None
-        clear = menu.addAction(f"إلغاء الاختيار{ui.GAP}\tEsc") if self.faces_list.selectedItems() else None
+        name = menu.addAction(T("تسمية…")) if item is not None else None
+        clear = menu.addAction(T("إلغاء الاختيار{0}\tEsc").format(ui.GAP)) if self.faces_list.selectedItems() else None
         if not menu.actions():
             return
         picked = menu.exec(self.faces_list.mapToGlobal(pos))
@@ -340,7 +339,7 @@ class FindPage(QWidget):
             self.faces_list.clearSelection()
 
     def ask_name(self, person):
-        text, ok = QInputDialog.getText(self, "تسمية", "الاسم (نفس الاسم لوشّين = نفس الشخص):", text=person.name)
+        text, ok = QInputDialog.getText(self, T("تسمية"), T("الاسم (نفس الاسم لوشّين = نفس الشخص):"), text=person.name)
         if ok:
             self.name_person(person, text)
 
@@ -378,7 +377,7 @@ class FindPage(QWidget):
             try:
                 self.scores = self.index.scores(text)
             except vision.ModelMissing:
-                self.query_err.fail("موديل فهم الصور مش موجود على الجهاز. حمّله من صفحة الإعدادات.")
+                self.query_err.fail(T("موديل فهم الصور مش موجود على الجهاز. حمّله من صفحة الإعدادات."))
                 return
         self.show_results()
 
@@ -398,20 +397,20 @@ class FindPage(QWidget):
         for p in self.results[:SHOWN]:
             item = QListWidgetItem(ui.glyph_icon(ui.ICON_PHOTO, 48, ui.c["faint"]), p.name)
             item.setData(DATA, str(p))
-            item.setToolTip(f"{p}\nدبل كليك للفتح، كليك يمين للنسخ والقص والحذف")
+            item.setToolTip(T("{0}\nدبل كليك للفتح، كليك يمين للنسخ والقص والحذف").format(p))
             self.photos.add_photo(item, p)  # its picture is read when it comes on screen
 
         parts = []
         if chosen:
-            parts.append((" + " if together else " أو ").join(self.person_name(p) for p in chosen))
+            parts.append((" + " if together else T(" أو ")).join(self.person_name(p) for p in chosen))
         if words:
             parts.append(f"«{words}»")
         text = ""
         if parts:
-            more = f" (معروض أول {SHOWN})" if len(self.results) > SHOWN else ""
-            text = f"{' في '.join(parts)}: {len(self.results)} صورة{more}" + ("، الأقرب أولًا." if words else ".")
+            more = T(" (معروض أول {0})").format(SHOWN) if len(self.results) > SHOWN else ""
+            text = T("{0}: {1} صورة{2}").format(T(' في ').join(parts), len(self.results), more) + (T("، الأقرب أولًا.") if words else ".")
             if weak and not chosen:
-                text += " التطابق ضعيف: غالبًا مفيش صور للكلمة دي في الفولدر، ودي أقرب حاجة ليها."
+                text += T(" التطابق ضعيف: غالبًا مفيش صور للكلمة دي في الفولدر، ودي أقرب حاجة ليها.")
         self.summary.setText(text)
         # only what can be used right now is on screen
         self.how.setVisible(len(chosen) > 1)
@@ -427,28 +426,27 @@ class FindPage(QWidget):
     # ---------------------------------------------------------------- copy
     def selection_changed(self):
         n = len(self.photos.selectedItems())
-        self.b_copy.setText(f"انسخ المحدد ({n})…" if n else "انسخ الصور لفولدر…")
+        self.b_copy.setText(T("انسخ المحدد ({0})…").format(n) if n else T("انسخ الصور لفولدر…"))
 
     def copy_results(self):
         """Copy the selected photos, or every result when none is selected."""
         todo = self.photos.paths() or self.results
-        dest = QFileDialog.getExistingDirectory(self, "انسخ الصور لفولدر") if todo else ""
+        dest = QFileDialog.getExistingDirectory(self, T("انسخ الصور لفولدر")) if todo else ""
         if dest:
-            self.copy([(p, Path(dest)) for p in todo], f"إلى {dest}")
+            self.copy([(p, Path(dest)) for p in todo], T("إلى {0}").format(dest))
 
     def copy_named(self):
         """One folder per named person, each holding copies of their photos."""
         named = [p for p in self.persons if p.name and p.name != "أنا"]
-        dest = QFileDialog.getExistingDirectory(self, "المكان اللي هتتعمل فيه فولدرات الأشخاص") if named else ""
+        dest = QFileDialog.getExistingDirectory(self, T("المكان اللي هتتعمل فيه فولدرات الأشخاص")) if named else ""
         if not dest:
             return
         total = sum(len(p.photos) for p in named)
         ok = QMessageBox.question(
-            self, "تأكيد", f"هيتعمل {len(named)} فولدر جوه:\n{dest}\n\nوهيتنسخ فيهم {total} صورة "
-            "(الصورة اللي فيها شخصين متسمّيين هتتنسخ عند الاتنين). الصور الأصلية مش هتتحرك. نكمل؟")
+            self, T("تأكيد"), T("هيتعمل {0} فولدر جوه:\n{1}\n\nوهيتنسخ فيهم {2} صورة (الصورة اللي فيها شخصين متسمّيين هتتنسخ عند الاتنين). الصور الأصلية مش هتتحرك. نكمل؟").format(len(named), dest, total))
         if ok == QMessageBox.StandardButton.Yes:
             self.copy([(photo, Path(dest) / (_clean_name(p.name) or "Person")) for p in named for photo in sorted(p.photos)],
-                      f"في {len(named)} فولدر جوه {dest}")
+                      T("في {0} فولدر جوه {1}").format(len(named), dest))
 
     def copy(self, jobs: list[tuple[Path, Path]], where: str):
         """Copy each (photo, folder) off the window thread. A photo already there is not copied twice."""
@@ -458,7 +456,7 @@ class FindPage(QWidget):
                 if cancelled():
                     break
                 if n % 10 == 0:
-                    progress("جاري النسخ…", n, len(jobs))
+                    progress(T("جاري النسخ…"), n, len(jobs))
                 try:
                     folder.mkdir(parents=True, exist_ok=True)
                     target, k = folder / photo.name, 2
@@ -474,8 +472,8 @@ class FindPage(QWidget):
 
         def finished(result):
             copied, failed = result
-            self.status.setText(f"اتنسخ {copied} صورة {where}. الأصل زي ما هو في مكانه."
-                                + (f" {failed} ما اتنسختش." if failed else ""))
+            self.status.setText(T("اتنسخ {0} صورة {1}. الأصل زي ما هو في مكانه.").format(copied, where)
+                                + (T(" {0} ما اتنسختش.").format(failed) if failed else ""))
 
         self.start(work, finished)
 

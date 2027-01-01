@@ -6,6 +6,8 @@ sub-folder. A phone is compared by name and size, because hashing files over
 the cable would take hours. Nothing is changed by a comparison."""
 from __future__ import annotations
 
+from lang import T
+
 import hashlib
 import os
 import shutil
@@ -45,7 +47,7 @@ def compare_folders(source: Path, backup: Path, progress=lambda text, done, tota
                     cancelled=lambda: False) -> Report:
     source, backup = Path(source), Path(backup)
     rep = Report()
-    progress("بقرا قايمة الملفات…", 0, 0)
+    progress(T("بقرا قايمة الملفات…"), 0, 0)
     mine = _files(source)
     by_size: dict[int, list[Path]] = {}
     for p in _files(backup):
@@ -69,7 +71,7 @@ def compare_folders(source: Path, backup: Path, progress=lambda text, done, tota
             rep.stopped = True
             break
         if n % 20 == 0:
-            progress("بقارن الملفات بالنسخة…", n, len(mine))
+            progress(T("بقارن الملفات بالنسخة…"), n, len(mine))
         rel = p.relative_to(source).as_posix()
         try:
             size = p.stat().st_size
@@ -92,7 +94,7 @@ def compare_folders(source: Path, backup: Path, progress=lambda text, done, tota
             rep.found += 1
             if match.relative_to(backup).as_posix().lower() != rel.lower():
                 rep.renamed += 1
-    progress("بقارن الملفات بالنسخة…", len(mine), len(mine))
+    progress(T("بقارن الملفات بالنسخة…"), len(mine), len(mine))
     return rep
 
 
@@ -101,7 +103,7 @@ def compare_phone(backup: Path, progress=lambda text, done, total: None, cancell
     from . import iphone
 
     rep = Report(by_content=False)
-    progress("بقرا قايمة ملفات النسخة…", 0, 0)
+    progress(T("بقرا قايمة ملفات النسخة…"), 0, 0)
     have: dict[int, list[str]] = {}
     for p in _files(Path(backup)):
         try:
@@ -132,7 +134,7 @@ def copy_missing(source: Path, backup: Path, missing: list[tuple[str, int]],
     for n, (rel, _size) in enumerate(missing):
         if cancelled():
             break
-        progress("بنسخ الناقص للنسخة…", n, len(missing))
+        progress(T("بنسخ الناقص للنسخة…"), n, len(missing))
         src = source / rel
         target = backup / rel
         k = 2
@@ -153,5 +155,5 @@ def copy_missing(source: Path, backup: Path, missing: list[tuple[str, int]],
             except OSError:
                 pass
             failed.append(f"{rel} — {err}")
-    progress("بنسخ الناقص للنسخة…", len(missing), len(missing))
+    progress(T("بنسخ الناقص للنسخة…"), len(missing), len(missing))
     return copied, failed

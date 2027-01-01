@@ -1,6 +1,8 @@
 """Backup check page: is everything here also over there, before you delete it?"""
 from __future__ import annotations
 
+from lang import T
+
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
@@ -18,8 +20,8 @@ MAX_LISTED = 2000
 
 def mb(n: int) -> str:
     if n >= 1e9:
-        return f"{n / 1e9:.2f} جيجا"
-    return f"{n / 1e6:.1f} ميجا" if n >= 1e5 else f"{max(1, round(n / 1e3))} كيلو"
+        return T("{0:.2f} جيجا").format(n / 1e9)
+    return T("{0:.1f} ميجا").format(n / 1e6) if n >= 1e5 else T("{0} كيلو").format(max(1, round(n / 1e3)))
 
 
 class BackupTab(QWidget):
@@ -34,9 +36,9 @@ class BackupTab(QWidget):
 
         outer = ui.page_layout(self)
         outer.addWidget(ui.header(
-            "فحص النسخة الاحتياطية",
-            "قبل ما تمسح صور من مكان، اتأكد إن كل ملف فيها موجود في النسخة. الفحص ما بيغيّرش أي حاجة."))
-        self.steps = ui.Steps(["أقارن إيه", "النتيجة"])
+            T("فحص النسخة الاحتياطية"),
+            T("قبل ما تمسح صور من مكان، اتأكد إن كل ملف فيها موجود في النسخة. الفحص ما بيغيّرش أي حاجة.")))
+        self.steps = ui.Steps([T("أقارن إيه"), T("النتيجة")])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
         outer.addWidget(self.flow, 1)
@@ -45,30 +47,30 @@ class BackupTab(QWidget):
 
         # step 1
         self.q_what = ui.Choice(
-            "الأصل اللي ناوي تمسحه فين",
-            [("folder", "فولدر على الكمبيوتر"), ("phone", "التليفون المتوصل بالكابل")],
-            {"folder": "كل ملف في الفولدر ده (وكل اللي تحته) هيتدوّر عليه في النسخة بمحتواه نفسه، "
-                       "فلو اسمه اتغيّر أو اتنقل لفولدر تاني في النسخة هيتلاقى برضه.",
-             "phone": "كل صورة وفيديو على التليفون هيتدوّر عليه في النسخة بالاسم والحجم (مقارنة المحتوى على الكابل "
-                      "بتاخد ساعات). قراءة قايمة التليفون أول مرة بتاخد وقت: حوالي دقيقة لكل 500 ملف."})
+            T("الأصل اللي ناوي تمسحه فين"),
+            [("folder", T("فولدر على الكمبيوتر")), ("phone", T("التليفون المتوصل بالكابل"))],
+            {"folder": T("كل ملف في الفولدر ده (وكل اللي تحته) هيتدوّر عليه في النسخة بمحتواه نفسه، "
+                       "فلو اسمه اتغيّر أو اتنقل لفولدر تاني في النسخة هيتلاقى برضه."),
+             "phone": T("كل صورة وفيديو على التليفون هيتدوّر عليه في النسخة بالاسم والحجم (مقارنة المحتوى على الكابل "
+                      "بتاخد ساعات). قراءة قايمة التليفون أول مرة بتاخد وقت: حوالي دقيقة لكل 500 ملف.")})
         self.q_what.changed.connect(self.what_changed)
         self.source = QLineEdit()
-        self.source.setPlaceholderText("الفولدر اللي ناوي تمسحه أو تفضّيه")
+        self.source.setPlaceholderText(T("الفولدر اللي ناوي تمسحه أو تفضّيه"))
         self.source_err = ui.FieldError(self.source)
         ui.browse(self.source, lambda: self.pick(self.source))
         self.source_row = QWidget()
         row1 = QHBoxLayout(self.source_row)
         row1.setContentsMargins(0, 0, 0, 0)
-        row1.addWidget(ui.row_label("الأصل"))
+        row1.addWidget(ui.row_label(T("الأصل")))
         row1.addWidget(self.source, 1)
         self.backup = QLineEdit()
-        self.backup.setPlaceholderText("الفولدر اللي فيه النسخة (هارد خارجي مثلًا)")
+        self.backup.setPlaceholderText(T("الفولدر اللي فيه النسخة (هارد خارجي مثلًا)"))
         self.backup_err = ui.FieldError(self.backup)
         ui.browse(self.backup, lambda: self.pick(self.backup))
         row2 = QHBoxLayout()
-        row2.addWidget(ui.row_label("النسخة"))
+        row2.addWidget(ui.row_label(T("النسخة")))
         row2.addWidget(self.backup, 1)
-        self.b_go = ui.kind(QPushButton("قارن"), "primary")
+        self.b_go = ui.kind(QPushButton(T("قارن")), "primary")
         self.b_go.clicked.connect(self.start)
         nav1 = QHBoxLayout()
         nav1.addWidget(self.b_go)
@@ -90,7 +92,7 @@ class BackupTab(QWidget):
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setFixedWidth(460)
-        b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
+        b_cancel = ui.kind(QPushButton(T("إيقاف")), "quiet")
         b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         loading = QWidget()
         loading.setObjectName("plain")
@@ -110,11 +112,11 @@ class BackupTab(QWidget):
         self.missing_title = ui.label("", "ask")
         self.missing_list = QListWidget()
         self.missing_list.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.b_copy = ui.kind(QPushButton("انسخ الناقص للنسخة"), "go")
+        self.b_copy = ui.kind(QPushButton(T("انسخ الناقص للنسخة")), "go")
         self.b_copy.clicked.connect(self.copy_missing)
-        b_open = QPushButton("افتح فولدر النسخة")
+        b_open = QPushButton(T("افتح فولدر النسخة"))
         b_open.clicked.connect(lambda: self.compared and QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.compared[2]))))
-        b_again = ui.kind(QPushButton("مقارنة تانية"), "quiet")
+        b_again = ui.kind(QPushButton(T("مقارنة تانية")), "quiet")
         b_again.clicked.connect(lambda: self.go(0))
         nav3 = QHBoxLayout()
         nav3.addWidget(self.b_copy)
@@ -142,7 +144,7 @@ class BackupTab(QWidget):
         self.status.setText("")
 
     def pick(self, edit: QLineEdit):
-        folder = QFileDialog.getExistingDirectory(self, "اختيار فولدر", edit.text())
+        folder = QFileDialog.getExistingDirectory(self, T("اختيار فولدر"), edit.text())
         if folder:
             edit.setText(str(Path(folder)))
 
@@ -178,7 +180,7 @@ class BackupTab(QWidget):
         if "PhoneError" in tb:
             self.status.setText("⚠  " + tb.strip().splitlines()[-1].split("PhoneError:", 1)[-1].strip())
             return
-        self.status.setText("المقارنة ما كملتش. " + ui.explain(tb))
+        self.status.setText(T("المقارنة ما كملتش. ") + ui.explain(tb))
         ui.show_failure(self, tb)
 
     # ------------------------------------------------------------- compare
@@ -186,22 +188,22 @@ class BackupTab(QWidget):
         from_phone = self.q_what.value() == "phone"
         source = None
         if not from_phone:
-            source = ui.folder_or_fail(self.source_err, "الأصل")
-        dest = ui.folder_or_fail(self.backup_err, "النسخة")
+            source = ui.folder_or_fail(self.source_err, T("الأصل"))
+        dest = ui.folder_or_fail(self.backup_err, T("النسخة"))
         if (not from_phone and source is None) or dest is None:
             return
         if source is not None:
             a, b = source.resolve(), dest.resolve()
             if a == b:
-                self.backup_err.fail("ده نفس فولدر الأصل. النسخة لازم تكون في مكان تاني.")
+                self.backup_err.fail(T("ده نفس فولدر الأصل. النسخة لازم تكون في مكان تاني."))
                 return
             if a in b.parents:
-                self.backup_err.fail("النسخة جوه فولدر الأصل، فلو مسحت الأصل هتتمسح معاه. اختار مكان بره.")
+                self.backup_err.fail(T("النسخة جوه فولدر الأصل، فلو مسحت الأصل هتتمسح معاه. اختار مكان بره."))
                 return
             if b in a.parents:
-                self.source_err.fail("الأصل جوه فولدر النسخة نفسه، فكل ملفاته هتتلاقى فيها. اختار فولدرين منفصلين.")
+                self.source_err.fail(T("الأصل جوه فولدر النسخة نفسه، فكل ملفاته هتتلاقى فيها. اختار فولدرين منفصلين."))
                 return
-        self.load_text.setText("بجهّز المقارنة…")
+        self.load_text.setText(T("بجهّز المقارنة…"))
 
         def work(progress, cancelled):
             if from_phone:
@@ -218,42 +220,42 @@ class BackupTab(QWidget):
         self.report = rep
         self.go(1)
         from_phone = self.compared[0] == "phone"
-        what = "على التليفون" if from_phone else "في الأصل"
+        what = T("على التليفون") if from_phone else T("في الأصل")
         self.missing_list.clear()
         if rep.stopped:
-            self.verdict.setText("المقارنة اتوقفت قبل ما تخلص")
-            self.detail.setText("النتيجة ناقصة، فما تعتمدش عليها. شغّل المقارنة تاني وسيبها تكمل.")
+            self.verdict.setText(T("المقارنة اتوقفت قبل ما تخلص"))
+            self.detail.setText(T("النتيجة ناقصة، فما تعتمدش عليها. شغّل المقارنة تاني وسيبها تكمل."))
         elif rep.total == 0:
-            self.verdict.setText("مفيش ملفات " + what)
-            self.detail.setText("مفيش حاجة تتقارن.")
+            self.verdict.setText(T("مفيش ملفات ") + what)
+            self.detail.setText(T("مفيش حاجة تتقارن."))
         elif not rep.missing and not rep.unreadable:
-            self.verdict.setText(f"✓  كل الـ {rep.total} ملف {what} موجودين في النسخة")
-            self.detail.setText((f"{rep.renamed} منهم في النسخة باسم أو فولدر مختلف، بس المحتوى هو هو. " if rep.renamed else "")
-                                + "تقدر تمسح الأصل وانت مطمّن إن النسخة فيها كل حاجة.")
+            self.verdict.setText(T("✓  كل الـ {0} ملف {1} موجودين في النسخة").format(rep.total, what))
+            self.detail.setText((T("{0} منهم في النسخة باسم أو فولدر مختلف، بس المحتوى هو هو. ").format(rep.renamed) if rep.renamed else "")
+                                + T("تقدر تمسح الأصل وانت مطمّن إن النسخة فيها كل حاجة."))
         else:
-            self.verdict.setText(f"⚠  {len(rep.missing)} ملف {what} مش في النسخة ({mb(rep.missing_bytes)})")
-            self.detail.setText(f"من {rep.total} ملف: {rep.found} موجودين في النسخة، و{len(rep.missing)} ناقصين"
-                                + (f"، و{len(rep.unreadable)} ما اتقروش" if rep.unreadable else "")
-                                + ". ما تمسحش الأصل قبل ما الناقص يتنسخ.")
+            self.verdict.setText(T("⚠  {0} ملف {1} مش في النسخة ({2})").format(len(rep.missing), what, mb(rep.missing_bytes)))
+            self.detail.setText(T("من {0} ملف: {1} موجودين في النسخة، و{2} ناقصين").format(rep.total, rep.found, len(rep.missing))
+                                + (T("، و{0} ما اتقروش").format(len(rep.unreadable)) if rep.unreadable else "")
+                                + T(". ما تمسحش الأصل قبل ما الناقص يتنسخ."))
         notes = []
         if from_phone and not rep.stopped and rep.total:
-            notes.append("مقارنة التليفون بالاسم والحجم مش بالمحتوى: كافية عمليًا، بس مش دليل قاطع زي مقارنة فولدرين.")
+            notes.append(T("مقارنة التليفون بالاسم والحجم مش بالمحتوى: كافية عمليًا، بس مش دليل قاطع زي مقارنة فولدرين."))
         if rep.unreadable:
-            notes.append(f"{len(rep.unreadable)} ملف ما قدرتش أقراه، فمش عارف هو في النسخة ولا لأ.")
+            notes.append(T("{0} ملف ما قدرتش أقراه، فمش عارف هو في النسخة ولا لأ.").format(len(rep.unreadable)))
         self.caution.setText("\n".join(notes))
         self.caution.setVisible(bool(notes))
         rows = rep.missing[:MAX_LISTED]
         for name, size in rows:
             self.missing_list.addItem(f"{name}    ({mb(size)})")
         for name in rep.unreadable[:200]:
-            self.missing_list.addItem(f"{name}    (ما اتقراش)")
-        more = f" (معروض أول {MAX_LISTED})" if len(rep.missing) > MAX_LISTED else ""
-        self.missing_title.setText(f"الملفات الناقصة من النسخة{more}:" if rep.missing or rep.unreadable else "")
+            self.missing_list.addItem(T("{0}    (ما اتقراش)").format(name))
+        more = T(" (معروض أول {0})").format(MAX_LISTED) if len(rep.missing) > MAX_LISTED else ""
+        self.missing_title.setText(T("الملفات الناقصة من النسخة{0}:").format(more) if rep.missing or rep.unreadable else "")
         self.missing_list.setVisible(bool(rep.missing or rep.unreadable))
         self.b_copy.setVisible(bool(rep.missing) and not from_phone and not rep.stopped)
         if from_phone and rep.missing and not rep.stopped:
-            self.status.setText("عشان تنسخ الناقص من التليفون: افتح صفحة «استيراد من التليفون» واستورد على نفس فولدر النسخة؛ "
-                                "الموجود هيتخطّى والناقص بس هيتنسخ.")
+            self.status.setText(T("عشان تنسخ الناقص من التليفون: افتح صفحة «استيراد من التليفون» واستورد على نفس فولدر النسخة؛ "
+                                "الموجود هيتخطّى والناقص بس هيتنسخ."))
 
     def copy_missing(self):
         if not self.report or not self.compared or self.compared[1] is None:
@@ -268,8 +270,8 @@ class BackupTab(QWidget):
         def finished(result):
             copied, failed, report = result
             self.show_report(report)
-            self.status.setText(f"اتنسخ {copied} ملف للنسخة، واتعادت المقارنة للتأكيد."
-                                + (f" {len(failed)} ما اتنسخوش." if failed else ""))
+            self.status.setText(T("اتنسخ {0} ملف للنسخة، واتعادت المقارنة للتأكيد.").format(copied)
+                                + (T(" {0} ما اتنسخوش.").format(len(failed)) if failed else ""))
 
         self.run_task(work, finished)
 

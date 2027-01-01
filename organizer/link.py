@@ -12,6 +12,9 @@ the network the computer is already on.
 """
 from __future__ import annotations
 
+import lang
+from lang import T
+
 import asyncio
 import io
 import json
@@ -146,7 +149,7 @@ class OwnNetwork:
                 if new:
                     self.address = sorted(new)[0]
             if self.address is None:
-                self.error = "كارت الواي فاي ما قدرش يعمل شبكة."
+                self.error = T("كارت الواي فاي ما قدرش يعمل شبكة.")
                 publisher.stop()
                 self._ready.set()
                 return
@@ -172,6 +175,18 @@ class OwnNetwork:
 
 
 # -------------------------------------------------------------- server
+
+
+def page() -> str:
+    """The phone's page in the language of the interface."""
+    if lang.current != "en":
+        return PAGE
+    from lang_en import PHONE_PAGE
+
+    out = PAGE.replace('lang="ar" dir="rtl"', 'lang="en" dir="ltr"')
+    for arabic in sorted(PHONE_PAGE, key=len, reverse=True):  # the longest first: one text ends another
+        out = out.replace(arabic, PHONE_PAGE[arabic])
+    return out
 
 PAGE = """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -258,7 +273,7 @@ class Server:
                     return self._reply(404)
                 outer.visits += 1
                 outer.on_visit()
-                self._reply(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+                self._reply(200, page().encode("utf-8"), "text/html; charset=utf-8")
 
             def do_POST(self):
                 outer.knocks += 1

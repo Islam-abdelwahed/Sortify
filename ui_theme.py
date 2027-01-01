@@ -1,13 +1,16 @@
 """Look and feel shared by every page: light / dark colours, stylesheet, building blocks."""
 from __future__ import annotations
 
+import lang
+from lang import T
+
 import json
 import threading
 from collections import OrderedDict, deque
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QDrag, QFont, QIcon, QImage, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
@@ -275,7 +278,7 @@ def glyph_icon(glyph: str, size: int = 22, colour: str | None = None) -> QIcon:
     return QIcon(pix)
 
 
-def browse(edit: QLineEdit, slot, tip: str = "اختيار فولدر…") -> QLineEdit:
+def browse(edit: QLineEdit, slot, tip: str = T("اختيار فولدر…")) -> QLineEdit:
     """A folder icon inside the field opens the chooser: no separate button beside it."""
     act = edit.addAction(glyph_icon(ICON_FOLDER, 18, c["muted"]), QLineEdit.ActionPosition.TrailingPosition)
     act.setToolTip(tip)
@@ -384,6 +387,11 @@ class Segmented(QFrame):
             self.group.addButton(b)
             self.buttons[key] = b
             lay.addWidget(b)
+            # The chosen answer is drawn bolder, so it needs the room of its bold text from the start.
+            b.ensurePolished()
+            bold = QFont(b.font())
+            bold.setWeight(QFont.Weight.DemiBold)
+            b.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(text) + 38)
         self.set(value or options[0][0])
         self.group.buttonClicked.connect(lambda _b: self.changed.emit(self.value()))
 
@@ -425,7 +433,7 @@ class Choice(QFrame):
         return self.seg.value()
 
     def refresh(self, note: str | None = None) -> None:
-        self.result.setText("← " + (note or self.outcome[self.value()]))
+        self.result.setText(("← " if lang.RTL else "→ ") + (note or self.outcome[self.value()]))
         if self.extra is not None:
             self.extra.setVisible(self.value() in self.extra_for)
 
@@ -507,26 +515,26 @@ class FieldError(QLabel):
         self.edit.style().polish(self.edit)
 
 
-def folder_or_fail(error: FieldError, what: str = "الفولدر"):
+def folder_or_fail(error: FieldError, what: str = T("الفولدر")):
     """The folder typed in the input, or None after marking the input red."""
     text = error.edit.text().strip().strip('"')
     if not text:
-        error.fail(f"الخانة دي فاضية. اكتب مسار {what} أو دوس «اختيار…».")
+        error.fail(T("الخانة دي فاضية. اكتب مسار {0} أو دوس «اختيار…».").format(what))
         return None
     path = Path(text)
     try:
         if not path.exists():
-            error.fail(f"مفيش فولدر بالمسار ده. اتأكد إنه مكتوب صح، وإن الهارد أو الفلاشة متوصلة.")
+            error.fail(T("مفيش فولدر بالمسار ده. اتأكد إنه مكتوب صح، وإن الهارد أو الفلاشة متوصلة.").format())
             return None
         if not path.is_dir():
-            error.fail("ده ملف مش فولدر. اختار الفولدر اللي فيه الصور.")
+            error.fail(T("ده ملف مش فولدر. اختار الفولدر اللي فيه الصور."))
             return None
         next(path.iterdir(), None)
     except PermissionError:
-        error.fail("ويندوز مانع البرنامج يفتح الفولدر ده. جرّب فولدر تاني أو غيّر صلاحياته.")
+        error.fail(T("ويندوز مانع البرنامج يفتح الفولدر ده. جرّب فولدر تاني أو غيّر صلاحياته."))
         return None
     except OSError:
-        error.fail("المسار ده مش صالح. اتأكد من كتابته.")
+        error.fail(T("المسار ده مش صالح. اتأكد من كتابته."))
         return None
     error.clear()
     return path
@@ -536,31 +544,31 @@ def explain(tb: str) -> str:
     """Turn a traceback into one sentence a person can act on."""
     last = tb.strip().splitlines()[-1] if tb.strip() else ""
     if "Could not download" in tb:
-        return ("تحميل موديل فهم الصور ما كملش لأن الاتصال بالنت بيقطع. اتأكد من النت واضغط تاني: "
-                "التحميل هيكمّل من مكان ما وقف.")
+        return (T("تحميل موديل فهم الصور ما كملش لأن الاتصال بالنت بيقطع. اتأكد من النت واضغط تاني: "
+                "التحميل هيكمّل من مكان ما وقف."))
     if "arrived damaged" in tb:
-        return "ملف الموديل نزل تالف. اضغط تاني وهيتحمّل من جديد."
+        return T("ملف الموديل نزل تالف. اضغط تاني وهيتحمّل من جديد.")
     if "PermissionError" in tb or "WinError 32" in tb or "WinError 5" in tb:
-        return ("فيه ملف مفتوح في برنامج تاني أو ويندوز مانع الوصول له. "
-                "اقفل أي برنامج فاتح الصور (عارض الصور، OneDrive، برنامج تاني بينسخ) وجرّب تاني.")
+        return (T("فيه ملف مفتوح في برنامج تاني أو ويندوز مانع الوصول له. "
+                "اقفل أي برنامج فاتح الصور (عارض الصور، OneDrive، برنامج تاني بينسخ) وجرّب تاني."))
     if "WinError 112" in tb or "No space left" in tb:
-        return "المساحة خلصت على الهارد اللي فيه فولدر الناتج. فضّي مساحة أو اختار «نقل» بدل «نسخ»."
+        return T("المساحة خلصت على الهارد اللي فيه فولدر الناتج. فضّي مساحة أو اختار «نقل» بدل «نسخ».")
     if "FileNotFoundError" in tb or "WinError 3" in tb or "WinError 2" in tb:
-        return "فيه ملف أو فولدر اختفى أثناء الشغل (اتنقل أو اتمسح أو الهارد اتفصل). اعمل التحليل من جديد."
+        return T("فيه ملف أو فولدر اختفى أثناء الشغل (اتنقل أو اتمسح أو الهارد اتفصل). اعمل التحليل من جديد.")
     if "MemoryError" in tb:
-        return "الذاكرة مش مكفية. اقفل برامج تانية وجرّب تاني."
+        return T("الذاكرة مش مكفية. اقفل برامج تانية وجرّب تاني.")
     if "onnx" in tb.lower() and ("NoSuchFile" in tb or "not exist" in tb.lower()):
-        return "ملفات الموديلات (organizer/models) ناقصة. نزّل المشروع كامل من جديد."
-    return "حصل خطأ غير متوقع: " + last
+        return T("ملفات الموديلات (organizer/models) ناقصة. نزّل المشروع كامل من جديد.")
+    return T("حصل خطأ غير متوقع: ") + last
 
 
 def show_failure(parent: QWidget, tb: str, doing: str = "") -> None:
     """One readable sentence up front; the technical text is behind "Show Details"."""
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
-    box.setWindowTitle("العملية ما كملتش")
+    box.setWindowTitle(T("العملية ما كملتش"))
     box.setText((doing + "\n\n" if doing else "") + explain(tb))
-    box.setInformativeText("ملفاتك سليمة: أي ملف ما اتنقلش لسه في مكانه، واللي اتنقل متسجل وتقدر ترجّعه من «تراجع».")
+    box.setInformativeText(T("ملفاتك سليمة: أي ملف ما اتنقلش لسه في مكانه، واللي اتنقل متسجل وتقدر ترجّعه من «تراجع»."))
     box.setDetailedText(tb)
     box.exec()
 
@@ -574,7 +582,7 @@ def remember_split(split, key: str, default: list[int]) -> None:
 
 
 def thumb_slider(grid: QListWidget, key: str, default: int, text_height: int = 44,
-                 text: str = "حجم الصور") -> QWidget:
+                 text: str = T("حجم الصور")) -> QWidget:
     """A "thumbnail size" slider bound to an icon-mode list; remembers its value."""
     def resize(size: int) -> None:
         grid.setIconSize(QSize(size, size))
@@ -684,23 +692,23 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
     n = f" ({len(paths)})" if len(paths) > 1 else ""
     acts = {}
     if clicked is not None:
-        acts[menu.addAction("فتح")] = lambda: open_file(clicked)
-        acts[menu.addAction("فتح بـ…")] = lambda: open_with(clicked)
-        acts[menu.addAction("اعرضه في فولدره")] = lambda: show_in_folder(clicked)
+        acts[menu.addAction(T("فتح"))] = lambda: open_file(clicked)
+        acts[menu.addAction(T("فتح بـ…"))] = lambda: open_with(clicked)
+        acts[menu.addAction(T("اعرضه في فولدره"))] = lambda: show_in_folder(clicked)
         menu.addSeparator()
     if paths:
-        acts[menu.addAction(f"نسخ{n}{GAP}\tCtrl+C")] = lambda: files_to_clipboard(paths)
+        acts[menu.addAction(T("نسخ{0}{1}\tCtrl+C").format(n, GAP))] = lambda: files_to_clipboard(paths)
         if allow_cut:
-            acts[menu.addAction(f"قص{n}{GAP}\tCtrl+X")] = lambda: files_to_clipboard(paths, cut=True)
-        acts[menu.addAction(f"نسخ العنوان{n}{GAP}\tCtrl+Shift+C")] = lambda: paths_to_clipboard(paths)
+            acts[menu.addAction(T("قص{0}{1}\tCtrl+X").format(n, GAP))] = lambda: files_to_clipboard(paths, cut=True)
+        acts[menu.addAction(T("نسخ العنوان{0}{1}\tCtrl+Shift+C").format(n, GAP))] = lambda: paths_to_clipboard(paths)
         if delete:
             menu.addSeparator()
-            acts[menu.addAction(f"حذف{n}{GAP}\tDel")] = lambda: delete(paths)
+            acts[menu.addAction(T("حذف{0}{1}\tDel").format(n, GAP))] = lambda: delete(paths)
     if select_all:
         menu.addSeparator()
-        acts[menu.addAction(f"تحديد الكل{GAP}\tCtrl+A")] = select_all
+        acts[menu.addAction(T("تحديد الكل{0}\tCtrl+A").format(GAP))] = select_all
     if deselect and paths:
-        acts[menu.addAction(f"إلغاء التحديد{GAP}\tEsc")] = deselect
+        acts[menu.addAction(T("إلغاء التحديد{0}\tEsc").format(GAP))] = deselect
     acts.update(own)
     if not acts:
         return
@@ -802,7 +810,7 @@ class SelectionCount(QLabel):
         count = len(self.view.selectedItems())
         self.setVisible(count >= self.least)
         if count >= self.least:
-            self.setText(f"{count} محدد")
+            self.setText(T("{0} محدد").format(count))
             self.adjustSize()
             self.place()
 
@@ -983,7 +991,7 @@ class PhotoGrid(HintList):
         drag.exec(Qt.DropAction.MoveAction)
         self.itemDoubleClicked.connect(self._open)
         easy_deselect(self)
-        self.hint = "الصور هتظهر هنا"
+        self.hint = T("الصور هتظهر هنا")
 
     def _path(self, item) -> Path | None:
         got = self.path_of(item) if item is not None else None

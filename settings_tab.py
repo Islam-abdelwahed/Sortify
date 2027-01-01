@@ -1,6 +1,9 @@
 """The settings page: look, the picture-understanding model, saved data."""
 from __future__ import annotations
 
+import lang
+from lang import T
+
 import json
 import shutil
 from pathlib import Path
@@ -16,13 +19,13 @@ from organizer import clean, faces, scan, vision
 
 # what the program keeps on disk to avoid redoing work: (title, what it is for, paths)
 STORES = [
-    ("الصور المصغّرة", "نسخ صغيرة من الصور بتتعرض في البرنامج.", [faces.THUMB_DIR]),
-    ("نتايج قراءة الوشوش", "عدد الأشخاص وبصمة الوش في كل صورة.", [faces.CACHE_FILE]),
-    ("تواريخ الصور", "تاريخ ومكان التصوير اللي اتقرا من كل ملف.", [scan.DATE_CACHE]),
-    ("نتايج الجرد", "وضوح كل صورة وبصمتها للمقارنة.", [clean.CACHE_FILE]),
-    ("بيانات البحث والطبيعة", "اللي الموديل فهمه من كل صورة.", [vision.VEC_FILE, vision.IDS_FILE]),
+    (T("الصور المصغّرة"), T("نسخ صغيرة من الصور بتتعرض في البرنامج."), [faces.THUMB_DIR]),
+    (T("نتايج قراءة الوشوش"), T("عدد الأشخاص وبصمة الوش في كل صورة."), [faces.CACHE_FILE]),
+    (T("تواريخ الصور"), T("تاريخ ومكان التصوير اللي اتقرا من كل ملف."), [scan.DATE_CACHE]),
+    (T("نتايج الجرد"), T("وضوح كل صورة وبصمتها للمقارنة."), [clean.CACHE_FILE]),
+    (T("بيانات البحث والطبيعة"), T("اللي الموديل فهمه من كل صورة."), [vision.VEC_FILE, vision.IDS_FILE]),
 ]
-UI_KEYS_KEPT = ("theme", "import_dest", "delete_to", "sort_answers", "last_sort_dest")  # "reset the layout" leaves these alone
+UI_KEYS_KEPT = ("theme", "lang", "import_dest", "delete_to", "sort_answers", "last_sort_dest")  # "reset the layout" leaves these alone
 
 
 def size_of(path: Path) -> tuple[int, int]:
@@ -41,7 +44,7 @@ def size_of(path: Path) -> tuple[int, int]:
 
 
 def mb(n: int) -> str:
-    return f"{n / 1048576:.0f} ميجا" if n >= 1048576 else (f"{n / 1024:.0f} كيلو" if n else "فاضي")
+    return T("{0:.0f} ميجا").format(n / 1048576) if n >= 1048576 else (T("{0:.0f} كيلو").format(n / 1024) if n else T("فاضي"))
 
 
 class SettingsTab(QWidget):
@@ -52,7 +55,7 @@ class SettingsTab(QWidget):
         self.Task = task_class
         self.task = None
         outer = ui.page_layout(self)
-        outer.addWidget(ui.header("الإعدادات", "شكل البرنامج، والحاجات اللي بيحفظها على جهازك. صورك نفسها مش بتتلمس من هنا."))
+        outer.addWidget(ui.header(T("الإعدادات"), T("شكل البرنامج، والحاجات اللي بيحفظها على جهازك. صورك نفسها مش بتتلمس من هنا.")))
 
         body = QWidget()
         body.setObjectName("plain")
@@ -61,16 +64,23 @@ class SettingsTab(QWidget):
         lay.setSpacing(14)
 
         # ---- look
+        waits = T("هتتغيّر أول ما تقفل البرنامج وتفتحه تاني.")
+        self.q_lang = ui.Choice(
+            T("اللغة"), list(lang.LANGS.items()),
+            {code: T("لغة كل صفحات البرنامج.") if code == lang.current else waits for code in lang.LANGS},
+            value=lang.current)
+        self.q_lang.changed.connect(lambda: ui.save_setting("lang", self.q_lang.value()))
+        lay.addWidget(self.q_lang)
         self.q_theme = ui.Choice(
-            "شكل البرنامج", [("light", "فاتح"), ("dark", "غامق")],
-            {"light": "خلفية فاتحة، أريح في النور.", "dark": "خلفية غامقة، أريح بالليل."}, value=ui.mode)
+            T("شكل البرنامج"), [("light", T("فاتح")), ("dark", T("غامق"))],
+            {"light": T("خلفية فاتحة، أريح في النور."), "dark": T("خلفية غامقة، أريح بالليل.")}, value=ui.mode)
         self.q_theme.changed.connect(lambda: self.theme_wanted.emit(self.q_theme.value()))
         lay.addWidget(self.q_theme)
         self.q_delete = ui.Choice(
-            "الصور اللي بتحذفها", [("recycle", "سلة ويندوز"), ("app", "سلة البرنامج")],
-            {"recycle": "الصورة بتروح لسلة محذوفات ويندوز على طول، وترجّعها من هناك زي أي ملف.",
-             "app": "الصورة بتستنى في صفحة «المحذوفات» جوه البرنامج لحد ما ترجّعها أو تبعتها لسلة ويندوز. "
-                    "بتفضل على نفس الهارد في فولدر «_sortify_trash» جنب مكانها، فالمساحة مش بتفضى غير لما تبعتها."},
+            T("الصور اللي بتحذفها"), [("recycle", T("سلة ويندوز")), ("app", T("سلة البرنامج"))],
+            {"recycle": T("الصورة بتروح لسلة محذوفات ويندوز على طول، وترجّعها من هناك زي أي ملف."),
+             "app": T("الصورة بتستنى في صفحة «المحذوفات» جوه البرنامج لحد ما ترجّعها أو تبعتها لسلة ويندوز. "
+                    "بتفضل على نفس الهارد في فولدر «_sortify_trash» جنب مكانها، فالمساحة مش بتفضى غير لما تبعتها.")},
             value="app" if ui.load_settings().get("delete_to") == "app" else "recycle")
         self.q_delete.changed.connect(lambda: ui.save_setting("delete_to", self.q_delete.value()))
         lay.addWidget(self.q_delete)
@@ -80,9 +90,9 @@ class SettingsTab(QWidget):
         self.model_text = ui.label("", "status")
         self.b_get = ui.kind(QPushButton(""), "primary")
         self.b_get.clicked.connect(self.get_model)
-        self.b_drop = ui.kind(QPushButton("امسح الموديل من الجهاز"), "quiet")
+        self.b_drop = ui.kind(QPushButton(T("امسح الموديل من الجهاز")), "quiet")
         self.b_drop.clicked.connect(self.drop_model)
-        self.b_stop = ui.kind(QPushButton("إيقاف"), "quiet")
+        self.b_stop = ui.kind(QPushButton(T("إيقاف")), "quiet")
         self.b_stop.clicked.connect(lambda: self.task and self.task.cancel())
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
@@ -91,9 +101,9 @@ class SettingsTab(QWidget):
             row.addWidget(w)
         row.addStretch(1)
         lay.addWidget(ui.card(
-            ui.label("ده اللي بيخلّي البرنامج يفهم محتوى الصورة: بيفصل صور الطبيعة والمباني في الترتيب، وبيشغّل «بحث بالكلام». "
-                     "بيتحمّل مرة واحدة من النت وبعدها بيشتغل من غير نت، وصورك ما بتطلعش من جهازك."),
-            self.model_text, row, self.bar, title="موديل فهم الصور"))
+            ui.label(T("ده اللي بيخلّي البرنامج يفهم محتوى الصورة: بيفصل صور الطبيعة والمباني في الترتيب، وبيشغّل «بحث بالكلام». "
+                     "بيتحمّل مرة واحدة من النت وبعدها بيشتغل من غير نت، وصورك ما بتطلعش من جهازك.")),
+            self.model_text, row, self.bar, title=T("موديل فهم الصور")))
 
         # ---- saved data
         self.store_rows = []
@@ -104,7 +114,7 @@ class SettingsTab(QWidget):
             name.setMinimumWidth(150)
             size = ui.label("…", "status", wrap=False)
             size.setMinimumWidth(170)
-            b = ui.kind(QPushButton("امسح"), "quiet")
+            b = ui.kind(QPushButton(T("امسح")), "quiet")
             b.clicked.connect(lambda _=False, t=title, p=paths: self.clear_store(t, p))
             line.addWidget(name)
             line.addWidget(size)
@@ -112,30 +122,30 @@ class SettingsTab(QWidget):
             line.addWidget(b)
             rows.append(line)
             self.store_rows.append((paths, size, b))
-        self.b_clear_all = ui.kind(QPushButton("امسح الأربعة"), "quiet")
+        self.b_clear_all = ui.kind(QPushButton(T("امسح الأربعة")), "quiet")
         self.b_clear_all.clicked.connect(
-            lambda: self.clear_store("كل البيانات المحفوظة", [p for _t, _w, ps in STORES for p in ps]))
-        self.b_open = ui.kind(QPushButton("افتح فولدر البيانات"), "quiet")
+            lambda: self.clear_store(T("كل البيانات المحفوظة"), [p for _t, _w, ps in STORES for p in ps]))
+        self.b_open = ui.kind(QPushButton(T("افتح فولدر البيانات")), "quiet")
         self.b_open.clicked.connect(lambda: ui.open_file(faces.CACHE_DIR))
         tail = QHBoxLayout()
         tail.addWidget(self.b_clear_all)
         tail.addWidget(self.b_open)
         tail.addStretch(1)
         lay.addWidget(ui.card(
-            ui.label("البرنامج بيحفظ نتايج التحليل عشان ما يعيدهاش كل مرة. مسحها ما بيمسحش أي صورة من صورك: "
-                     "بس التحليل الجاي هياخد وقت زي أول مرة. الأشخاص اللي البرنامج حافظهم بيتمسحوا من صفحة «الأشخاص»، ووشّك المحدد من الكارت اللي فوق."),
-            *rows, tail, title="البيانات المحفوظة"))
+            ui.label(T("البرنامج بيحفظ نتايج التحليل عشان ما يعيدهاش كل مرة. مسحها ما بيمسحش أي صورة من صورك: "
+                     "بس التحليل الجاي هياخد وقت زي أول مرة. الأشخاص اللي البرنامج حافظهم بيتمسحوا من صفحة «الأشخاص»، ووشّك المحدد من الكارت اللي فوق.")),
+            *rows, tail, title=T("البيانات المحفوظة")))
 
         # ---- layout
-        self.b_reset = QPushButton("رجّع الأحجام للأصل")
+        self.b_reset = QPushButton(T("رجّع الأحجام للأصل"))
         self.b_reset.clicked.connect(self.reset_layout)
         self.reset_note = ui.label("", "status")
         line = QHBoxLayout()
         line.addWidget(self.b_reset)
         line.addWidget(self.reset_note, 1)
         lay.addWidget(ui.card(
-            ui.label("حجم النافذة، عرض اللوحات، وحجم الصور المصغّرة في كل صفحة بيتحفظوا زي ما سيبتهم."),
-            line, title="ترتيب الشاشة"))
+            ui.label(T("حجم النافذة، عرض اللوحات، وحجم الصور المصغّرة في كل صفحة بيتحفظوا زي ما سيبتهم.")),
+            line, title=T("ترتيب الشاشة")))
         lay.addStretch(1)
 
         scroll = QScrollArea()
@@ -166,16 +176,16 @@ class SettingsTab(QWidget):
                 size, n = size_of(p)
                 total, count = total + size, count + n
             folder = any(p.is_dir() for p in paths)
-            label.setText(mb(total) + (f" ({count} صورة)" if folder and count else ""))
+            label.setText(mb(total) + (T(" ({0} صورة)").format(count) if folder and count else ""))
             button.setEnabled(total > 0 and not self.busy)
 
     def show_model(self):
         have_img, have_txt = vision.ready("images"), vision.ready("text")
         left = vision.missing_bytes()
-        img = "متحمّل ✓" if have_img else "مش متحمّل"
-        txt = "متحمّل ✓" if have_txt else "مش متحمّل"
-        self.model_text.setText(f"جزء الصور (للترتيب والبحث): {img}.   جزء الكلام (للبحث بس): {txt}.")
-        self.b_get.setText(f"حمّل الناقص ({mb(left)})")
+        img = T("متحمّل ✓") if have_img else T("مش متحمّل")
+        txt = T("متحمّل ✓") if have_txt else T("مش متحمّل")
+        self.model_text.setText(T("جزء الصور (للترتيب والبحث): {0}.   جزء الكلام (للبحث بس): {1}.").format(img, txt))
+        self.b_get.setText(T("حمّل الناقص ({0})").format(mb(left)))
         self.b_get.setVisible(bool(left))
         self.b_get.setEnabled(not self.busy)
         self.b_drop.setEnabled((have_img or have_txt or vision.MODEL_DIR.exists()) and not self.busy)
@@ -198,7 +208,7 @@ class SettingsTab(QWidget):
         def finished(ok):
             self.set_busy(False)
             if not ok:
-                self.model_text.setText(self.model_text.text() + "  اتوقف؛ اللي نزل محفوظ وهيكمّل من مكانه.")
+                self.model_text.setText(self.model_text.text() + T("  اتوقف؛ اللي نزل محفوظ وهيكمّل من مكانه."))
 
         def failed(tb):
             self.set_busy(False)
@@ -207,7 +217,7 @@ class SettingsTab(QWidget):
         def moved(_text, done, total):
             self.bar.setRange(0, max(total, 1))
             self.bar.setValue(done)
-            self.model_text.setText(f"بيتحمّل…  {done} / {total} ميجا")
+            self.model_text.setText(T("بيتحمّل…  {0} / {1} ميجا").format(done, total))
 
         self.task = self.Task(work)
         self.task.progress.connect(moved)
@@ -219,9 +229,8 @@ class SettingsTab(QWidget):
     def drop_model(self):
         size, _n = size_of(vision.MODEL_DIR)
         ok = QMessageBox.question(
-            self, "مسح الموديل",
-            f"هيتمسح موديل فهم الصور من الجهاز ({mb(size)}).\n\nفصل الطبيعة والبحث بالكلام هيقفوا لحد ما تحمّله تاني من النت. "
-            "صورك ونتايج التحليل المحفوظة مش هتتأثر. نكمل؟")
+            self, T("مسح الموديل"),
+            T("هيتمسح موديل فهم الصور من الجهاز ({0}).\n\nفصل الطبيعة والبحث بالكلام هيقفوا لحد ما تحمّله تاني من النت. صورك ونتايج التحليل المحفوظة مش هتتأثر. نكمل؟").format(mb(size)))
         if ok != QMessageBox.StandardButton.Yes:
             return
         vision.unload()
@@ -231,8 +240,8 @@ class SettingsTab(QWidget):
     def clear_store(self, title: str, paths: list[Path]):
         total = sum(size_of(p)[0] for p in paths)
         ok = QMessageBox.question(
-            self, "مسح بيانات محفوظة",
-            f"هيتمسح: {title} ({mb(total)}).\n\nصورك نفسها مش هتتلمس. التحليل الجاي للفولدرات هياخد وقت زي أول مرة. نكمل؟")
+            self, T("مسح بيانات محفوظة"),
+            T("هيتمسح: {0} ({1}).\n\nصورك نفسها مش هتتلمس. التحليل الجاي للفولدرات هياخد وقت زي أول مرة. نكمل؟").format(title, mb(total)))
         if ok != QMessageBox.StandardButton.Yes:
             return
         for p in paths:
@@ -247,7 +256,7 @@ class SettingsTab(QWidget):
         ui.UI_DIR.mkdir(parents=True, exist_ok=True)
         ui.SETTINGS.write_text(json.dumps(data), "utf-8")
         self.was_reset = True
-        self.reset_note.setText("اتعمل. هتشوف الأحجام الأصلية أول ما تقفل البرنامج وتفتحه.")
+        self.reset_note.setText(T("اتعمل. هتشوف الأحجام الأصلية أول ما تقفل البرنامج وتفتحه."))
 
     def stop(self):
         if self.task and self.task.isRunning():

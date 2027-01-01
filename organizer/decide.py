@@ -5,6 +5,8 @@ the dates, faces, and scene scores. A setting the user fixed stays as chosen.
 """
 from __future__ import annotations
 
+from lang import T
+
 import math
 
 from .faces import count_people, main_print, owner_print
@@ -104,34 +106,34 @@ def decide(assets: list[Asset], faces: dict, scenes: dict, choices: dict, spins:
 
     if choices.get("library") == "auto":
         resolved["library"] = "add" if library_sorted else "fresh"
-        notes.append("المكتبة: " + ("كمّل عليها" if library_sorted else "فولدر جديد"))
+        notes.append(T("المكتبة: ") + (T("كمّل عليها") if library_sorted else T("فولدر جديد")))
 
     if choices.get("events") == "auto":
         resolved["events"] = "on" if len(media) >= 6 else "off"
-        notes.append("الخروجات: " + ("فولدر لكل خروجة" if resolved["events"] == "on" else "من غير خروجات"))
+        notes.append(T("الخروجات: ") + (T("فولدر لكل خروجة") if resolved["events"] == "on" else T("من غير خروجات")))
 
     events_on = resolved.get("events") == "on"
     if choices.get("smart") == "auto":
         resolved["smart"] = "on" if events_on and (undated >= 3 or received >= 3 or people_shots >= 6) else "off"
         if not events_on:
             resolved["smart"] = "off"
-        notes.append("التجميع الأذكى: " + ("شغّال" if resolved["smart"] == "on" else "الوقت بس"))
+        notes.append(T("التجميع الأذكى: ") + (T("شغّال") if resolved["smart"] == "on" else T("الوقت بس")))
 
     if choices.get("place") == "auto":
         resolved["place"] = "on" if events_on and gps >= 3 else "off"
-        notes.append("اسم الخروجة: " + ("التاريخ والمكان" if resolved["place"] == "on" else "التاريخ بس"))
+        notes.append(T("اسم الخروجة: ") + (T("التاريخ والمكان") if resolved["place"] == "on" else T("التاريخ بس")))
 
     if choices.get("received") == "auto":
         resolved["received"] = "on" if received >= 8 and received / total >= 0.12 else "off"
-        notes.append("الصور المستلمة: " + ("فولدر لوحدها" if resolved["received"] == "on" else "مع الباقي"))
+        notes.append(T("الصور المستلمة: ") + (T("فولدر لوحدها") if resolved["received"] == "on" else T("مع الباقي")))
 
     if choices.get("selfies") == "auto":
         resolved["selfies"] = "on" if selfies >= 8 else "off"
-        notes.append("السيلفي: " + ("فولدر لوحده" if resolved["selfies"] == "on" else "زي باقي الصور"))
+        notes.append(T("السيلفي: ") + (T("فولدر لوحده") if resolved["selfies"] == "on" else T("زي باقي الصور")))
 
     if choices.get("people") == "auto":
         resolved["people"] = "on" if people_shots >= 3 else "off"
-        notes.append("صور الناس: " + ("مقسومة بعدد الأشخاص" if resolved["people"] == "on" else "من غير تقسيم"))
+        notes.append(T("صور الناس: ") + (T("مقسومة بعدد الأشخاص") if resolved["people"] == "on" else T("من غير تقسيم")))
 
     people_on = resolved.get("people") == "on"
     if choices.get("me") == "auto":
@@ -139,11 +141,11 @@ def decide(assets: list[Asset], faces: dict, scenes: dict, choices: dict, spins:
             resolved["me"] = "on"
         else:
             resolved["me"] = "off"
-        notes.append("صورك لوحدك: " + ("فولدر Me" if resolved["me"] == "on" else "مع صور الشخص الواحد"))
+        notes.append(T("صورك لوحدك: ") + (T("فولدر Me") if resolved["me"] == "on" else T("مع صور الشخص الواحد")))
 
     if choices.get("nature") == "auto":
         resolved["nature"] = "on" if scene_ready and clear_nature >= 4 else "off"
-        notes.append("الطبيعة: " + ("فولدر Nature" if resolved["nature"] == "on" else "مع Other"))
+        notes.append(T("الطبيعة: ") + (T("فولدر Nature") if resolved["nature"] == "on" else T("مع Other")))
 
     nature_on = resolved.get("nature") == "on"
     if choices.get("buildings") == "auto":
@@ -153,12 +155,12 @@ def decide(assets: list[Asset], faces: dict, scenes: dict, choices: dict, spins:
             resolved["buildings"] = "nature"
         else:
             resolved["buildings"] = "other"
-        notes.append({"own": "المباني: فولدر لوحدها", "nature": "المباني: مع الطبيعة",
-                      "other": "المباني: مع Other"}[resolved["buildings"]])
+        notes.append({"own": T("المباني: فولدر لوحدها"), "nature": T("المباني: مع الطبيعة"),
+                      "other": T("المباني: مع Other")}[resolved["buildings"]])
 
     if choices.get("videos") == "auto":
         resolved["videos"] = "on" if videos >= 3 else "off"
-        notes.append("الفيديو: " + ("فولدر Videos" if resolved["videos"] == "on" else "زي الصور"))
+        notes.append(T("الفيديو: ") + (T("فولدر Videos") if resolved["videos"] == "on" else T("زي الصور")))
 
     # The file-date question is never answered here: changing the times Windows shows is a change to
     # the user's files, so it stays their own choice.
@@ -172,14 +174,13 @@ def decide(assets: list[Asset], faces: dict, scenes: dict, choices: dict, spins:
     if choices.get("events") == "auto" and resolved.get("events") == "on":
         numbers.update(choose_event_rules(assets))
         notes.append(
-            f"حد الخروجة من فواصل الوقت في الفولدر: {numbers['event_min']} صور، "
-            f"{numbers['event_span']} دقيقة، وفاصل {numbers['event_gap']} دقيقة"
+            T("حد الخروجة من فواصل الوقت في الفولدر: {0} صور، {1} دقيقة، وفاصل {2} دقيقة").format(numbers['event_min'], numbers['event_span'], numbers['event_gap'])
         )
     if choices.get("nature") == "auto" and resolved.get("nature") == "on":
         numbers["nature_min"] = 55 if clear_nature >= 12 else 65
-        notes.append(f"حد الطبيعة: {numbers['nature_min']}%")
+        notes.append(T("حد الطبيعة: {0}%").format(numbers['nature_min']))
 
     note = ""
     if notes:
-        note = "التطبيق اختار: " + "، ".join(notes) + "."
+        note = T("التطبيق اختار: ") + T("، ").join(notes) + "."
     return {"choices": resolved, "numbers": numbers, "note": note}
