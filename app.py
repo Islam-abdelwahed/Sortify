@@ -12,8 +12,8 @@ import sys
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QIcon, QPixmap
+from PySide6.QtCore import QEvent, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
@@ -27,6 +27,7 @@ from find_page import FindPage
 from home_page import PAID_PAGES, HomePage, TopBar
 from settings_tab import SettingsTab
 import app_log
+import welcome
 import lang
 import thumbs
 import licence
@@ -434,6 +435,7 @@ class MainWindow(QMainWindow):
         self.go(0)
         if licence.due():
             QTimer.singleShot(0, self.check_licence)
+        QTimer.singleShot(0, self.greet)
         ui.tidy_spins(self)
         saved = ui.load_settings().get("window")
         if saved:
@@ -618,6 +620,25 @@ class MainWindow(QMainWindow):
         """What the program may do has changed: the locks follow, and so does the plan."""
         self.home.refresh()
         self.settings_changed()
+        self.greet()
+
+    def greet(self):
+        """Open the welcome window when one is owed: on the first run, and when the trial ends."""
+        which = welcome.due()
+        if which is None or getattr(self, "welcome_box", None) is not None:
+            return
+        ui.save_setting(which, True)
+        if which == welcome.FIRST and not licence.state().full and licence.state().known:
+            ui.save_setting(welcome.ENDED, True)  # a first run after the trial: one window says both
+        self.welcome_box = welcome.Welcome(self, self.subscribe, ended=which == welcome.ENDED)
+        self.welcome_box.finished.connect(lambda _: setattr(self, "welcome_box", None))
+        self.welcome_box.open()  # not exec: the window behind keeps working
+
+    def subscribe(self):
+        """The shop's page when there is one, and the page where a bought key is typed."""
+        if licence.BUY_URL:
+            QDesktopServices.openUrl(QUrl(licence.BUY_URL))
+        self.open("licence")
 
     def check_licence(self):
         """Ask the licence server in the background. No answer changes nothing."""

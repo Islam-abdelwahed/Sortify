@@ -4,6 +4,44 @@ A text with {0} {1} in it is a template; its English must hold the same values.
 `python lang.py` lists the texts that are missing here.
 """
 EN = {
+    "التجربة خلصت":
+        "The trial has ended",
+    "أهلًا بيك في Sortify":
+        "Welcome to Sortify",
+    "البرنامج لسه شغّال بالنسخة المجانية، وصورك وكل اللي رتّبته زي ما هو.":
+        "The program still works as the free version, and your photos and everything you sorted are as they were.",
+    "بيرتّب صورك ويفرزها على جهازك. ولا صورة بتطلع منه.":
+        "It sorts and sifts your photos on your computer. No photo leaves it.",
+    "أول {0} أيام كل المميزات مفتوحة من غير مفتاح ومن غير بيانات دفع.":
+        "For the first {0} days every feature is open, with no key and no payment details.",
+    "تجربة كاملة: {0} أيام":
+        "Full trial: {0} days",
+    "بتبدأ أول ما البرنامج يتصل بالنت مرة.":
+        "It starts once the program connects to the internet.",
+    "شغّال دايمًا، من غير اشتراك":
+        "Always works, with no subscription",
+    "محتاج النسخة الكاملة":
+        "Needs the full version",
+    "بعد التجربة محتاج النسخة الكاملة":
+        "Needs the full version after the trial",
+    "النسخة الكاملة اشتراك سنوي أو شراء مرة واحدة. المفتاح بيشتغل على {0} أجهزة.":
+        "The full version is a yearly subscription or a one-time purchase. A key works on {0} devices.",
+    "ابدأ":
+        "Start",
+    "اشترك":
+        "Subscribe",
+    "كمّل بالنسخة المجانية":
+        "Go on with the free version",
+    "ابدأ التجربة":
+        "Start the trial",
+    "اشترك دلوقتي":
+        "Subscribe now",
+    "ترتيب وتقسيم بالسنين والخروجات وعدد الأشخاص":
+        "Sorting into years, outings and number of people",
+    "جرد وتنضيف المكرر والمهزوز":
+        "Finding duplicates and shaky photos",
+    "استيراد من التليفون":
+        "Importing from a phone",
     "إلغاء التحديد":
         "Clear the selection",
     "اللغة":

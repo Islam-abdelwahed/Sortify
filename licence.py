@@ -40,6 +40,8 @@ PUBLIC_KEY = ""  # base64 of the server's Ed25519 public key
 BUY_URL = ""  # the page that sells the plans; its link is hidden while this is empty
 FILE = CACHE_DIR / "licence.json"
 TIMEOUT = 8  # seconds
+TRIAL_DAYS = 7  # what the server gives a new device; said in the welcome window before it answers
+DEVICES = 2  # devices one key works on, as the server enforces it
 RECHECK_AFTER = 24 * 3600  # ask the server again once the permit is this old
 CLOCK_SLACK = 24 * 3600  # a clock may be this far off before it counts as turned back
 
