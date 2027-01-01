@@ -24,6 +24,7 @@ from clean_tab import CleanTab
 from people_tab import PeopleTab
 from search_tab import SearchTab
 from settings_tab import SettingsTab
+import recent
 from memory_page import MemoryPage
 from trash_page import TrashPage, ask_delete
 from backup_tab import BackupTab
@@ -773,8 +774,16 @@ class MainWindow(QMainWindow):
                 return
             self.assets, self.face_data, self.scene_data = assets, found, scenes
             self.library, self.already, self.analyzed_lib = lib, already, lib_root
-            if self.analyzed_src != self.src.text().strip():
+            new_folder = self.analyzed_src != self.src.text().strip()
+            if new_folder:
                 self.places.clear()
+            if new_folder or not (self.rejected or self.event_names or self.places):
+                # a folder analysed before comes back with what was decided about it then
+                saved = recent.find(self.src.text().strip(), self.dst.text().strip().strip('"'))
+                if saved:
+                    self.rejected = set(saved.get("rejected") or [])
+                    self.event_names = dict(saved.get("names") or {})
+                    self.places = dict(saved.get("places") or {})
             self.analyzed_src = self.src.text().strip()
             if auto:
                 self.choose_settings()
@@ -887,6 +896,13 @@ class MainWindow(QMainWindow):
             f"منهم {accepted} خروجة من {len(self.events)} مقترحة. شيل علامة الصح من أي واحدة مش خروجة، "
             f"وكليك يمين لتسميتها. مفيش حاجة اتنقلت لسه." + self.library_note(opts))
         self.b_apply.setEnabled(True)
+        self.remember_sort()
+
+    def remember_sort(self):
+        """Keep this analysis on the list of recent sorts, with the decisions made so far."""
+        if self.assets and self.analyzed_src:
+            recent.remember(self.analyzed_src, self.dst.text().strip().strip('"'), len(self.items), self.rejected,
+                            self.event_names, self.places)
 
     def library_note(self, opts) -> str:
         if opts.library is None:
@@ -1021,6 +1037,7 @@ class MainWindow(QMainWindow):
             self.places.pop(path, None)
         else:
             self.choose_place(path)
+        self.remember_sort()
         QTimer.singleShot(0, self.show_places)  # not while the clicked button is still handling its click
 
     def choose_place(self, path: str):
@@ -1113,6 +1130,8 @@ class MainWindow(QMainWindow):
                                       cancelled=cancelled, places=places, fix_dates=fix_dates)
 
         def finished(log_path):
+            if mode == "move":  # the folder is empty now: nothing to open again
+                recent.forget(self.analyzed_src, dst)
             self.places.clear()
             self.items = []
             self.assets = None

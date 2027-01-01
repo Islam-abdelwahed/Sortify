@@ -12,12 +12,13 @@ from PySide6.QtWidgets import (
 )
 
 import ui_theme as ui
-from organizer import clean, faces, vision
+from organizer import clean, faces, scan, vision
 
 # what the program keeps on disk to avoid redoing work: (title, what it is for, paths)
 STORES = [
     ("الصور المصغّرة", "نسخ صغيرة من الصور بتتعرض في البرنامج.", [faces.THUMB_DIR]),
     ("نتايج قراءة الوشوش", "عدد الأشخاص وبصمة الوش في كل صورة.", [faces.CACHE_FILE]),
+    ("تواريخ الصور", "تاريخ ومكان التصوير اللي اتقرا من كل ملف.", [scan.DATE_CACHE]),
     ("نتايج الجرد", "وضوح كل صورة وبصمتها للمقارنة.", [clean.CACHE_FILE]),
     ("بيانات البحث والطبيعة", "اللي الموديل فهمه من كل صورة.", [vision.VEC_FILE, vision.IDS_FILE]),
 ]

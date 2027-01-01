@@ -9,6 +9,8 @@ IMG_1234.HEIC), the edited render (IMG_E1234.HEIC) and the edit sidecars
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import struct
@@ -317,6 +319,55 @@ def read_date(mf: MediaFile) -> None:
         mf.date_source = "file" if mf.taken else "none"
 
 
+# ------------------------------------------------- remembering what was read
+# Reading the date of a file opens it. A file that has not changed since it was
+# read (same place, size and modified time) is not opened again, so a folder
+# analysed before is ready at once and new files in it are still noticed.
+
+DATE_CACHE = Path.home() / ".sortify" / "dates.json"
+DATE_CACHE_VERSION = 1  # raise when read_date would answer differently for the same file
+DATE_CACHE_MAX = 300_000  # files remembered; the oldest are dropped beyond this
+
+
+def _date_key(path: Path) -> str:
+    try:
+        st = path.stat()
+    except OSError:
+        return ""
+    return hashlib.sha1(f"{path}|{st.st_size}|{st.st_mtime_ns}".encode("utf-8")).hexdigest()
+
+
+def _pack(mf: MediaFile) -> list:
+    return [mf.taken.isoformat() if mf.taken else None, mf.date_source, mf.is_screenshot, mf.source, mf.camera,
+            mf.selfie, list(mf.gps) if mf.gps else None]
+
+
+def _unpack(mf: MediaFile, row: list) -> None:
+    taken, mf.date_source, mf.is_screenshot, mf.source, mf.camera, mf.selfie, gps = row
+    mf.taken = datetime.fromisoformat(taken) if taken else None
+    mf.gps = (gps[0], gps[1]) if gps else None
+
+
+def _load_dates() -> dict:
+    try:
+        blob = json.loads(DATE_CACHE.read_text("utf-8"))
+        return blob["files"] if blob.get("version") == DATE_CACHE_VERSION else {}
+    except (OSError, ValueError, KeyError, AttributeError):
+        return {}
+
+
+def _save_dates(cache: dict) -> None:
+    if len(cache) > DATE_CACHE_MAX:
+        cache = dict(list(cache.items())[-DATE_CACHE_MAX:])
+    try:
+        DATE_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = DATE_CACHE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"version": DATE_CACHE_VERSION, "files": cache}), "utf-8")
+        os.replace(tmp, DATE_CACHE)
+    except OSError:
+        pass  # the cache only saves time
+
+
 # -------------------------------------------------------------- grouping
 
 def _group_key(path: Path) -> tuple[str, str]:
@@ -336,13 +387,23 @@ def scan(folder: str | os.PathLike, recursive: bool = False, progress=None) -> l
                    and not any(part.startswith("_sortify") for part in p.relative_to(root).parts))
 
     files: list[MediaFile] = []
+    cache, fresh = _load_dates(), 0
     for i, p in enumerate(paths):
         mf = MediaFile(p, kind_of(p))
         if mf.kind in ("image", "video"):
-            read_date(mf)
+            key = _date_key(p)
+            if key in cache:
+                _unpack(mf, cache[key])
+            else:
+                read_date(mf)
+                if key:
+                    cache[key] = _pack(mf)
+                    fresh += 1
         files.append(mf)
         if progress and (i % 25 == 0 or i == len(paths) - 1):
             progress(i + 1, len(paths))
+    if fresh:
+        _save_dates(cache)
 
     _mark_other_cameras(files)
     buckets: dict[tuple[Path, str], list[MediaFile]] = {}
