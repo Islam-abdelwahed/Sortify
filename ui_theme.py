@@ -9,8 +9,8 @@ import threading
 from collections import OrderedDict, deque
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QImage, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QImage, QMouseEvent, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QCheckBox, QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
@@ -994,6 +994,78 @@ class PhotoGrid(HintList):
         thumb_loader().ready.connect(self._picture_ready)
         self.setLayoutMode(QListWidget.LayoutMode.Batched)  # thousands of photos are laid out in steps
         self.setBatchSize(400)
+        # A box dragged past the top or the bottom pulls the grid along, as in Explorer.
+        self._band: QPoint | None = None  # where the mouse is while a box is being dragged
+        self._band_timer = QTimer(self)
+        self._band_timer.setInterval(30)
+        self._band_timer.timeout.connect(self._band_scroll)
+        self.itemDoubleClicked.connect(self._open)
+        easy_deselect(self)
+        self.hint = T("الصور هتظهر هنا")
+
+    def mousePressEvent(self, event) -> None:
+        super().mousePressEvent(event)
+        self._band_run(False)
+        self._band = None
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            item = self.itemAt(pos)
+            # selected photos that can be dragged out are being carried, not boxed
+            if not (self.can_drag and item is not None and item.isSelected()):
+                self._band = pos
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._band is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self._band = event.position().toPoint()
+            outside = not 0 <= self._band.y() <= self.viewport().height()
+            if outside and not self._band_timer.isActive():
+                self._band_run(True)
+            elif not outside:
+                self._band_run(False)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._band = None
+        self._band_run(False)
+        super().mouseReleaseEvent(event)
+
+    def hideEvent(self, event) -> None:
+        self._band = None
+        self._band_run(False)
+        super().hideEvent(event)
+
+    def _band_run(self, on: bool) -> None:
+        """Start or stop following the mouse past the edge. Qt's own scrolling near the edges is
+        off meanwhile: it would answer every step of ours with one of its own."""
+        if on == self._band_timer.isActive():
+            return
+        self.setAutoScroll(not on)
+        if on:
+            self._band_timer.start()
+        else:
+            self._band_timer.stop()
+
+    def _band_scroll(self) -> None:
+        """Scroll towards the mouse held past the edge, faster the farther out it is, and
+        stretch the box to where the mouse now points."""
+        if self._band is None:
+            self._band_run(False)
+            return
+        y, height = self._band.y(), self.viewport().height()
+        past = -y if y < 0 else y - height
+        if past <= 0:
+            self._band_run(False)
+            return
+        step = min(120, 10 + past // 2)
+        bar = self.verticalScrollBar()
+        before = bar.value()
+        bar.setValue(before + (-step if y < 0 else step))
+        if bar.value() == before:
+            return  # at the end: nothing more to reach
+        where = QPointF(self._band)
+        move = QMouseEvent(QEvent.Type.MouseMove, where, QPointF(self.viewport().mapToGlobal(self._band)),
+                           Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, QApplication.keyboardModifiers())
+        QApplication.sendEvent(self.viewport(), move)
 
     def add_photo(self, item: QListWidgetItem, path) -> None:
         """Add *item*, whose picture is the thumbnail of the file at *path*. The item keeps the
@@ -1110,9 +1182,6 @@ class PhotoGrid(HintList):
         if shown is not None and not shown.icon().isNull():
             drag.setPixmap(shown.icon().pixmap(72, 72))
         drag.exec(Qt.DropAction.MoveAction)
-        self.itemDoubleClicked.connect(self._open)
-        easy_deselect(self)
-        self.hint = T("الصور هتظهر هنا")
 
     def _path(self, item) -> Path | None:
         got = self.path_of(item) if item is not None else None
