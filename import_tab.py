@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+import app_log
 import ui_theme as ui
 from organizer import iphone, link
 
@@ -600,6 +601,8 @@ class ImportTab(QWidget):
         return box.clickedButton() is yes and agree.isChecked()
 
     def show_result(self, r: iphone.Result):
+        for line in r.timings:  # where the time went: counts and seconds only
+            app_log.write("phone import: " + line)
         self.go(2)
         if r.stopped:
             self.done_title.setText(T("النسخ وقف قبل ما يخلص"))

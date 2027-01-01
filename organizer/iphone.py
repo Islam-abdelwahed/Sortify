@@ -54,6 +54,7 @@ class Result:
     delete_failed: int = 0
     unmatched: list[tuple[str, str]] = field(default_factory=list)  # (album, picked name) not found on the phone
     stopped: str = ""  # "" = ran to the end, else why it stopped early
+    timings: list[str] = field(default_factory=list)  # where the time went, for the log (no file names)
 
 
 def available() -> bool:
@@ -317,9 +318,12 @@ def import_months(names: list[str], dest: Path, progress=lambda text, done, tota
 def _copy_all(todo: list, result: Result, progress, cancelled, delete_after: bool = False) -> Result:
     """Copy (folder name, phone item, file name, size, created, target folder) entries,
     then, for a move, delete what is safely on the computer."""
+    import time
+
     import pywintypes
 
     # 2) copy, skipping what an earlier run already brought over
+    began = time.perf_counter()
     fails_in_a_row = 0
     safe: dict[tuple[str, str], list] = {}  # shot -> its phone items now on the computer
     for n, (folder_name, item, name, size, created, dest) in enumerate(todo):
@@ -369,6 +373,8 @@ def _copy_all(todo: list, result: Result, progress, cancelled, delete_after: boo
                 del result.failed[-MAX_FAILS_IN_A_ROW:]
                 break
     progress(T("جاري النسخ من التليفون…"), len(todo), len(todo))
+    result.timings.append(f"copy: {result.copied} files, {result.bytes / 1e6:.0f} MB, {result.skipped} already there, "
+                          f"{len(result.failed)} failed, in {time.perf_counter() - began:.1f}s")
 
     # 3) move only: delete the shots that are completely and verifiably on the computer
     if delete_after and not result.stopped:
@@ -439,8 +445,11 @@ def import_albums(albums: list[tuple[str, list[dict]]], dest: Path,
     leaves the phone only when every file of it is on the computer."""
     import pywintypes
 
+    import time
+
     dest = Path(dest)
     result = Result()
+    started = time.perf_counter()
     phone = _phone(_shell())
     if phone is None:
         raise PhoneError(T("التليفون مش متوصل بالكابل. الأسماء وصلت، بس النسخ نفسه بييجي من الكابل: وصّله وافتح قفل الشاشة."))
@@ -450,22 +459,35 @@ def import_albums(albums: list[tuple[str, list[dict]]], dest: Path,
         if m.year:
             by_month.setdefault((m.year, m.month), []).append(f)
 
+    result.timings.append(f"list of the phone's folders: {time.perf_counter() - started:.1f}s, "
+                          f"{sum(len(v) for v in by_month.values())} month folders")
+
     index: dict[str, dict[str, list]] = {}  # phone folder -> shot key -> [(item, name)]
-
-    def shots_of(folder) -> dict[str, list]:
-        if folder.Name not in index:
-            found: dict[str, list] = {}
-            items = folder.GetFolder.Items()
-            for i in range(items.Count):
-                it = items.Item(i)
-                if not it.IsFolder:
-                    found.setdefault(_shot_key("", it.Name)[1], []).append((it, it.Name))
-            index[folder.Name] = found
-        return index[folder.Name]
-
     todo = []
     total = sum(len(files) for _title, files in albums)
     done = 0
+    spent = {"folders": 0.0, "details": 0.0}
+
+    def shots_of(folder) -> dict[str, list]:
+        """Every file of a phone folder by its shot. The phone hands a folder's files over one
+        at a time, so this is the slow step: it is done once a folder, and the screen says which."""
+        if folder.Name not in index:
+            progress(T("بقرا صور {0} من التليفون…").format(_as_month(folder.Name).label), done, total)
+            began = time.perf_counter()
+            found: dict[str, list] = {}
+            items = folder.GetFolder.Items()
+            count = items.Count
+            for i in range(count):
+                it = items.Item(i)
+                if not it.IsFolder:
+                    name = it.Name
+                    found.setdefault(_shot_key("", name)[1], []).append((it, name))
+            index[folder.Name] = found
+            took = time.perf_counter() - began
+            spent["folders"] += took
+            result.timings.append(f"read {folder.Name}: {count} files in {took:.1f}s")
+        return index[folder.Name]
+
     try:
         for title, files in albums:
             target = dest / folder_name_for(title)
@@ -492,13 +514,19 @@ def import_albums(albums: list[tuple[str, list[dict]]], dest: Path,
                 if (match.Name, key) in seen:
                     continue
                 seen.add((match.Name, key))
+                began = time.perf_counter()
                 for it, name in index[match.Name][key]:  # the same item objects every time, so a move can tell repeats apart
                     todo.append((match.Name, it, name, it.ExtendedProperty("System.Size"),
                                  it.ExtendedProperty("System.DateCreated"), target))
+                spent["details"] += time.perf_counter() - began
     except pywintypes.com_error:
         result.stopped = T("الاتصال بالتليفون اتقطع وهو بيدوّر على الصور. اتأكد من الكابل وإن الشاشة مفتوحة، وجرّب تاني.")
         return result
     progress(T("بدوّر على صور الألبوم على التليفون…"), total, total)
+    result.timings.append(
+        f"search: {total} picked, {total - len(result.unmatched)} found, {len(todo)} files to copy; "
+        f"{len(index)} folders read in {spent['folders']:.1f}s, size and date of the files in {spent['details']:.1f}s, "
+        f"all of the search {time.perf_counter() - started:.1f}s")
     for folder in {entry[5] for entry in todo}:
         folder.mkdir(parents=True, exist_ok=True)
     return _copy_all(todo, result, progress, cancelled, delete_after)
