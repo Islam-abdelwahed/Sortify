@@ -39,17 +39,93 @@ Four radii and nothing in between: 8 (list items, menu rows), 11 (fields,
 secondary buttons, menus), 18 (cards, photo panels), pill (the main button and
 the search box).
 
+## One thing, one look, on every page
+
+The same kind of thing looks and behaves the same wherever it appears. A change
+to one of them is a change to all of them.
+
+- A request about a control on one page ("make the back button an outline
+  button", "give the copy button an arrow") means every page that has that kind
+  of control. Find them all before changing any:
+  `app.py` (sort), `clean_tab.py`, `find_page.py`, `import_tab.py`,
+  `backup_tab.py`, `trash_page.py`, `memory_page.py`, `settings_tab.py`,
+  `licence_page.py`, `home_page.py`, `welcome.py`.
+- Build a control once, in `ui_theme.py`, and use it from there. Never style or
+  lay out a one-off on a page. If a page needs something the shared control
+  cannot do, extend the shared control.
+- One question, one place. A choice is asked once (copy or move lives on the
+  button's arrow, not also as a settings question).
+- When a page is left out on purpose, say which and why in the report. Silence
+  means it was forgotten.
+
 ## Components
 
-- **Main button** (`ui.kind(b, "primary")`): blue pill, white text. One per screen.
-- **Secondary button** (plain `QPushButton`): pearl fill, hairline, radius 11. Rare.
-- **Link** (`ui.kind(b, "quiet")`): blue text, no frame. Back, stop, undo, clear…
-- **Folder field** (`ui.browse(edit, slot)`): the folder icon sits inside the field.
+Each row is the only way to make that thing.
+
+- **Main button** (`ui.kind(b, "primary")`, or `"go"` when it changes files):
+  blue pill, white text. One per screen.
+- **Copy / move button** (`ui.SplitButton`): the main button with an arrow at its
+  side; the arrow's menu switches copy and move, and the button's words say
+  which. Every button that can do both is one of these. Where only one is
+  possible the arrow is hidden (`set_switchable(False)`).
+- **Back** : one outline button (`"outline"`) in the top bar, on every page but
+  home. It steps back inside a page with steps, then to the page before. No
+  back buttons at the bottom of pages.
+- **Link** (`ui.kind(b, "quiet")`): blue text, no frame. Stop, undo, clear, the
+  folder's name on a result…
+- **Folder field** (`ui.browse(edit, slot)` + `edit._browse` beside the field):
+  a bordered "Choose folder…" button with a folder on it, next to the field.
 - **Search box** (`ui.search_field(edit, slot)`): pill with a magnifier; Enter searches.
+- **Question** (`ui.Choice`): a segmented choice with one line under it saying
+  what the answer does.
+- **Switch** (`ui.Toggle`): for a setting that acts the moment it changes. Not a checkbox.
 - **Card** (`ui.card`): white, hairline, radius 18, padding 20. No shadow.
-- **Photo panel** (`ui.PhotoGrid`): selected photo = blue 2px border on a pale blue
-  fill; actions live in the right-click menu; an empty panel says what will appear.
-- **Segmented choice**: grey track, the chosen segment is white with a blue border.
+- **Picture grid** (`ui.PhotoGrid` for photos, `ui.HintList` in icon mode for
+  faces): columns share the panel's width; pictures load as they scroll into
+  view; a box dragged past the edge scrolls; selected = blue 2px border on a
+  pale blue fill; actions live in the right-click menu; an empty grid says
+  what will appear; size from `ui.thumb_slider`.
+- **Progress**: a page's long job has a screen to itself (big line, bar, hint,
+  Stop). A short job on a result page shows `ui.Ring` beside the field that
+  started it, and only while it runs.
+- **Icons**: an icon alone is not enough for an action people must find. Give it words.
+
+## Pages
+
+Every task page is built the same way:
+
+1. **Steps** (`ui.Steps`): the folder, then the questions if there are any, then
+   the result. The first step shows no panels: the folder, one main button, one
+   line of help.
+2. **Working**: its own screen. The steps bar is hidden while it runs and comes
+   back if it stops or fails, on the step it started from, with the reason.
+3. **Result**: it gets the whole page. The title and the steps bar are hidden;
+   the status line sits above the photos, not on a row of its own.
+
+And they move the same way:
+
+- Opened from a home tile, a page starts from its first step. Coming back to it
+  from settings, the bin or people finds it as it was left.
+- Going home from a result that would be lost asks first. A page in the middle
+  of a job is left to run and is not reset.
+- A step's hint is cleared when the step is left.
+
+## Words
+
+- Every text is Arabic in the code inside `T("…")`, with its English in
+  `lang_en.py`. `python lang.py` must report 0 missing and 0 unused.
+- Every layout is checked in both directions (`SORTIFY_LANG=ar` and `en`).
+- A button says what it will do ("Move to the output folder"), not a bare
+  "Apply" or "OK".
+
+## Before calling a UI change done
+
+1. Searched every page for the same kind of thing, and changed them all.
+2. Used or extended the shared control in `ui_theme.py`.
+3. Checked Arabic and English.
+4. Removed what the change made redundant (an old button, a duplicate question,
+   an unused translation).
+5. The report lists the pages changed and the pages left out, with the reason.
 
 ## Don't
 
@@ -57,3 +133,6 @@ the search box).
 - Don't introduce a second accent colour or coloured status buttons.
 - Don't add shadows or gradients.
 - Don't leave a "stop" control visible while nothing is running.
+- Don't change a control on one page and leave its twins on the others.
+- Don't ask the same question in two places.
+- Don't put a back button at the bottom of a page.
