@@ -1554,6 +1554,8 @@ EN = {
         "The program keeps what it worked out so it does not do it again every time. Deleting it removes none of your photos: the next analysis just takes as long as the first. “Delete all” deletes every row here, the remembered people too. You can forget one person on the People page, and the face you picked as yours is removed from the card above.",
     "هيتمسح: {0} ({1}).\n\nصورك نفسها مش هتتلمس. {2} نكمل؟":
         "This will be deleted: {0} ({1}).\n\nYour photos themselves are not touched. {2} Continue?",
+    "مجموعة {0} · {1}\n{2}":
+        "Group {0} · {1}\n{2}",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

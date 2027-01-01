@@ -248,8 +248,12 @@ def _save_cache(data: dict) -> None:
     os.replace(tmp, CACHE_FILE)
 
 
-def inspect(folder: str | os.PathLike, recursive: bool = True, progress=None, cancelled=None) -> list[Shot]:
-    """Scan *folder* and measure every photo and video in it."""
+def inspect(folder: str | os.PathLike, recursive: bool = True, progress=None, cancelled=None,
+            images: bool = True, videos: bool = True, durations: bool = True) -> list[Shot]:
+    """Scan *folder* and measure the photos and videos in it. Opening every file is the slow
+    part, so the caller says what its questions need: *images* (sharpness, brightness and the
+    look-alike print of each photo), *videos* (whether each video opens) and *durations* (how
+    long each video is). What is not asked for is not read, and stays None on the shot."""
     def step(label):
         return (lambda d, n: progress(label, d, n)) if progress else None
 
@@ -264,9 +268,9 @@ def inspect(folder: str | os.PathLike, recursive: bool = True, progress=None, ca
         except OSError:
             s.readable = False
             continue
-        if s.asset.kind == "video":
+        if s.asset.kind == "video" and durations:
             s.duration = video_duration(s.path)
-        if s.asset.kind in ("image", "video") and s.bytes:
+        if s.bytes and ((s.asset.kind == "image" and images) or (s.asset.kind == "video" and videos)):
             todo.append((s, faces.file_id(s.path)))
 
     pending = [(s, fid) for s, fid in todo if fid not in cache or not faces.thumb_path(s.path).exists()]

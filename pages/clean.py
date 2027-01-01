@@ -179,6 +179,7 @@ class CleanPage(StepsPage):
         self.set_pages(step1, step2, step3)
 
         self.analyzed = None  # (folder, scope) the current shots were read with
+        self.measured = (False, False, False)  # what was read of them: photos, videos, video lengths
         ui.tidy_spins(self)
         self.go(0)
 
@@ -193,11 +194,22 @@ class CleanPage(StepsPage):
 
     def to_result(self):
         key = (self.folder.text().strip().strip('"'), self.q_scope.value())
-        if self.shots and self.analyzed == key:
+        if self.shots and self.analyzed == key and all(had or not want for had, want in zip(self.measured, self.needs())):
             self.rejudge()
             self.go(2)
-        else:
+        else:  # a new folder, or a question now asks for something that was not read
             self.analyze()
+
+    def needs(self) -> tuple[bool, bool, bool]:
+        """What the questions as they are need read from the files: (each photo opened, each
+        video opened, each video's length). Opening the files is the wait of a first stock-take,
+        so a question that is off costs nothing."""
+        on = lambda q: q.value() == "on"
+        photos = (self.q_dupes.value() in ("same", "near") or on(self.q_bursts) or self.q_blur.value() != "off"
+                  or on(self.q_dark) or on(self.q_misc))
+        # identical files are found by comparing the files themselves; a video is opened only to
+        # see whether it is broken
+        return photos, on(self.q_misc), on(self.q_short)
 
     # ------------------------------------------------------------ plumbing
     def sorted_folder(self) -> str:
@@ -252,10 +264,12 @@ class CleanPage(StepsPage):
             return
         recursive = self.q_scope.value() == "deep"
         key = (self.folder.text().strip().strip('"'), self.q_scope.value())
+        needs = self.needs()
         self.reset()
 
         def work(progress, cancelled):
-            return clean.inspect(root, recursive=recursive, progress=progress, cancelled=cancelled), cancelled()
+            return clean.inspect(root, recursive=recursive, progress=progress, cancelled=cancelled,
+                                 images=needs[0], videos=needs[1], durations=needs[2]), cancelled()
 
         def finished(result):
             shots, was_cancelled = result
@@ -268,7 +282,7 @@ class CleanPage(StepsPage):
                 self.folder_err.fail(T("الفولدر ده مفيش فيه صور ولا فيديوهات")
                                      + ("." if recursive else T(". لو الصور جوه فولدرات فرعية اختار «الفولدر وكل اللي جواه» في الخطوة الجاية.")))
                 return
-            self.root, self.shots, self.analyzed = root, shots, key
+            self.root, self.shots, self.analyzed, self.measured = root, shots, key, needs
             self.rejudge()
             self.go(2)
 
@@ -432,6 +446,8 @@ class CleanPage(StepsPage):
         """The words under a picture: what it is, and a star on the one the program would keep."""
         if group is not None:
             text = T("مجموعة {0} · {1}\n{2}×{3} — {4}").format(number, shot.path.name, shot.width, shot.height, mb(shot.bytes))
+            if not shot.width:  # the photos were not opened: only identical files were looked for
+                text = T("مجموعة {0} · {1}\n{2}").format(number, shot.path.name, mb(shot.bytes))
             return text + "\n" + T("★ الأفضل") if shot is group.best else text
         if key == clean.BLURRY:
             return T("{0}\nوضوح {1:.0f}").format(shot.path.name, shot.sharp)
