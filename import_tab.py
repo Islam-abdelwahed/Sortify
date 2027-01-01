@@ -23,6 +23,7 @@ def mb(n: int) -> str:
 class ImportTab(QWidget):
     sort_requested = Signal(str)  # the folder the photos were imported into
     worked = Signal(str)  # folder the photos were copied into
+    step_changed = Signal(int)
     album_received = Signal(str, object)  # from the web server's thread
     phone_visited = Signal()
 
@@ -265,6 +266,7 @@ class ImportTab(QWidget):
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
         self.status.setText("")
+        self.step_changed.emit(step)
 
     def run_task(self, fn, on_done):
         self.task = self.Task(fn)

@@ -14,7 +14,7 @@ from pathlib import Path
 os.environ.setdefault("OPENCV_LOG_LEVEL", "SILENT")
 os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "-8")
 
-from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QIcon, QImageReader, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
@@ -38,7 +38,7 @@ from backup_tab import BackupTab
 from import_tab import ImportTab
 from organizer import apply as fileops
 from organizer import clean, faces, library, people, scene, vision
-from organizer.plan import EVENTS, UNKNOWN_YEAR, Options, build_plan, find_events, summarize
+from organizer.plan import EVENTS, UNKNOWN_YEAR, Options, _assign_names, build_plan, find_events, summarize
 from organizer.scan import scan
 
 MAX_THUMBS = 600
@@ -95,6 +95,7 @@ class MainWindow(QMainWindow):
         self.duplicate_extras: frozenset = frozenset()  # extra copies kept out of the normal sort
         self.analyzed_lib = None  # the output folder the two above were read from
         self.places: dict[str, str] = {}  # result folder -> another place the user chose for it
+        self.folder_overrides: dict[str, str] = {}  # photo path -> folder the user dragged it into
 
         root = QWidget()
         self.home = HomePage()
@@ -133,6 +134,8 @@ class MainWindow(QMainWindow):
             self.pages.addWidget(page)
         self.clean_tab.worked.connect(lambda folder: self.remember("clean", folder))
         self.clean_tab.step_changed.connect(lambda _step: self._refresh_place())
+        self.import_tab.step_changed.connect(lambda _step: self._refresh_place())
+        self.backup_tab.step_changed.connect(lambda _step: self._refresh_place())
         self.find_page.stage_changed.connect(self._refresh_place)
         self.find_page.worked_people.connect(lambda folder: (self.memory_page.refresh(), self.remember("people", folder)))
         self.find_page.worked_search.connect(lambda folder, query: self.remember("search", folder, query=query))
@@ -167,8 +170,9 @@ class MainWindow(QMainWindow):
         top = QWidget()
         top.setObjectName("topBar")
         top.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        top_lay = QHBoxLayout(top)
+        top_lay = QGridLayout(top)
         top_lay.setContentsMargins(20, 10, 20, 0)
+        top_lay.setHorizontalSpacing(8)
         self.b_home = QPushButton("رجوع")
         self.b_home.setObjectName("backBtn")
         self.b_home.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -176,18 +180,19 @@ class MainWindow(QMainWindow):
         self.b_home.setIconSize(QSize(16, 16))
         self.b_home.setToolTip("رجوع")
         self.b_home.clicked.connect(self.go_back)
-        place = QVBoxLayout()
+        place_box = QWidget()
+        place_box.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        place = QVBoxLayout(place_box)
         place.setContentsMargins(8, 0, 8, 0)
         place.setSpacing(0)
         self.page_name = QLabel("")
         self.page_name.setObjectName("cardTitle")
+        self.page_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.where = QLabel("")
         self.where.setObjectName("muted")
+        self.where.setAlignment(Qt.AlignmentFlag.AlignCenter)
         place.addWidget(self.page_name)
         place.addWidget(self.where)
-        top_lay.addWidget(self.b_home)
-        top_lay.addLayout(place)
-        top_lay.addStretch(1)
         self.b_settings = QToolButton()
         self.b_settings.setObjectName("gearBtn")
         self.b_settings.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -202,8 +207,16 @@ class MainWindow(QMainWindow):
         self.b_trash.setIconSize(QSize(20, 20))
         self.b_trash.setToolTip("سلة المهملات")
         self.b_trash.clicked.connect(self.open_trash)
-        top_lay.addWidget(self.b_trash)
-        top_lay.addWidget(self.b_settings)
+        icons = QWidget()
+        icons_lay = QHBoxLayout(icons)
+        icons_lay.setContentsMargins(0, 0, 0, 0)
+        icons_lay.setSpacing(4)
+        icons_lay.addWidget(self.b_trash)
+        icons_lay.addWidget(self.b_settings)
+        top_lay.addWidget(place_box, 0, 0, 1, 3, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
+        top_lay.addWidget(self.b_home, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        top_lay.addWidget(icons, 0, 2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        top_lay.setColumnStretch(1, 1)
         self.top_bar = top
 
         shell = ui.GradientCanvas()
@@ -452,7 +465,9 @@ class MainWindow(QMainWindow):
         self.bar.setFixedWidth(460)
         self.bar.hide()
         self._progress_floor = 0
-        self.b_cancel = ui.kind(QPushButton("إيقاف"), "quiet")
+        self.b_cancel = QPushButton("إيقاف")
+        self.b_cancel.setObjectName("stopBtn")
+        self.b_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
         self.b_cancel.clicked.connect(lambda: self.task and self.task.cancel())
         loading = QWidget()
         loading.setObjectName("plain")
@@ -481,9 +496,14 @@ class MainWindow(QMainWindow):
         self.tree.itemChanged.connect(self.event_toggled)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.tree_menu)
+        self.tree.setAcceptDrops(True)
+        self.tree.viewport().setAcceptDrops(True)
+        self.tree.setDropIndicatorShown(True)
+        self.tree.viewport().installEventFilter(self)
         # no "cut" here: these files are waiting to be sorted by the plan on screen
         self.thumbs = ui.PhotoGrid(extra=self.thumb_menu, allow_cut=False)
         self.thumbs.use_lazy_thumbs(self._thumb_source)
+        self.thumbs.enable_photo_drag()
         self.thumbs.files_removed.connect(self.forget_deleted)
         self.thumbs.setUniformItemSizes(True)
         self.tree.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
@@ -528,6 +548,11 @@ class MainWindow(QMainWindow):
         self._save_sort_prefs()
         self.go(0)
         ui.tidy_spins(self)
+        self.flow.currentChanged.connect(lambda _index: self._refresh_place())
+        self.clean_tab.flow.currentChanged.connect(lambda _index: self._refresh_place())
+        self.import_tab.flow.currentChanged.connect(lambda _index: self._refresh_place())
+        self.backup_tab.flow.currentChanged.connect(lambda _index: self._refresh_place())
+        self.find_page.stages.currentChanged.connect(lambda _index: self._refresh_place())
         saved = ui.load_settings().get("window")
         if saved:
             self.resize(*saved)
@@ -743,6 +768,9 @@ class MainWindow(QMainWindow):
         7: "رجوع للاستيراد",
         8: "رجوع لفحص النسخة",
         9: "رجوع للإعدادات",
+        10: "رجوع للوشوش المحفوظة",
+        11: "رجوع لسلة المهملات",
+        12: "رجوع للتحليلات السابقة",
     }
     DOING = {
         1: "اختار أداة واحدة من اللي تحت.",
@@ -769,12 +797,16 @@ class MainWindow(QMainWindow):
 
     def show_home(self):
         self._trail = [self.PAGE_HOME]
-        self.home.refresh()
         self.pages.setCurrentIndex(self.PAGE_HOME)
         self.top_bar.hide()
+        self.home.refresh()
 
     def show_page(self, index: int):
         self.pages.setCurrentIndex(index)
+        current = self.pages.currentWidget()
+        if current is not None:
+            current.show()
+            current.raise_()
         self._refresh_place()
         self.top_bar.show()
         self.b_settings.setVisible(index != self.PAGE_SETTINGS)
@@ -794,8 +826,21 @@ class MainWindow(QMainWindow):
             doing = self.find_page.doing()
         self.where.setText(doing)
         self.where.setVisible(bool(doing))
-        prev = self._trail[-2] if len(getattr(self, "_trail", [])) > 1 else self.PAGE_HOME
-        self.b_home.setText(self.BACK_TO.get(prev, "رجوع"))
+        self.b_home.setText(self._back_label())
+        self.b_home.setVisible(not self._loading_now())
+
+    def _loading_now(self) -> bool:
+        """True while the open tab is on its waiting screen."""
+        index = self.pages.currentIndex()
+        if index == self.PAGE_SORT:
+            return self.flow.currentIndex() == 2
+        if index == self.PAGE_CLEAN:
+            return self.clean_tab.flow.currentIndex() == 2
+        if index == self.PAGE_IMPORT:
+            return self.import_tab.flow.currentIndex() == 2
+        if index == self.PAGE_BACKUP:
+            return self.backup_tab.flow.currentIndex() == 1
+        return False
 
     def _sort_step(self) -> int:
         page = self.flow.currentIndex()
@@ -805,30 +850,51 @@ class MainWindow(QMainWindow):
         page = self.clean_tab.flow.currentIndex()
         return 2 if page == 3 else 1 if page == 1 else 0
 
+    def _trail_now(self) -> list[int]:
+        trail = getattr(self, "_trail", None)
+        if not trail:
+            self._trail = [self.PAGE_HOME]
+        return self._trail
+
+    def _push_page(self, page: int):
+        """Open *page* and remember the screen we came from, so Back returns there."""
+        trail = self._trail_now()
+        here = self.pages.currentIndex()
+        if here == self.PAGE_HOME:
+            self._trail = [self.PAGE_HOME, page]
+        elif trail[-1] != page:
+            trail.append(page)
+        self.show_page(page)
+
     def open_hub(self, key: str):
         page = self.PAGE_INVENTORY if key == "inventory" else self.PAGE_SEARCH_HUB
-        self._trail = [self.PAGE_HOME, page]
-        self.show_page(page)
+        if self.pages.currentIndex() == self.PAGE_HOME:
+            self._trail = [self.PAGE_HOME, page]
+            self.show_page(page)
+            return
+        self._push_page(page)
 
     def open_feature(self, key: str):
         if key == "import":
             self.open_import()
             return
         hub = self.HUB_OF[key]
-        self._trail = [self.PAGE_HOME, hub, self.PAGE_OF[key]]
+        page = self.PAGE_OF[key]
         if key == "clean":
             self.clean_tab.offer_sorted(ui.load_settings().get("last_sort_dest") or "")
-        self.show_page(self.PAGE_OF[key])
+        here = self.pages.currentIndex()
+        if here in (self.PAGE_HOME, hub):
+            self._trail = [self.PAGE_HOME, hub, page]
+            self.show_page(page)
+            return
+        self._push_page(page)
 
     def open_trash(self):
-        here = self.pages.currentIndex()
-        if here == self.PAGE_TRASH:
+        if self.pages.currentIndex() == self.PAGE_TRASH:
             self.trash_page.refresh()
             return
         self.trash_page.refresh()
-        self._trail = [self.PAGE_HOME, self.PAGE_TRASH] if here == self.PAGE_HOME else [
-            self.PAGE_HOME, here, self.PAGE_TRASH]
-        self.show_page(self.PAGE_TRASH)
+        self._push_page(self.PAGE_TRASH)
 
     def forget_deleted(self):
         """Drop photos whose files were deleted, then rebuild the sort plan off the window."""
@@ -896,46 +962,119 @@ class MainWindow(QMainWindow):
         job.start()
 
     def open_memory(self):
-        here = self.pages.currentIndex()
-        if here == self.PAGE_MEMORY:
+        if self.pages.currentIndex() == self.PAGE_MEMORY:
             return
         self.memory_page.refresh()
-        self._trail = [self.PAGE_HOME, self.PAGE_MEMORY] if here == self.PAGE_HOME else [
-            self.PAGE_HOME, here, self.PAGE_MEMORY]
-        self.show_page(self.PAGE_MEMORY)
+        self._push_page(self.PAGE_MEMORY)
 
     def open_import(self):
-        here = self.pages.currentIndex()
-        if here == self.PAGE_IMPORT:
+        if self.pages.currentIndex() == self.PAGE_IMPORT:
             return
-        self._trail = [self.PAGE_HOME, self.PAGE_IMPORT] if here == self.PAGE_HOME else [
-            self.PAGE_HOME, here, self.PAGE_IMPORT]
-        self.show_page(self.PAGE_IMPORT)
+        self._push_page(self.PAGE_IMPORT)
 
     def open_scans(self):
-        here = self.pages.currentIndex()
-        if here == self.PAGE_SCANS:
+        if self.pages.currentIndex() == self.PAGE_SCANS:
             self.scans_page.reload()
             return
         self.scans_page.reload()
-        self._trail = [self.PAGE_HOME, self.PAGE_SCANS] if here == self.PAGE_HOME else [
-            self.PAGE_HOME, here, self.PAGE_SCANS]
-        self.show_page(self.PAGE_SCANS)
+        self._push_page(self.PAGE_SCANS)
 
     def open_settings(self):
-        here = self.pages.currentIndex()
-        if here == self.PAGE_SETTINGS:
+        if self.pages.currentIndex() == self.PAGE_SETTINGS:
             return
-        self._trail = [self.PAGE_HOME, self.PAGE_SETTINGS] if here == self.PAGE_HOME else [
-            self.PAGE_HOME, here, self.PAGE_SETTINGS]
-        self.show_page(self.PAGE_SETTINGS)
+        self._push_page(self.PAGE_SETTINGS)
+
+    def _step_back_inside(self) -> bool:
+        """Leave the inner screen of the current tab. True when Back stayed on this tab."""
+        index = self.pages.currentIndex()
+        if index == self.PAGE_SEARCH_HUB and self.find_page.stages.currentIndex() == 1:
+            if self.find_page.task and self.find_page.task.isRunning():
+                self.find_page.task.cancel()
+            self.find_page.change_folder()
+            return True
+        if index == self.PAGE_SORT:
+            step = self.flow.currentIndex()
+            if step == 2:
+                return True
+            if step == 3:
+                self.go(1)
+                return True
+            if step == 1:
+                self.go(0)
+                return True
+            return False
+        if index == self.PAGE_CLEAN:
+            step = self.clean_tab.flow.currentIndex()
+            if step == 2:
+                return True
+            if step == 3:
+                self.clean_tab.go(1)
+                return True
+            if step == 1:
+                self.clean_tab.go(0)
+                return True
+            return False
+        if index == self.PAGE_IMPORT:
+            step = self.import_tab.flow.currentIndex()
+            if step == 2:
+                return True
+            if step == 3:
+                self.import_tab.go(1)
+                return True
+            if step == 1:
+                self.import_tab.go(0)
+                return True
+            return False
+        if index == self.PAGE_BACKUP:
+            step = self.backup_tab.flow.currentIndex()
+            if step == 1:
+                return True
+            if step == 2:
+                self.backup_tab.go(0)
+                return True
+            return False
+        return False
+
+    def _back_label(self) -> str:
+        index = self.pages.currentIndex()
+        if index == self.PAGE_SEARCH_HUB and self.find_page.stages.currentIndex() == 1:
+            return "رجوع لاختيار الفولدر"
+        if index == self.PAGE_SORT:
+            step = self.flow.currentIndex()
+            if step in (1, 2):
+                return "رجوع لاختيار الفولدر"
+            if step == 3:
+                return "رجوع للإعدادات"
+        elif index == self.PAGE_CLEAN:
+            step = self.clean_tab.flow.currentIndex()
+            if step in (1, 2):
+                return "رجوع لاختيار الفولدر"
+            if step == 3:
+                return "رجوع للأسئلة"
+        elif index == self.PAGE_IMPORT:
+            step = self.import_tab.flow.currentIndex()
+            if step in (1, 2):
+                return "رجوع للتليفون"
+            if step == 3:
+                return "رجوع للاستيراد"
+        elif index == self.PAGE_BACKUP:
+            step = self.backup_tab.flow.currentIndex()
+            if step in (1, 2):
+                return "رجوع للمقارنة"
+        trail = self._trail_now()
+        prev = trail[-2] if len(trail) > 1 else self.PAGE_HOME
+        return self.BACK_TO.get(prev, "رجوع")
 
     def go_back(self):
-        if len(getattr(self, "_trail", [])) <= 1:
+        if self._step_back_inside():
+            self._refresh_place()
+            return
+        trail = self._trail_now()
+        if len(trail) <= 1:
             self.show_home()
             return
-        self._trail.pop()
-        target = self._trail[-1]
+        trail.pop()
+        target = trail[-1]
         if target == self.PAGE_HOME:
             self.show_home()
         else:
@@ -965,6 +1104,7 @@ class MainWindow(QMainWindow):
         self.rejected.clear()
         self.event_names.clear()
         self.places.clear()
+        self.folder_overrides.clear()
         self.go(2)
         self.status.setText("بيفتح التحليل السابق…")
         lib_root = self.library_root()
@@ -1074,6 +1214,7 @@ class MainWindow(QMainWindow):
             self.duplicate_extras, self.already = extras, already
             self.library, self.analyzed_lib = lib, lib_root
             self.analyzed_src = self.src.text().strip()
+            self.folder_overrides.clear()
             self.items, self.events = items, events
             self._draw_plan()
             self._show_first_folder()
@@ -1333,6 +1474,7 @@ class MainWindow(QMainWindow):
         self.b_apply.setEnabled(not busy and bool(self.items))
         self.b_cancel.setVisible(busy)
         self.b_home.setEnabled(not busy)
+        self.b_home.setVisible(not busy)
         self.b_settings.setEnabled(not busy)
         self.home.setEnabled(not busy)
         if busy:
@@ -1471,6 +1613,7 @@ class MainWindow(QMainWindow):
             self.rejected.clear()
             self.event_names.clear()
             self.places.clear()
+            self.folder_overrides.clear()
             self.analyzed_src = self.src.text().strip()
             self._save_sort_prefs()
             self._decide_auto()
@@ -1492,8 +1635,82 @@ class MainWindow(QMainWindow):
         self._decide_auto()
         opts = self.options()
         self.items = build_plan(self.assets, self.face_data, opts, self.scene_data)
+        self._apply_folder_overrides()
         self.events = find_events(self.assets, opts, self.face_data)
         self._draw_plan()
+
+    def _apply_folder_overrides(self):
+        """Put back photos the user dragged into another folder."""
+        if not self.folder_overrides:
+            return
+        changed = False
+        for item in self.items:
+            folder = self.folder_overrides.get(str(item.asset.primary.path))
+            if folder and item.folder != folder:
+                item.folder = folder
+                changed = True
+        if changed:
+            _assign_names(self.items)
+
+    def eventFilter(self, watched, event):
+        if watched is self.tree.viewport():
+            kind = event.type()
+            if kind in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+                if self._drop_folder(event) is not None:
+                    event.acceptProposedAction()
+                else:
+                    event.ignore()
+                return True
+            if kind == QEvent.Type.Drop:
+                folder = self._drop_folder(event)
+                paths = self._drop_paths(event)
+                if folder and paths:
+                    self.move_photos_to(paths, folder)
+                    event.acceptProposedAction()
+                else:
+                    event.ignore()
+                return True
+        return super().eventFilter(watched, event)
+
+    def _drop_paths(self, event) -> list[str]:
+        mime = event.mimeData()
+        if mime is None or not mime.hasFormat(ui.PHOTO_MIME):
+            return []
+        text = bytes(mime.data(ui.PHOTO_MIME)).decode("utf-8")
+        return [line for line in text.splitlines() if line]
+
+    def _drop_folder(self, event) -> str | None:
+        if not self._drop_paths(event):
+            return None
+        node = self.tree.itemAt(event.position().toPoint())
+        if node is None or node.childCount():
+            return None
+        path = node.data(0, Qt.ItemDataRole.UserRole) or ""
+        if not path or str(path).startswith("event:"):
+            return None
+        return str(path)
+
+    def move_photos_to(self, paths, folder: str) -> None:
+        """Move the chosen photos into *folder* in the plan. Files stay put until Apply."""
+        wanted = {str(Path(path)) for path in paths}
+        moved = 0
+        for item in self.items:
+            names = {str(item.asset.primary.path), *(str(path) for path in item.asset.paths)}
+            if names & wanted and item.folder != folder:
+                item.folder = folder
+                self.folder_overrides[str(item.asset.primary.path)] = folder
+                moved += 1
+        if not moved:
+            return
+        _assign_names(self.items)
+        self._draw_plan()
+        self.select_folder(folder)
+        dest = self.dst.text().strip().strip('"')
+        if self.analyzed_src:
+            scan_store.save(self.analyzed_src, dest, self.assets, self.face_data, self.scene_data,
+                            self.duplicate_extras, self.already, self.chk_sub.isChecked(),
+                            self.items, self.events)
+        self.status.setText(f"اتنقل {moved} صورة/فيديو لفولدر «{folder}». لسه مفيش حاجة اتنقلت على الجهاز.")
 
     def _draw_plan(self):
         opts = self.options()
@@ -1737,9 +1954,9 @@ class MainWindow(QMainWindow):
         """This page's own entries in the photo menu: who the owner is."""
         path = entry.data(Qt.ItemDataRole.UserRole) if entry else None
         refs = faces.load_me_refs()
-        act_me = menu.addAction("ده أنا (استخدم الصورة دي كمرجع)")
+        act_me = menu.addAction("\tده أنا (استخدم الصورة دي كمرجع)")
         act_me.setEnabled(bool(path))
-        act_clear = menu.addAction(f"امسح المراجع اللي اخترتها ({len(refs)}) وارجع للتخمين التلقائي")
+        act_clear = menu.addAction(f"\tامسح المراجع اللي اخترتها ({len(refs)}) وارجع للتخمين التلقائي")
         act_clear.setEnabled(bool(refs))
         return {act_me: lambda: self.set_me(path, refs), act_clear: lambda: self.set_me(None, refs)}
 
@@ -1801,6 +2018,7 @@ class MainWindow(QMainWindow):
 
         def finished(log_path):
             self.places.clear()
+            self.folder_overrides.clear()
             self.items = []
             self.assets = None
             self.b_apply.setEnabled(False)

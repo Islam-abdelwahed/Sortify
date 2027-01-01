@@ -24,6 +24,7 @@ def mb(n: int) -> str:
 
 class BackupTab(QWidget):
     worked = Signal(str, str)  # source folder (or empty for phone), backup folder
+    step_changed = Signal(int)
     PAGE_OF_STEP = (0, 2)  # pages: 0 = what to compare, 1 = loading, 2 = result
 
     def __init__(self, task_class):
@@ -141,6 +142,7 @@ class BackupTab(QWidget):
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
         self.status.setText("")
+        self.step_changed.emit(step)
 
     def pick(self, edit: QLineEdit):
         folder = QFileDialog.getExistingDirectory(self, "اختيار فولدر", edit.text())

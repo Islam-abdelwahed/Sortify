@@ -157,6 +157,15 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
         events = refine_events(assets, opts, faces or {}, events)
 
     faces = faces or {}
+    kept_events = []
+    for event in events:
+        event.assets = [
+            a for a in event.assets
+            if a.kind != "image" or count_people(faces.get(a.primary.path)) > 0
+        ]
+        if event.assets:
+            kept_events.append(event)
+    events = kept_events
     undated = 0
     for e in events:
         dated = [a for a in e.assets if a.primary.date_source in ("exif", "video", "name")]
@@ -250,6 +259,9 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
             sub = OTHER
         elif a.primary.is_screenshot:
             sub = SCREENSHOTS
+        elif a.kind == "image" and count_people(faces.get(a.primary.path)) <= 0:
+            # Nobody in the photo: it does not belong in an outing of people.
+            sub = _scenery(scenes.get(a.primary.path), opts) or OTHER
         elif id(a) in events:
             outing = events[id(a)]
             # a backup or Snapchat shot that joined an outing follows that outing's day
@@ -261,8 +273,6 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
             sub = SELFIES
         elif a.kind == "video" and opts.separate_videos:
             sub = VIDEOS
-        elif a.kind == "image" and people <= 0 and _scenery(scenes.get(a.primary.path), opts):
-            sub = _scenery(scenes.get(a.primary.path), opts)
         elif not opts.split_people:
             sub = OTHER
         elif people == 1:

@@ -5,10 +5,10 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QRect, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QBoxLayout, QFrame, QGraphicsDropShadowEffect,
-    QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
 import recent_ops
@@ -423,6 +423,134 @@ class PreviousScansPage(QWidget):
             self.chosen.emit(op)
 
 
+class DummyLogo(QWidget):
+    """Temporary mark until a real Sortify logo is chosen."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(48, 48)
+        self.setToolTip("مكان اللوجو")
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(ui.c["accent"]))
+        painter.drawRoundedRect(rect, 14, 14)
+        painter.setPen(QPen(QColor(ui.c["on_accent"]), 2.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        frame = QRectF(13, 15, 22, 18)
+        painter.drawRoundedRect(frame, 3, 3)
+        painter.drawEllipse(QRectF(17, 18, 5, 5))
+        hill = QPainterPath()
+        hill.moveTo(15, 30)
+        hill.lineTo(21, 24)
+        hill.lineTo(26, 28)
+        hill.lineTo(30, 23)
+        hill.lineTo(33, 30)
+        painter.drawPath(hill)
+        painter.end()
+
+
+class FeatureButton(QPushButton):
+    """Oval feature button: icon and label sit together in the middle."""
+
+    def __init__(self, text: str, icon: QIcon):
+        super().__init__(text)
+        self.setObjectName("featureBtn")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setIcon(icon)
+        self.setIconSize(QSize(28, 28))
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setFlat(True)
+        self._hot = False
+
+    def set_feature_icon(self, icon: QIcon):
+        self.setIcon(icon)
+
+    def enterEvent(self, event):
+        self._hot = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hot = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        radius = rect.height() / 2
+        fill = QColor(ui.c["accent_hi"] if self._hot or self.isDown() else ui.c["accent"])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, radius, radius)
+
+        ink = QColor(ui.c["on_accent"])
+        font = QFont()
+        font.setFamilies(["Segoe UI Variable Text", "Segoe UI", "Tahoma"])
+        font.setPixelSize(17 if self.width() >= 200 else 14)
+        font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        label = metrics.elidedText(self.text(), Qt.TextElideMode.ElideRight, max(20, self.width() - 68))
+        icon_side = 28
+        gap = 10
+        text_w = metrics.horizontalAdvance(label)
+        total = icon_side + gap + text_w
+        x = (self.width() - total) / 2
+        y = (self.height() - icon_side) / 2
+        pix = self.icon().pixmap(icon_side, icon_side)
+        painter.drawPixmap(int(x), int(y), pix)
+        painter.setPen(ink)
+        painter.drawText(
+            QRectF(x + icon_side + gap, 0, text_w + 2, self.height()),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            label,
+        )
+        painter.end()
+
+
+class FeatureRow(QWidget):
+    """Three feature buttons on one row: 10% edges, 5% gaps, equal buttons in between."""
+
+    EDGE = 0.10
+    GAP = 0.05
+    BUTTON = (1.0 - 2 * EDGE - 2 * GAP) / 3
+
+    def __init__(self, buttons: list[FeatureButton]):
+        super().__init__()
+        self.buttons = buttons
+        self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(72)
+        for button in buttons:
+            button.setParent(self)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._place()
+
+    def _place(self):
+        width = max(1, self.width())
+        height = self.height()
+        edge = width * self.EDGE
+        gap = width * self.GAP
+        btn_w = width * self.BUTTON
+        btn_h = min(64, height - 4)
+        y = (height - btn_h) / 2
+        for i, button in enumerate(self.buttons):
+            x = edge + i * (btn_w + gap)
+            button.setGeometry(int(round(x)), int(round(y)), int(round(btn_w)), int(round(btn_h)))
+
+
 class HomePage(QWidget):
     open_hub = Signal(str)
     open_settings = Signal()
@@ -437,68 +565,58 @@ class HomePage(QWidget):
         self.setObjectName("page")
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(32, 22, 32, 20)
+        outer.setContentsMargins(0, 22, 0, 20)
         outer.setSpacing(18)
 
         top = QWidget()
         top.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         top.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         top_lay = QHBoxLayout(top)
-        top_lay.setContentsMargins(0, 0, 0, 0)
-        brand_box = QVBoxLayout()
-        brand_box.setSpacing(2)
+        top_lay.setContentsMargins(32, 0, 32, 0)
+        self.top_bar = top
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(12)
+        brand_row.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self.logo = DummyLogo()
         brand = QLabel("Sortify")
         brand.setObjectName("brand")
+        brand.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
         tag = QLabel("منظّم مكتبة الصور")
         tag.setObjectName("muted")
-        brand_box.addWidget(brand)
-        brand_box.addWidget(tag)
-        top_lay.addLayout(brand_box)
+        tag.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
+        brand_row.addWidget(self.logo)
+        brand_row.addWidget(brand)
+        brand_row.addWidget(tag)
+        top_lay.addLayout(brand_row)
         top_lay.addStretch(1)
-        self.b_import = QToolButton()
-        self.b_import.setObjectName("gearBtn")
-        self.b_import.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_import.setIcon(ui.import_phone_icon(20))
-        self.b_import.setIconSize(QSize(20, 20))
-        self.b_import.setToolTip("استيراد من التليفون")
-        self.b_import.clicked.connect(self.open_import.emit)
-        self.b_memory = QToolButton()
-        self.b_memory.setObjectName("gearBtn")
-        self.b_memory.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_memory.setIcon(ui.memory_icon(20))
-        self.b_memory.setIconSize(QSize(20, 20))
-        self.b_memory.setToolTip("ذاكرة الوشوش")
-        self.b_memory.clicked.connect(self.open_memory.emit)
         self.b_trash = QToolButton()
         self.b_trash.setObjectName("gearBtn")
         self.b_trash.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_trash.setIcon(ui.glyph_icon(ui.ICON_TRASH, 20))
-        self.b_trash.setIconSize(QSize(20, 20))
+        self.b_trash.setIcon(ui.glyph_icon(ui.ICON_TRASH, 26))
+        self.b_trash.setIconSize(QSize(26, 26))
+        self.b_trash.setFixedSize(42, 42)
         self.b_trash.setToolTip("سلة المهملات")
         self.b_trash.clicked.connect(self.open_trash.emit)
         self.b_settings = QToolButton()
         self.b_settings.setObjectName("gearBtn")
         self.b_settings.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_settings.setIcon(ui.glyph_icon(ui.ICON_SETTINGS, 20))
-        self.b_settings.setIconSize(QSize(20, 20))
+        self.b_settings.setIcon(ui.glyph_icon(ui.ICON_SETTINGS, 26))
+        self.b_settings.setIconSize(QSize(26, 26))
+        self.b_settings.setFixedSize(42, 42)
         self.b_settings.setToolTip("الإعدادات")
         self.b_settings.clicked.connect(self.open_settings.emit)
-        self.b_scans = QToolButton()
-        self.b_scans.setObjectName("gearBtn")
-        self.b_scans.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_scans.setIcon(ui.glyph_icon("\uE81C", 20))
-        self.b_scans.setIconSize(QSize(20, 20))
-        self.b_scans.setToolTip("التحليلات السابقة")
-        self.b_scans.clicked.connect(self.open_scans.emit)
-        top_lay.addWidget(self.b_memory)
-        top_lay.addWidget(self.b_import)
         top_lay.addWidget(self.b_trash)
-        top_lay.addWidget(self.b_scans)
         top_lay.addWidget(self.b_settings)
         outer.addWidget(top)
 
+        self.cards_wrap = QWidget()
+        self.cards_wrap.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        cards_outer = QVBoxLayout(self.cards_wrap)
+        cards_outer.setContentsMargins(32, 0, 32, 0)
+        cards_outer.setSpacing(0)
         self.cards_box = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.cards_box.setSpacing(16)
+        cards_outer.addLayout(self.cards_box)
         self.inventory = FeatureCard(
             "جرد وتنظيم",
             "رتّب المكتبة ونضّفها: سنين وخروجات وأشخاص، وبعدين شيل المكرر والمهزوز.",
@@ -514,16 +632,35 @@ class HomePage(QWidget):
         self.search_slot = CardSlot(self.search)
         self.cards_box.addWidget(self.inventory_slot, 1)
         self.cards_box.addWidget(self.search_slot, 1)
-        outer.addLayout(self.cards_box)
+        outer.addWidget(self.cards_wrap)
+
+        ink = ui.c["on_accent"]
+        self.b_memory = FeatureButton("الوشوش المحفوظة", ui.memory_icon(28, ink))
+        self.b_memory.setToolTip("الأشخاص اللي البرنامج حفظ وشوشهم")
+        self.b_memory.clicked.connect(self.open_memory.emit)
+        self.b_import = FeatureButton("التليفون", ui.import_phone_icon(28, ink))
+        self.b_import.setToolTip("استيراد من التليفون")
+        self.b_import.clicked.connect(self.open_import.emit)
+        self.b_scans = FeatureButton("التحليلات السابقة", ui.glyph_icon("\uE81C", 28, ink))
+        self.b_scans.setToolTip("التحليلات السابقة")
+        self.b_scans.clicked.connect(self.open_scans.emit)
+        self.feature_row = FeatureRow([self.b_memory, self.b_import, self.b_scans])
+        outer.addSpacing(22)
+        outer.addWidget(self.feature_row)
         outer.addStretch(1)
         self.refresh()
 
     def refresh_icons(self):
-        self.b_memory.setIcon(ui.memory_icon(20))
-        self.b_import.setIcon(ui.import_phone_icon(20))
-        self.b_trash.setIcon(ui.glyph_icon(ui.ICON_TRASH, 20))
-        self.b_settings.setIcon(ui.glyph_icon(ui.ICON_SETTINGS, 20))
-        self.b_scans.setIcon(ui.glyph_icon("\uE81C", 20))
+        ink = ui.c["on_accent"]
+        self.b_memory.set_feature_icon(ui.memory_icon(28, ink))
+        self.b_import.set_feature_icon(ui.import_phone_icon(28, ink))
+        self.b_trash.setIcon(ui.glyph_icon(ui.ICON_TRASH, 26))
+        self.b_settings.setIcon(ui.glyph_icon(ui.ICON_SETTINGS, 26))
+        self.b_scans.set_feature_icon(ui.glyph_icon("\uE81C", 28, ink))
+        self.logo.update()
+        self.b_memory.update()
+        self.b_import.update()
+        self.b_scans.update()
         self.inventory.refresh_theme()
         self.search.refresh_theme()
         self.refresh()
@@ -551,9 +688,11 @@ class HomePage(QWidget):
             QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
         )
         side = 18 if width < 1100 else 32
-        self.layout().setContentsMargins(side, 18 if height < 720 else 22, side, 16)
+        self.layout().setContentsMargins(0, 18 if height < 720 else 22, 0, 16)
+        self.top_bar.layout().setContentsMargins(side, 0, side, 0)
+        self.cards_wrap.layout().setContentsMargins(side, 0, side, 0)
         header = 92
-        gaps = 36
+        gaps = 58 + self.feature_row.height()
         room = height - header - gaps
         if narrow:
             room = max(200, (room - 16) // 2)

@@ -4,13 +4,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, QStandardPaths, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtCore import QMimeData, QPoint, QRect, QSize, QStandardPaths, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor, QDrag, QFont, QIcon, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
     QMenu,
     QSizePolicy,
+    QAbstractItemView,
 )
 
 from app_paths import app_root
@@ -125,6 +126,9 @@ QPushButton#backBtn { background: @surface; border: 1px solid @border; border-ra
 QPushButton#backBtn:hover { background: @raised; border-color: @card_line; }
 QPushButton#backBtn:pressed { background: @hover; }
 QPushButton#backBtn:disabled { color: @faint; }
+QPushButton#stopBtn { background: @surface; border: 1px solid @border; border-radius: 12px; padding: 8px 28px; color: @text; font-weight: 600; min-height: 22px; }
+QPushButton#stopBtn:hover { background: @raised; border-color: @card_line; }
+QPushButton#stopBtn:pressed { background: @hover; }
 QPushButton#pickBtn { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 16px; padding: 14px 22px; min-height: 28px; font-size: 12pt; font-weight: 600; }
 QPushButton#pickBtn:hover { background: @accent_hi; border-color: @accent_hi; }
 QPushButton#pickBtn:pressed { background: @accent; border-color: @accent; }
@@ -851,6 +855,7 @@ def paths_to_clipboard(paths) -> None:
 
 
 GAP = " " * 18  # keeps an entry's name and its shortcut apart on the longest row
+PHOTO_MIME = "application/x-sortify-photos"
 
 
 def steady_footer(summary: QLabel, button: QPushButton, widest_text: str) -> None:
@@ -890,30 +895,36 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
     *clicked* the one under the mouse (None on empty space). *extra(menu)*
     may add a page's own entries on top and returns {action: function}."""
     menu = QMenu(parent)
+    # Left column is the English shortcut; right column is the Arabic label.
+    menu.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
     own = extra(menu) if extra else {}
     if own:
         menu.addSeparator()
     paths = [Path(p) for p in paths]
     n = f" ({len(paths)})" if len(paths) > 1 else ""
     acts = {}
+
+    def add(text: str, shortcut: str = ""):
+        return menu.addAction(f"{shortcut}\t{text}" if shortcut else f"\t{text}")
+
     if clicked is not None:
-        acts[menu.addAction("فتح")] = lambda: open_file(clicked)
-        acts[menu.addAction("فتح بـ…")] = lambda: open_with(clicked)
-        acts[menu.addAction("اعرضه في فولدره")] = lambda: show_in_folder(clicked)
+        acts[add("فتح")] = lambda: open_file(clicked)
+        acts[add("فتح بـ…")] = lambda: open_with(clicked)
+        acts[add("اعرضه في فولدره")] = lambda: show_in_folder(clicked)
         menu.addSeparator()
     if paths:
-        acts[menu.addAction(f"نسخ{n}{GAP}\tCtrl+C")] = lambda: files_to_clipboard(paths)
+        acts[add(f"نسخ{n}", "Ctrl+C")] = lambda: files_to_clipboard(paths)
         if allow_cut:
-            acts[menu.addAction(f"قص{n}{GAP}\tCtrl+X")] = lambda: files_to_clipboard(paths, cut=True)
-        acts[menu.addAction(f"نسخ العنوان{n}{GAP}\tCtrl+Shift+C")] = lambda: paths_to_clipboard(paths)
+            acts[add(f"قص{n}", "Ctrl+X")] = lambda: files_to_clipboard(paths, cut=True)
+        acts[add(f"نسخ العنوان{n}", "Ctrl+Shift+C")] = lambda: paths_to_clipboard(paths)
         if allow_delete:
             menu.addSeparator()
-            acts[menu.addAction(f"حذف{n}{GAP}\tDel")] = lambda: _delete_photos(parent, paths)
+            acts[add(f"حذف{n}", "Del")] = lambda: _delete_photos(parent, paths)
     if select_all:
         menu.addSeparator()
-        acts[menu.addAction(f"تحديد الكل{GAP}\tCtrl+A")] = select_all
+        acts[add("تحديد الكل", "Ctrl+A")] = select_all
     if deselect and paths:
-        acts[menu.addAction(f"إلغاء التحديد{GAP}\tEsc")] = deselect
+        acts[add("إلغاء التحديد", "Esc")] = deselect
     acts.update(own)
     if not acts:
         return
@@ -996,6 +1007,7 @@ class PhotoGrid(HintList):
         self.extra = extra
         self.allow_cut = allow_cut
         self.allow_delete = allow_delete
+        self.drag_photos = False
         self.setViewMode(QListWidget.ViewMode.IconMode)
         self.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.setMovement(QListWidget.Movement.Static)
@@ -1026,6 +1038,27 @@ class PhotoGrid(HintList):
         """Load pictures as they scroll into view, instead of all at once."""
         self._lazy = True
         self._thumb_source = source
+
+    def enable_photo_drag(self) -> None:
+        """Selected photos can be dragged onto another folder."""
+        self.drag_photos = True
+        self.setDragEnabled(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+
+    def startDrag(self, supportedActions) -> None:
+        if not self.drag_photos:
+            return
+        paths = self.paths()
+        if not paths:
+            return
+        mime = QMimeData()
+        mime.setData(PHOTO_MIME, "\n".join(str(path) for path in paths).encode("utf-8"))
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        if self.currentItem() is not None and not self.currentItem().icon().isNull():
+            drag.setPixmap(self.currentItem().icon().pixmap(72, 72))
+        drag.exec(Qt.DropAction.MoveAction)
 
     def placeholder_icon(self) -> QIcon:
         side = max(self.iconSize().width(), 96)

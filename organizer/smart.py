@@ -7,7 +7,7 @@ like the rest of the group.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime
 from pathlib import Path
 
@@ -65,7 +65,56 @@ def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[
             key += ":" + str(len(events))
         events.append(Event(key, day, chosen, key not in opts.rejected_events))
         claimed.update(id(a) for a in chosen)
+    events = _gather_name_days(assets, opts, faces, events)
     events.sort(key=lambda e: _shot_order(e.assets[0]))
+    return events
+
+
+def _has_people(asset: Asset, faces: dict) -> bool:
+    """True when the face model found at least one person in this shot."""
+    if asset.kind not in ("image", "video") or asset.primary.is_screenshot:
+        return False
+    return count_people((faces or {}).get(asset.primary.path)) > 0
+
+
+def _gather_name_days(assets: list[Asset], opts: Options, faces: dict, events: list[Event]) -> list[Event]:
+    """A date written in the file name is a real day. Photos of people from
+    that day belong together as one outing. Photos with nobody in them stay out."""
+    claimed = {id(a) for e in events if e.accepted for a in e.assets}
+    by_day: dict[date, list[Asset]] = defaultdict(list)
+    for asset in assets:
+        if not _eligible(asset, opts) or asset.primary.date_source != "name" or not asset.taken:
+            continue
+        if not _has_people(asset, faces):
+            continue
+        by_day[asset.taken.date()].append(asset)
+    for day, shots in by_day.items():
+        if len(shots) < SMART_MIN:
+            continue
+        leftovers = [a for a in shots if id(a) not in claimed]
+        if not leftovers:
+            continue
+        target = None
+        best = 0
+        for event in events:
+            if not event.accepted:
+                continue
+            same = sum(
+                1 for a in event.assets
+                if a.primary.date_source == "name" and a.taken and a.taken.date() == day
+            )
+            if same > best:
+                target, best = event, same
+        if target is not None:
+            target.assets.extend(leftovers)
+            target.assets.sort(key=_shot_order)
+        else:
+            start = min(a.taken for a in leftovers if a.taken)
+            key = "name:" + day.isoformat()
+            if any(e.key == key for e in events):
+                key += ":" + str(len(events))
+            events.append(Event(key, day, sorted(leftovers, key=_shot_order), key not in opts.rejected_events))
+        claimed.update(id(a) for a in leftovers)
     return events
 
 
@@ -202,6 +251,8 @@ def _ids(asset: Asset, people: dict) -> set[int]:
 
 def _fits_event(asset: Asset, event: Event, people: dict, looks: dict, faces: dict) -> bool:
     if not event.assets:
+        return False
+    if asset.kind == "image" and not _has_people(asset, faces):
         return False
     # File times are not capture times, so a missing date does not keep a
     # matching photo out of an outing that was already recognised.
