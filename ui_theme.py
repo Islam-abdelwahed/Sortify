@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QCheckBox, QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
     QMenu,
-    QSizePolicy,
+    QSizePolicy, QStyle,
 )
 
 UI_DIR = Path.home() / ".sortify" / "ui"
@@ -844,6 +844,32 @@ class HintList(QListWidget):
     """A list that says what will appear in it while it is still empty."""
 
     hint = ""
+    _cell: QSize | None = None  # the size a grid cell was asked to be, before it is widened
+
+    # A grid of pictures uses the whole width it has: the columns that fit share it evenly,
+    # so a narrow panel shows one centred column and not a column beside an empty strip.
+    def setGridSize(self, size: QSize) -> None:
+        self._cell = QSize(size)
+        self._spread()
+
+    def _spread(self) -> None:
+        if self._cell is None or not self._cell.isValid() or self.viewMode() != QListWidget.ViewMode.IconMode:
+            if self._cell is not None:
+                super().setGridSize(self._cell)
+            return
+        # the width Qt itself wraps the rows at: the widest the viewport can be, less the room
+        # it always keeps for a scroll bar that comes and goes
+        room = self.maximumViewportSize().width() - 1
+        if self.verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded:
+            room -= self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, self.verticalScrollBar())
+        columns = max(1, room // self._cell.width())
+        cell = QSize(max(self._cell.width(), room // columns), self._cell.height())
+        if cell != self.gridSize():
+            super().setGridSize(cell)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._spread()
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
