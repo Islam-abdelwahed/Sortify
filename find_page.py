@@ -107,6 +107,7 @@ class FindPage(QWidget):
         self.faces_list.setWordWrap(True)
         self.faces_list.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.faces_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
+        self.faces_count = ui.SelectionCount(self.faces_list)
         self.faces_list.itemSelectionChanged.connect(self.show_results)
         ui.easy_deselect(self.faces_list)  # Esc or a click on empty space drops the chosen faces
         self.faces_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)

@@ -365,6 +365,7 @@ class MainWindow(QMainWindow):
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["الفولدر", "صور/فيديو", "ملفات", "هيطلع فين"])
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)  # several outings, to merge them
+        self.tree_count = ui.SelectionCount(self.tree, least=2)  # one selected row is just the folder being shown
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.header().setStretchLastSection(False)
         self.tree.setColumnWidth(1, 90)

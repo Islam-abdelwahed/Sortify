@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
@@ -71,6 +71,7 @@ QLabel#stepOn { color: @text; font-weight: 600; }
 QLabel#stepOff { color: @faint; }
 QLabel#dotOn { background: @accent; color: white; border-radius: 12px; font-weight: 600; }
 QLabel#dotDone { background: @text; color: @bg; border-radius: 12px; font-weight: 600; }
+QLabel#count { background: @accent; color: white; border-radius: 12px; padding: 3px 12px; font-weight: 600; }
 QLabel#dotOff { background: @raised; color: @muted; border-radius: 12px; }
 QFrame#stepLine { background: @border; max-height: 1px; min-height: 1px; border: none; }
 
@@ -726,6 +727,37 @@ class HintList(QListWidget):
             painter.end()
 
 
+class SelectionCount(QLabel):
+    """How many items of a list are selected, in its corner, while at least *least* are."""
+
+    def __init__(self, view, least: int = 1):
+        super().__init__(view)  # not its viewport: that one's children scroll away with the items
+        self.view, self.least = view, least
+        self.setObjectName("count")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # clicks go to the photo under it
+        self.hide()
+        view.itemSelectionChanged.connect(self.refresh)
+        view.viewport().installEventFilter(self)
+
+    def refresh(self):
+        count = len(self.view.selectedItems())
+        self.setVisible(count >= self.least)
+        if count >= self.least:
+            self.setText(f"{count} محدد")
+            self.adjustSize()
+            self.place()
+
+    def place(self):
+        area = self.view.viewport().geometry()
+        self.move(area.left() + 12, area.bottom() - self.height() - 10)
+        self.raise_()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Resize and self.isVisible():
+            self.place()
+        return False
+
+
 class PhotoGrid(HintList):
     """Every panel that shows photos as thumbnails behaves the same way:
 
@@ -759,6 +791,7 @@ class PhotoGrid(HintList):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
+        self.count_tag = SelectionCount(self)
         self.itemDoubleClicked.connect(self._open)
         easy_deselect(self)
         self.hint = "الصور هتظهر هنا"
