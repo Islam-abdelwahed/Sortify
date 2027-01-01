@@ -344,7 +344,7 @@ class MainWindow(QMainWindow):
         self.q_events = ui.Choice(
             "الخروجات والرحلات والمناسبات",
             [("on", "كل خروجة في فولدر"), ("off", "من غير فولدرات خروجات")],
-            {"on": "كل صور وفيديوهات الخروجة هتتلم في فولدر جوه «1 - Events». لو التاريخ معروف الفولدر بياخد التاريخ، ولو مش معروف بياخد اسم زي «خروجة». هتراجعهم واحدة واحدة قبل التنفيذ.",
+            {"on": "كل صور وفيديوهات الخروجة هتتلم في فولدر جوه «1 - Events». لو التاريخ معروف، صور اليوم ده بتتلم في فولدر واحد حتى لو الساعات مختلفة، والفولدر بياخد التاريخ. لو التاريخ مش معروف الفولدر بياخد اسم زي «خروجة». هتراجعهم واحدة واحدة قبل التنفيذ.",
              "off": "مفيش فولدرات خروجات. كل الصور هتتوزع حسب اللي فيها (أشخاص، طبيعة…)."},
             extra=ui.sub("الخروجة هي:", self.event_min, "صورة أو أكتر، على مدى", self.event_span,
                          "دقيقة أو أكتر، ومفيش بين صورة واللي بعدها أكتر من", self.event_gap, "دقيقة"),
@@ -406,10 +406,10 @@ class MainWindow(QMainWindow):
             {"on": "كل الفيديوهات اللي بره الخروجات هتروح «5 - Videos».",
              "off": "الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه."})
         self.q_duplicates = ui.Choice(
-            "الصور المكررة",
-            [("off", "سيبها مع الباقي"), ("on", "افصلها في فولدر")],
-            {"off": "النسخ المكررة هتتوزع زي باقي الصور، ومش هيتعمل فولدر Duplicates.",
-             "on": "النسخة الزيادة من كل صورة هتروح فولدر Duplicates، وأحسن نسخة تفضل مع الباقي."})
+            "اكتشاف الصور المتكررة",
+            [("off", "لا"), ("on", "نعم")],
+            {"off": "البرنامج مش هيدوّر على الصور المتكررة، وكل صورة هتتوزع مع الباقي.",
+             "on": "البرنامج هيدوّر على النسخ المتكررة. النسخة الزيادة هتروح فولدر Duplicates، وأحسن نسخة تفضل مع الباقي."})
         self.q_dates = ui.Choice(
             "تاريخ الملف على الكمبيوتر",
             [("keep", "سيبه زي ما هو"), ("fix", "خليه تاريخ التصوير")],
@@ -686,6 +686,10 @@ class MainWindow(QMainWindow):
             self.q_buildings.refresh()
         self.refresh_library_question()
         self._save_sort_prefs()
+        if (self.sender() is self.q_duplicates and self.q_duplicates.value() == "on"
+                and self.assets and not self.duplicate_extras):
+            self._find_duplicates_then_replan()
+            return
         self.replan()
 
     def _sort_spin_changed(self, *_args):
@@ -1174,7 +1178,9 @@ class MainWindow(QMainWindow):
                     empty = [p for p in photos if p.suffix.lower() not in faces._scan.VIDEO_EXTS
                              and faces.count_people(found.get(p)) == 0]
                     scenes = scene.measure_many(empty, cancelled=cancelled)
-                extras = clean.extra_copies(assets, cancelled=cancelled) if not cancelled() else frozenset()
+                extras = frozenset()
+                if separate_dupes and not cancelled():
+                    extras = clean.extra_copies(assets, cancelled=cancelled)
                 already = frozenset()
                 recursive_used = recursive
             else:
@@ -1250,13 +1256,11 @@ class MainWindow(QMainWindow):
             self.folder_overrides.clear()
             self.items, self.events = items, events
             self.rejected = {event.key for event in events if not event.accepted}
-
-            def shown():
-                self._show_first_folder()
-                scan_store.save(self.analyzed_src, dest, assets, found, scenes, extras, already, recursive_used,
-                                self.items, self.events)
-
-            self._replan_later(then=shown)
+            self._draw_plan()
+            self._show_first_folder()
+            scan_store.save(self.analyzed_src, dest, assets, found, scenes, extras, already, recursive_used,
+                            self.items, self.events)
+            app_log.write(f"Opened saved scan: {len(self.items)} photos")
 
         saved_missing = not scan_store.kept(folder, dest)
         self.task = Task(work)
@@ -1587,6 +1591,7 @@ class MainWindow(QMainWindow):
         lib_root = self.library_root()
         self._scene_skipped = False
         want_scene = self._want_scene()
+        find_dupes = self.q_duplicates.value() == "on"
         if want_scene and not vision.ready("images"):
             answer = self.ask_for_model()
             if answer is None:
@@ -1619,7 +1624,7 @@ class MainWindow(QMainWindow):
                     scenes = scene.measure_many(
                         empty, progress=lambda d, n: progress("البحث عن صور الطبيعة…", d, n), cancelled=cancelled)
             extras = frozenset()
-            if not cancelled():
+            if find_dupes and not cancelled():
                 extras = clean.extra_copies(
                     assets, progress=lambda _label, d, n: progress("بدوّر على الصور المكررة…", d, n),
                     cancelled=cancelled)
@@ -1673,6 +1678,31 @@ class MainWindow(QMainWindow):
             self._replan_later(then=shown)
 
         self.run_task(work, finished)
+
+    def _find_duplicates_then_replan(self):
+        """Look for duplicate copies only after the user turns that setting on."""
+        if self.assets is None:
+            return
+        assets = list(self.assets)
+        self.status.setText("بدوّر على الصور المكررة…")
+
+        def work(progress, cancelled):
+            return clean.extra_copies(
+                assets, progress=lambda _label, d, n: progress("بدوّر على الصور المكررة…", d, n),
+                cancelled=cancelled)
+
+        job = Task(work)
+
+        def done(extras):
+            if self.assets is None or len(self.assets) != len(assets):
+                return
+            self.duplicate_extras = extras
+            self.replan()
+
+        job.done.connect(done)
+        job.failed.connect(self.on_failed)
+        job.start()
+        self._dup_job = job
 
     def replan(self):
         if self.assets is None:

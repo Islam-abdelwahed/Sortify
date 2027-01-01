@@ -67,7 +67,16 @@ class Library:
         return any(self._sha(rel) == want for rel in twins)
 
     def outing_for(self, taken: datetime, gap_minutes: int) -> str | None:
-        """Folder of the outing this moment belongs to: inside it, or within the gap of its edges."""
+        """Folder of the outing this moment belongs to.
+
+        A known day joins that day's folder. An undated outing still joins
+        when the shot falls inside it, or within the gap of its edges.
+        """
+        day = (taken - timedelta(hours=4)).date().isoformat()
+        for outing in self.outings:
+            name = outing.folder.rsplit("/", 1)[-1]
+            if name.startswith(day):
+                return outing.folder
         gap = timedelta(minutes=gap_minutes)
         best, best_far = None, None
         for o in self.outings:

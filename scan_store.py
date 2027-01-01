@@ -8,7 +8,7 @@ import shutil
 from datetime import date, datetime
 from pathlib import Path
 
-from organizer.plan import Event, Item, _assign_names
+from organizer.plan import EVENTS, Event, Item, Options, _assign_names, join_same_day
 from organizer.scan import Asset, MediaFile
 from app_paths import app_root
 
@@ -178,4 +178,32 @@ def restore_plan(saved: dict) -> tuple[list[Item], list[Event]] | None:
         event.place = row.get("place") or ""
         event.reliable = bool(row.get("reliable", True))
         events.append(event)
+    opts = Options(
+        already_there=saved.get("already") or frozenset(),
+        duplicate_extras=saved.get("extras") or frozenset(),
+    )
+    events = join_same_day(events, saved["assets"], opts, saved.get("faces") or {})
+    _name_joined_days(events)
+    by_path = {}
+    for event in events:
+        if not event.accepted or not event.reliable:
+            continue
+        for asset in event.assets:
+            by_path[asset.primary.path] = event
+    for item in items:
+        event = by_path.get(item.asset.primary.path)
+        if event is not None:
+            item.folder = f"{event.day.year}/{EVENTS}/{event.folder}"
+    _assign_names(items)
     return items, events
+
+
+def _name_joined_days(events: list[Event]) -> None:
+    """Give each joined day one folder name, keeping a place they already shared."""
+    for event in events:
+        if not event.reliable or not event.accepted:
+            continue
+        name = event.day.isoformat()
+        if event.place:
+            name += f" {event.place}"
+        event.folder = f"{name} ({len(event.assets)})"

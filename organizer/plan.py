@@ -3,7 +3,7 @@
 Layout produced under the destination folder:
 
     2024/
-        1 - Events/2024-11-18 (212)/   one outing: a long run of shots close in time
+        1 - Events/2024-11-18 (212)/   one outing: the shots of a known day, together
         2 - One person/Me/             photos of the owner alone
         2 - One person/Others/
         3 - Two people/
@@ -176,10 +176,7 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
             if days:
                 # the middle day, so one wrong date cannot rename the whole outing
                 e.day = days[len(days) // 2]
-    per_day: dict[date, int] = defaultdict(int)
-    for e in events:
-        if e.reliable:
-            per_day[e.day] += e.accepted
+    events = join_same_day(events, assets, opts, faces)
     for e in events:
         label = _clean_name(opts.event_names.get(e.key, ""))
         if opts.name_places:
@@ -192,8 +189,8 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
             else:
                 if e.place:
                     name += f" {e.place}"
-                if (per_day[e.day] > 1 or not e.accepted) and e.assets[0].taken:
-                    # two outings on one day: tell them apart by start time
+                if not e.accepted and e.assets[0].taken:
+                    # a day the user turned down stays separate from the day's folder
                     name += f" {e.assets[0].taken:%H-%M}"
         else:
             undated += 1
@@ -207,6 +204,86 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
                 name += f" {e.place}"
         e.folder = f"{name} ({len(e.assets)})"
     return events
+
+
+def join_same_day(events: list[Event], assets: list[Asset] | None, opts: Options,
+                  faces: dict | None = None) -> list[Event]:
+    """Photos of one known day share one folder. The hour does not split them."""
+    faces = faces or {}
+    groups: dict[date, list[Event]] = defaultdict(list)
+    kept: list[Event] = []
+    for event in events:
+        if event.reliable and event.accepted and event.assets:
+            groups[event.day].append(event)
+        else:
+            kept.append(event)
+    joined: list[Event] = []
+    for day, group in groups.items():
+        keeper = _day_keeper(group, opts)
+        seen = {id(asset) for asset in keeper.assets}
+        for other in group:
+            if other is keeper:
+                continue
+            for asset in other.assets:
+                if id(asset) not in seen:
+                    keeper.assets.append(asset)
+                    seen.add(id(asset))
+        places = {other.place for other in group if other.place}
+        keeper.place = places.pop() if len(places) == 1 else ""
+        keeper.day = day
+        keeper.reliable = True
+        keeper.assets.sort(key=_outing_order)
+        joined.append(keeper)
+    events = kept + joined
+    if assets is not None:
+        _pull_same_day(events, assets, opts, faces)
+    events.sort(key=lambda event: _outing_order(event.assets[0]) if event.assets else (2, datetime.max, event.key))
+    return events
+
+
+def _day_keeper(group: list[Event], opts: Options) -> Event:
+    named = [event for event in group if _clean_name(opts.event_names.get(event.key, ""))]
+    pool = named if len(named) == 1 else group
+    return min(pool, key=lambda event: (_outing_order(event.assets[0]), event.key))
+
+
+def _outing_order(asset: Asset):
+    if asset.primary.date_source in ("exif", "video", "name") and asset.taken:
+        return (0, asset.taken, asset.primary.path.name)
+    return (1, datetime.max, asset.primary.path.name)
+
+
+def _pull_same_day(events: list[Event], assets: list[Asset], opts: Options, faces: dict) -> None:
+    """A people shot whose date is known joins that day's folder."""
+    by_day = {event.day: event for event in events if event.reliable and event.accepted}
+    if not by_day:
+        return
+    claimed = {id(asset) for event in events for asset in event.assets}
+    for asset in assets:
+        if id(asset) in claimed or not _dated_outing_shot(asset, opts):
+            continue
+        if asset.kind == "image" and count_people(faces.get(asset.primary.path)) <= 0:
+            continue
+        day = logical_day(asset, opts)
+        target = by_day.get(day) if day else None
+        if target is None:
+            continue
+        target.assets.append(asset)
+        claimed.add(id(asset))
+    for event in by_day.values():
+        event.assets.sort(key=_outing_order)
+
+
+def _dated_outing_shot(asset: Asset, opts: Options) -> bool:
+    return (
+        asset.kind in ("image", "video")
+        and asset.taken is not None
+        and asset.primary.path not in opts.already_there
+        and asset.primary.path not in opts.duplicate_extras
+        and not asset.primary.is_screenshot
+        and asset.primary.date_source in ("exif", "video", "name")
+        and _old_outing(asset, opts) is None
+    )
 
 
 def _old_outing(a: Asset, opts: Options) -> str | None:
