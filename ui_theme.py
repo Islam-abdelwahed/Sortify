@@ -19,22 +19,22 @@ from app_paths import app_root
 UI_DIR = app_root() / "ui"
 SETTINGS = UI_DIR / "settings.json"
 
-# Palette from the user: indigo, periwinkle, lavender, pink, ice. Light uses it as sent.
-# Dark keeps the same hues and flips the light and dark roles.
+# Palette from the user: indigo, periwinkle, lavender, pink.
+# The former dark look is now the light theme. Dark is a deeper version of the same hues.
 THEMES = {
-    "dark": dict(
+    "light": dict(
         bg="#24255a", side="#1c1d45", surface="#34366f", raised="#45488a", pearl="#3a3c78", border="#6064ae",
         line="#9f92c7", text="#f6f7fb", muted="#ebc9e1", faint="#b7a8d4", accent="#c9b6e0", accent_hi="#ebc9e1",
         focus="#c9b6e0", ok="#c9b6e0", ok_hi="#ebc9e1", bad="#ff8d86", select="#45488a", hover="#45488a",
         handle="#6064ae", handle_hi="#ebc9e1", on_accent="#2b2c6c", card_line="#9f92c7", shadow="#12132e",
         grad_top="#1c1d45", grad_mid="#2b2c6c", grad_bottom="#6064ae",
     ),
-    "light": dict(
-        bg="#f6f7fb", side="#f8eef6", surface="#ffffff", raised="#f8eef6", pearl="#fbf7fc", border="#c9b8d8",
-        line="#9f92c7", text="#2b2c6c", muted="#6064ae", faint="#8d86b4", accent="#2b2c6c", accent_hi="#6064ae",
-        focus="#6064ae", ok="#2b2c6c", ok_hi="#6064ae", bad="#c4334a", select="#ebc9e1", hover="#f3e4f0",
-        handle="#c9b8d8", handle_hi="#2b2c6c", on_accent="#ffffff", card_line="#6064ae", shadow="#2b2c6c",
-        grad_top="#f6f7fb", grad_mid="#f3e4f0", grad_bottom="#ebc9e1",
+    "dark": dict(
+        bg="#0e0f1f", side="#090a16", surface="#1a1c36", raised="#26284a", pearl="#20223f", border="#45497f",
+        line="#8d86c6", text="#f7f5fb", muted="#cfc4e4", faint="#948cb8", accent="#7d76c8", accent_hi="#9b94dc",
+        focus="#b7aee0", ok="#7d76c8", ok_hi="#9b94dc", bad="#ff8d86", select="#2e3162", hover="#2a2d56",
+        handle="#45497f", handle_hi="#b7aee0", on_accent="#ffffff", card_line="#6f69b4", shadow="#05060e",
+        grad_top="#090a16", grad_mid="#12142c", grad_bottom="#1e2148",
     ),
 }
 c = dict(THEMES["dark"])  # the colours in use; updated by apply_theme

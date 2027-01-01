@@ -1231,6 +1231,7 @@ class MainWindow(QMainWindow):
             self.analyzed_src = self.src.text().strip()
             self.folder_overrides.clear()
             self.items, self.events = items, events
+            self.rejected = {event.key for event in events if not event.accepted}
             self._draw_plan()
             self._show_first_folder()
             scan_store.save(self.analyzed_src, dest, assets, found, scenes, extras, already, recursive_used,
@@ -1736,28 +1737,61 @@ class MainWindow(QMainWindow):
             self.b_uncheck_all.setEnabled(ready and any(n.checkState(0) == Qt.CheckState.Checked for n in nodes))
 
     def set_all_events(self, checked: bool) -> None:
-        """Tick or clear every proposed outing, then rebuild the plan once."""
-        if not self.events:
+        """Tick or clear every outing. The photos stay on screen; only the output changes."""
+        nodes = self._event_nodes()
+        if not nodes:
             return
-        keep = None
-        current = self.tree.currentItem()
-        if current is not None:
-            keep = current.data(0, Qt.ItemDataRole.UserRole)
-        if checked:
-            self.rejected.clear()
-            self.replan()
-        else:
-            # One rebuild turns the current outings off. A second pass catches any
-            # new outing that smart grouping proposes from the photos left behind.
-            self.rejected.update(event.key for event in self.events)
-            self.replan()
-            extra = {event.key for event in self.events if event.accepted}
-            if extra:
-                self.rejected.update(extra)
-                self.replan()
-        if keep:
-            self._select_path(str(keep))
+        self._building = True
+        self.tree.setUpdatesEnabled(False)
+        try:
+            for node in nodes:
+                key = node.data(0, EVENT_KEY)
+                node.setCheckState(0, Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+                self._mark_outing(node, checked)
+                self._set_outing_included(key, checked)
+        finally:
+            self.tree.setUpdatesEnabled(True)
+            self._building = False
         self._refresh_event_buttons()
+        self._remember_outings()
+        self._say_outing_choice()
+
+    def _set_outing_included(self, key: str, included: bool) -> None:
+        if included:
+            self.rejected.discard(key)
+        else:
+            self.rejected.add(key)
+        for event in self.events:
+            if event.key == key:
+                event.accepted = included
+                break
+
+    def _mark_outing(self, node, included: bool) -> None:
+        grey = QBrush(QColor(140, 140, 140))
+        for col in range(3):
+            node.setForeground(col, QBrush() if included else grey)
+        node.setToolTip(0, "" if included else "مش هتتنقل للناتج. الصور هتفضل ظاهرة هنا.")
+
+    def _output_items(self) -> list:
+        """Photos that will be written to the output. Unticked outings stay where they are."""
+        held = {id(asset) for event in self.events if event.key in self.rejected for asset in event.assets}
+        return [item for item in self.items if id(item.asset) not in held]
+
+    def _say_outing_choice(self) -> None:
+        left = sum(1 for event in self.events if event.key in self.rejected)
+        if left:
+            self.status.setText(
+                f"{left} خروجة مش هتتنقل للناتج. صورها ظاهرة زي ما هي، والبرنامج هيسيبها في مكانها.")
+        else:
+            self.status.setText("كل الخروجات هتتنقل للناتج. مفيش حاجة اتنقلت لسه.")
+
+    def _remember_outings(self) -> None:
+        if not self.analyzed_src or self.assets is None:
+            return
+        dest = self.dst.text().strip().strip('"')
+        scan_store.save(self.analyzed_src, dest, self.assets, self.face_data, self.scene_data,
+                        self.duplicate_extras, self.already, self.chk_sub.isChecked(),
+                        self.items, self.events)
 
     def _select_path(self, path: str) -> None:
         stack = [self.tree.invisibleRootItem()]
@@ -1890,7 +1924,7 @@ class MainWindow(QMainWindow):
                 node.setData(0, Qt.ItemDataRole.UserRole, "event:" + ev.key)
                 for col in range(3):
                     node.setForeground(col, grey)
-                node.setToolTip(0, "مش هتتحسب خروجة: صورها هتتوزع عادي على باقي الفولدرات.")
+                node.setToolTip(0, "مش هتتنقل للناتج. الصور هتفضل ظاهرة هنا.")
             node.setData(0, EVENT_KEY, ev.key)
             node.setFlags(node.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             node.setCheckState(0, Qt.CheckState.Checked if ev.accepted else Qt.CheckState.Unchecked)
@@ -1969,11 +2003,12 @@ class MainWindow(QMainWindow):
         key = node.data(0, EVENT_KEY)
         if self._building or column != 0 or not key:
             return
-        if node.checkState(0) == Qt.CheckState.Checked:
-            self.rejected.discard(key)
-        else:
-            self.rejected.add(key)
-        QTimer.singleShot(0, lambda: self.replan_keeping(key))
+        included = node.checkState(0) == Qt.CheckState.Checked
+        self._set_outing_included(key, included)
+        self._mark_outing(node, included)
+        self._refresh_event_buttons()
+        self._remember_outings()
+        self._say_outing_choice()
 
     def replan_keeping(self, key):
         """Re-plan, then put the selection back on the same outing."""
@@ -2126,7 +2161,11 @@ class MainWindow(QMainWindow):
             return
         dst = self.dst.text().strip().strip('"')
         mode = self.q_mode.value()
-        files = sum(len(it.moves) for it in self.items)
+        chosen = self._output_items()
+        if not chosen:
+            QMessageBox.information(self, "مفيش حاجة للناتج", "كل الخروجات متشالة. علّم على اللي عايزه يتنقل.")
+            return
+        files = sum(len(it.moves) for it in chosen)
         verb = "نقل" if mode == "move" else "نسخ"
         fix_dates = self._resolved("dates", "keep") == "fix"
         places = dict(self.places) if self.q_where.value() == "each" else {}
@@ -2141,7 +2180,7 @@ class MainWindow(QMainWindow):
             + "\nتقدر تتراجع بعدها من زرار التراجع. نكمل؟")
         if ok != QMessageBox.StandardButton.Yes:
             return
-        items = self.items
+        items = chosen
 
         def work(progress, cancelled):
             verb_ing = "جاري النقل…" if mode == "move" else "جاري النسخ…"

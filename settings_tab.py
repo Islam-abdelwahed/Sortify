@@ -74,7 +74,7 @@ class SettingsTab(QWidget):
         # ---- look
         self.q_theme = ui.Choice(
             "شكل البرنامج", [("light", "فاتح"), ("dark", "غامق")],
-            {"light": "خلفية فاتحة، أريح في النور.", "dark": "خلفية غامقة، أريح بالليل."}, value=ui.mode)
+            {"light": "الألوان الأفتح من نفس المجموعة.", "dark": "باليت غامقة، أريح بالليل."}, value=ui.mode)
         self.q_theme.changed.connect(lambda: self.theme_wanted.emit(self.q_theme.value()))
         lay.addWidget(self.q_theme)
         self.sort_dest = QLineEdit()
