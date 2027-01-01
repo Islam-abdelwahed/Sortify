@@ -247,6 +247,9 @@ _NAME_STAMP = re.compile(r"(?<!\d)(1[2-9]\d{8})(\d{3})?(?!\d)")  # seconds (or m
 _SEQ_TAIL = re.compile(r"(\d+)$")
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _APP_ID_NAME = re.compile(r"^(snapchat|snap|instagram|fb_img|received)[-_]", re.I)
+# These apps name a file by a random number. It can look like a date or a time and is neither:
+# Snapchat-1268169401 would read as a day in 2010, before the app existed.
+_NO_DATE_NAME = re.compile(r"^(snapchat|snap|instagram)[-_]", re.I)
 
 
 def ascii_name(name: str) -> str:
@@ -286,6 +289,9 @@ def name_has_hour(path: Path) -> bool:
 
 def _name_date(stem: str) -> tuple[datetime, bool] | None:
     """(the date in a file name, whether the name also gave the time)."""
+    stem = ascii_name(stem)
+    if _NO_DATE_NAME.match(stem):
+        return None
     latest = datetime.now() + timedelta(days=2)
     for rx in _NAME_DATES:
         for m in rx.finditer(stem):
@@ -339,7 +345,7 @@ def read_date(mf: MediaFile) -> None:
 # analysed before is ready at once and new files in it are still noticed.
 
 DATE_CACHE = Path.home() / ".sortify" / "dates.json"
-DATE_CACHE_VERSION = 2  # raise when read_date would answer differently for the same file
+DATE_CACHE_VERSION = 3  # raise when read_date would answer differently for the same file
 DATE_CACHE_MAX = 300_000  # files remembered; the oldest are dropped beyond this
 
 
