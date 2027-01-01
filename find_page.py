@@ -40,6 +40,8 @@ class FindPage(QWidget):
         self.scores = None  # how well each indexed photo matches the words searched, or None
         self.results: list[Path] = []
         self.read_for = None  # (folder, with sub-folders) the faces were read for
+        self.busy = False
+        self.moved_note = ""  # what a move did, said again once the folder has been read afresh
 
         outer = ui.page_layout(self)
         self.head = outer_head = ui.header(
@@ -221,8 +223,12 @@ class FindPage(QWidget):
         self.b_folders = ui.kind(QPushButton(T("فولدر لكل شخص متسمّي…")), "quiet")
         self.b_folders.setToolTip(T("ينسخ صور كل شخص سمّيته في فولدر باسمه، جوه مكان تختاره."))
         self.b_folders.clicked.connect(self.copy_named)
-        self.b_copy = ui.kind(QPushButton(T("انسخ الصور لفولدر…")), "primary")
+        # The arrow at its side turns it from copying into moving and back; its words say which.
+        self.b_copy = ui.SplitButton([("copy", T("نسخ: الأصل يفضل في مكانه")), ("move", T("نقل: الصور تتشال من مكانها"))])
+        self.b_copy.arrow.setToolTip(T("نسخ ولا نقل"))
         self.b_copy.clicked.connect(self.copy_results)
+        self.b_copy.changed.connect(self.selection_changed)
+        self.selection_changed()
         ui.steady_footer(self.summary, self.b_copy, T("انسخ المحدد (99999)…"))
         foot = QHBoxLayout()
         foot.addWidget(ui.thumb_slider(self.faces_list, "thumb_faces", 96, 54, T("حجم الوشوش")))
@@ -302,6 +308,7 @@ class FindPage(QWidget):
 
     # --------------------------------------------------------------- tasks
     def set_busy(self, busy: bool):
+        self.busy = busy
         for w in (self.folder, self.chk_sub, self.query):
             w.setEnabled(not busy)
         self.b_cancel.setVisible(busy)
@@ -341,7 +348,7 @@ class FindPage(QWidget):
         self.task.start()
 
     def read_people(self):
-        if self.task is not None and self.task.isRunning():
+        if self.busy:
             return
         root = ui.folder_or_fail(self.folder_err)
         if root is None:
@@ -382,6 +389,9 @@ class FindPage(QWidget):
                 self.status.setText(T("ملقتش وشوش واضحة في الفولدر ده")
                                     + ("." if recursive else T(" (من غير الفولدرات اللي تحته)."))
                                     + T(" تقدر تدوّر فيه بالكلام عادي."))
+            if self.moved_note:
+                self.status.setText(self.moved_note)
+                self.moved_note = ""
             self.query.setFocus()
 
         self.start(work, finished)
@@ -565,16 +575,28 @@ class FindPage(QWidget):
         self.results = [p for p in self.results if p.exists()]
 
     # ---------------------------------------------------------------- copy
-    def selection_changed(self):
+    def selection_changed(self, *_):
         n = len(self.photos.selectedItems())
-        self.b_copy.setText(T("انسخ المحدد ({0})…").format(n) if n else T("انسخ الصور لفولدر…"))
+        if self.b_copy.value() == "move":
+            self.b_copy.setText(T("انقل المحدد ({0})…").format(n) if n else T("انقل الصور لفولدر…"))
+        else:
+            self.b_copy.setText(T("انسخ المحدد ({0})…").format(n) if n else T("انسخ الصور لفولدر…"))
 
     def copy_results(self):
-        """Copy the selected photos, or every result when none is selected."""
+        """Copy (or move, when the button says so) the selected photos, or every result when
+        none is selected."""
         todo = self.photos.paths() or self.results
-        dest = QFileDialog.getExistingDirectory(self, T("انسخ الصور لفولدر")) if todo else ""
-        if dest:
-            self.copy([(p, Path(dest)) for p in todo], T("إلى {0}").format(dest))
+        move = self.b_copy.value() == "move"
+        title = T("انقل الصور لفولدر") if move else T("انسخ الصور لفولدر")
+        dest = QFileDialog.getExistingDirectory(self, title) if todo else ""
+        if not dest:
+            return
+        if move:
+            ok = QMessageBox.question(
+                self, T("تأكيد"), T("هيتنقل {0} صورة من مكانها إلى:\n{1}\n\nالصور مش هتفضل في فولدرها الأصلي. نكمل؟").format(len(todo), dest))
+            if ok != QMessageBox.StandardButton.Yes:
+                return
+        self.copy([(p, Path(dest)) for p in todo], T("إلى {0}").format(dest), move)
 
     def copy_named(self):
         """One folder per named person, each holding copies of their photos."""
@@ -589,22 +611,26 @@ class FindPage(QWidget):
             self.copy([(photo, Path(dest) / (_clean_name(p.name) or "Person")) for p in named for photo in sorted(p.photos)],
                       T("في {0} فولدر جوه {1}").format(len(named), dest))
 
-    def copy(self, jobs: list[tuple[Path, Path]], where: str):
-        """Copy each (photo, folder) off the window thread. A photo already there is not copied twice."""
+    def copy(self, jobs: list[tuple[Path, Path]], where: str, move: bool = False):
+        """Copy each (photo, folder) off the window thread. A photo already there is not copied
+        twice. With *move* the photo leaves its place: it always gets a name of its own there,
+        so one that only looks like a photo already there is never taken for it and lost."""
         def work(progress, cancelled):
             copied = failed = 0
             for n, (photo, folder) in enumerate(jobs):
                 if cancelled():
                     break
                 if n % 10 == 0:
-                    progress(T("جاري النسخ…"), n, len(jobs))
+                    progress(T("جاري النقل…") if move else T("جاري النسخ…"), n, len(jobs))
                 try:
                     folder.mkdir(parents=True, exist_ok=True)
                     target, k = folder / photo.name, 2
-                    while target.exists() and target.stat().st_size != photo.stat().st_size:
+                    while target.exists() and (move or target.stat().st_size != photo.stat().st_size):
                         target = folder / f"{photo.stem} ({k}){photo.suffix}"
                         k += 1
-                    if not target.exists():
+                    if move:
+                        shutil.move(photo, target)
+                    elif not target.exists():
                         shutil.copy2(photo, target)
                     copied += 1
                 except OSError:
@@ -613,6 +639,13 @@ class FindPage(QWidget):
 
         def finished(result):
             copied, failed = result
+            if move:
+                done = T("اتنقل {0} صورة {1}.").format(copied, where) + (T(" {0} ما اتنقلتش.").format(failed) if failed else "")
+                # the folder holds fewer photos now: read it again (from what is kept, so quickly)
+                self.read_for = self.index = self.scores = None
+                self.moved_note = done
+                self.read_people()
+                return
             self.status.setText(T("اتنسخ {0} صورة {1}. الأصل زي ما هو في مكانه.").format(copied, where)
                                 + (T(" {0} ما اتنسختش.").format(failed) if failed else ""))
 

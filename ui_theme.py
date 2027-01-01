@@ -102,6 +102,11 @@ QPushButton[kind="primary"], QPushButton[kind="go"] { background: @accent; borde
 QPushButton[kind="primary"]:hover, QPushButton[kind="go"]:hover { background: @accent_hi; border-color: @accent_hi; }
 QPushButton[kind="primary"]:pressed, QPushButton[kind="go"]:pressed { background: @accent; border-color: @accent; }
 QPushButton[kind="primary"]:disabled, QPushButton[kind="go"]:disabled { background: @raised; border-color: @raised; color: @faint; }
+QPushButton[part="mainL"] { border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 8px 14px 8px 22px; }
+QPushButton[part="mainR"] { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 8px 22px 8px 14px; }
+QPushButton[part="arrowR"] { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 8px 12px 8px 9px; }
+QPushButton[part="arrowL"] { border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 8px 9px 8px 12px; }
+QPushButton[part="arrowR"]::menu-indicator, QPushButton[part="arrowL"]::menu-indicator { image: none; width: 0; }
 QPushButton[kind="outline"] { background: transparent; border: 1px solid @accent; color: @accent; border-radius: 18px; padding: 8px 22px; }
 QPushButton[kind="outline"]:hover { background: @raised; border-color: @accent_hi; color: @accent_hi; }
 QPushButton[kind="outline"]:pressed { background: @border; }
@@ -428,6 +433,58 @@ class Segmented(QFrame):
     def set(self, key: str) -> None:
         self.buttons[key].setChecked(True)
 
+class SplitButton(QWidget):
+    """A main button with an arrow at its side. The button does the thing; the arrow opens a
+    short menu that changes which thing that is (copy or move, say). The button's own words
+    always say the one chosen, so nothing is done by a setting out of sight."""
+
+    clicked = Signal()
+    changed = Signal(str)
+
+    def __init__(self, choices: list[tuple[str, str]], style: str = "primary"):
+        super().__init__()
+        self.main = kind(QPushButton(""), style)
+        self.arrow = kind(QPushButton("▾"), style)
+        self.arrow.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.main.setProperty("part", "mainR" if lang.RTL else "mainL")
+        self.arrow.setProperty("part", "arrowL" if lang.RTL else "arrowR")
+        self.menu = QMenu(self)
+        self.acts = {}
+        for key, text in choices:
+            act = self.menu.addAction(text)
+            act.setCheckable(True)
+            act.triggered.connect(lambda _=False, k=key: self.set(k))
+            self.acts[key] = act
+        self.key = choices[0][0]
+        self.acts[self.key].setChecked(True)
+        self.arrow.clicked.connect(self.open_menu)
+        self.main.clicked.connect(self.clicked.emit)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(1)  # a hairline of the page between the two halves
+        lay.addWidget(self.main, 1)
+        lay.addWidget(self.arrow)
+
+    def open_menu(self):
+        self.menu.exec(self.mapToGlobal(self.rect().bottomLeft()))
+
+    def value(self) -> str:
+        return self.key
+
+    def set(self, key: str):
+        for k, act in self.acts.items():
+            act.setChecked(k == key)
+        if key != self.key:
+            self.key = key
+            self.changed.emit(key)
+
+    def setText(self, text: str):
+        self.main.setText(text)
+
+    def text(self) -> str:
+        return self.main.text()
+
+
 class Choice(QFrame):
     """A settings card: the question, the answers, and a line saying exactly
     what the chosen answer will do. *outcome* maps each answer to that line."""
@@ -679,6 +736,7 @@ def steady_footer(summary: QLabel, button: QPushButton, widest_text: str) -> Non
     changing how wide the page wants to be, or the window grows sideways."""
     summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     summary.setMinimumWidth(0)
+    button = getattr(button, "main", button)  # a split button keeps its words on its main half
     now = button.text()
     button.setText(widest_text)
     button.setMinimumWidth(button.sizeHint().width())

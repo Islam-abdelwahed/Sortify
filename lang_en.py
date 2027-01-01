@@ -1532,6 +1532,24 @@ EN = {
         "Read the folder",
     "أول مرة على فولدر جديد بتاخد وقت. اللي بيتقرا بيتحفظ، فالمرة الجاية بتبقى أسرع.":
         "The first time on a new folder takes a while. What is read is kept, so next time is faster.",
+    "نسخ: الأصل يفضل في مكانه":
+        "Copy: the original stays where it is",
+    "نقل: الصور تتشال من مكانها":
+        "Move: the photos leave their place",
+    "نسخ ولا نقل":
+        "Copy or move",
+    "انقل المحدد ({0})…":
+        "Move the selected ({0})…",
+    "انقل الصور لفولدر…":
+        "Move the photos to a folder…",
+    "انقل الصور لفولدر":
+        "Move the photos to a folder",
+    "هيتنقل {0} صورة من مكانها إلى:\n{1}\n\nالصور مش هتفضل في فولدرها الأصلي. نكمل؟":
+        "{0} photos will be moved from their place to:\n{1}\n\nThey will no longer be in their original folder. Continue?",
+    "اتنقل {0} صورة {1}.":
+        "Moved {0} photos {1}.",
+    " {0} ما اتنقلتش.":
+        " {0} were not moved.",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside
