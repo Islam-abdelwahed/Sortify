@@ -36,7 +36,6 @@ SIDECAR_EXTS = {".aae", ".xmp"}
 LIVE_PHOTO_WINDOW = 10
 
 _IPHONE_NAME = re.compile(r"^IMG_([EO]?)(\d+)$", re.IGNORECASE)
-_EXIF_FMT = "%Y:%m:%d %H:%M:%S"
 _MAC_EPOCH = datetime(1904, 1, 1, tzinfo=timezone.utc)
 
 
@@ -95,11 +94,26 @@ def kind_of(path: Path) -> str:
 def _parse_exif_date(value) -> datetime | None:
     if not value:
         return None
+    if isinstance(value, bytes):
+        text = value.decode("utf-8", "replace")
+    else:
+        text = str(value)
+        try:  # a phone set to Arabic writes the date in Arabic digits, as UTF-8, and it is read as Latin-1
+            text = text.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pass
+    found = _EXIF_DATE.search(ascii_name(text))
+    if not found:
+        return None
     try:
-        dt = datetime.strptime(str(value).strip().replace("\x00", "")[:19], _EXIF_FMT)
+        dt = datetime(*(int(x) for x in found.groups()))
     except ValueError:
         return None
     return dt if 1990 <= dt.year <= datetime.now().year + 1 else None
+
+
+# year, month, day, hour, minute, second, whatever stands between them (":" by the standard)
+_EXIF_DATE = re.compile(r"(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2})\D(\d{1,2})\D(\d{1,2})")
 
 
 def _degrees(value, ref) -> float | None:
@@ -345,7 +359,7 @@ def read_date(mf: MediaFile) -> None:
 # analysed before is ready at once and new files in it are still noticed.
 
 DATE_CACHE = Path.home() / ".sortify" / "dates.json"
-DATE_CACHE_VERSION = 3  # raise when read_date would answer differently for the same file
+DATE_CACHE_VERSION = 4  # raise when read_date would answer differently for the same file
 DATE_CACHE_MAX = 300_000  # files remembered; the oldest are dropped beyond this
 
 
