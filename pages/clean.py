@@ -414,7 +414,8 @@ class CleanPage(StepsPage):
         self.flat.hint = T("مفيش حاجة في القسم ده.")
         video_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay)
         file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
-        for shot, note, group, number in rows[:MAX_FLAT]:
+        shown = rows[:MAX_FLAT]
+        for n, (shot, note, group, number) in enumerate(shown):
             icon = video_icon if shot.asset.kind == "video" else file_icon
             item = QListWidgetItem(icon, self.describe(key, shot, note, group, number))
             item.setData(SHOT, id(shot))
@@ -424,6 +425,9 @@ class CleanPage(StepsPage):
                 self.flat.add_photo(item, shot.path)  # its picture is read when it comes on screen
             else:
                 self.flat.addItem(item)
+            if group is not None and (n + 1 == len(shown) or shown[n + 1][2] is not group):
+                self.flat.end_row()  # each group of copies has a row of its own
+        self.flat.pad_rows()
         if len(rows) > MAX_FLAT:
             self.flat.addItem(QListWidgetItem(T("… +{0} (انقل دول الأول وبعدين اعمل جرد تاني)").format(len(rows) - MAX_FLAT)))
         self._filling = False

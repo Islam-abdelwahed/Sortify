@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QDrag, QIcon, QImage, QMouseEvent, QPainter, QPixmap
 from PySide6.QtWidgets import (
+    QListWidgetItem,
     QApplication, QHBoxLayout, QLabel, QListWidget, QSlider, QWidget, QMenu, QStyle,
 )
 
@@ -154,6 +155,7 @@ class HintList(QListWidget):
 
     hint = ""
     _cell: QSize | None = None  # the size a grid cell was asked to be, before it is widened
+    _columns = 1  # how many cells fit in a row now
 
     # A grid of pictures uses the whole width it has: the columns that fit share it evenly,
     # so a narrow panel shows one centred column and not a column beside an empty strip.
@@ -175,6 +177,12 @@ class HintList(QListWidget):
         cell = QSize(max(self._cell.width(), room // columns), self._cell.height())
         if cell != self.gridSize():
             super().setGridSize(cell)
+        if columns != self._columns:
+            self._columns = columns
+            self._columns_changed()
+
+    def _columns_changed(self) -> None:
+        """The number of cells in a row changed (the panel or the pictures were resized)."""
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -306,6 +314,10 @@ class SelectionCount(QLabel):
         return False
 
 
+ROW_END = Qt.ItemDataRole.UserRole + 31  # set on the photo that ends a row of its own (a group)
+FILLER = Qt.ItemDataRole.UserRole + 32  # set on the empty cells that complete such a row
+
+
 class PhotoGrid(HintList):
     """Every panel that shows photos as thumbnails behaves the same way:
 
@@ -316,9 +328,13 @@ class PhotoGrid(HintList):
     *path_of(item)* says which file an item stands for (default: the text
     kept in the item's user data). *extra(menu, item)* lets a page add its
     own menu entries; it returns {action: function}.
+
+    Photos that belong together can have rows of their own: call end_row() after the last
+    photo of each group. The next photo then starts a new row, with a hairline between.
     """
 
     files_removed = Signal()  # photos shown here were deleted; the page drops them from its own lists
+    _rows = False  # some photos end a row of their own
 
     def __init__(self, path_of=None, extra=None, allow_cut: bool = True, allow_delete: bool = True):
         super().__init__()
@@ -343,6 +359,10 @@ class PhotoGrid(HintList):
         self.can_drag = False
         # Pictures are loaded for the photos on screen, as in Explorer, and more as the grid scrolls.
         self._lazy: dict[str, QListWidgetItem] = {}  # path -> the item still showing its placeholder
+        self._pad = QTimer(self)  # the empty cells are put in once, after a batch of changes
+        self._pad.setSingleShot(True)
+        self._pad.setInterval(0)
+        self._pad.timeout.connect(self.pad_rows)
         self._shown: OrderedDict[str, tuple] = OrderedDict()  # path -> (item, placeholder), oldest first
         self._failed: set[str] = set()  # files that gave no picture: not asked for again
         self._look = QTimer(self)
@@ -437,7 +457,67 @@ class PhotoGrid(HintList):
     def clear(self) -> None:
         self._lazy.clear()
         self._shown.clear()
+        self._rows = False
         super().clear()
+
+    # ------------------------------------------------------ rows of their own
+    def end_row(self) -> None:
+        """The photo added last ends its row: what is added next starts a new one."""
+        if self.count():
+            self.item(self.count() - 1).setData(ROW_END, True)
+            self._rows = True
+            self._pad.start()
+
+    def pad_rows(self) -> None:
+        """Fill each ended row with empty cells up to the grid's width, so the next photo
+        lands at the start of a row. Done again whenever the number of columns changes."""
+        if not self._rows:
+            return
+        self._pad.stop()
+        self.setUpdatesEnabled(False)
+        try:
+            for i in range(self.count() - 1, -1, -1):
+                if self.item(i).data(FILLER):
+                    self.takeItem(i)
+            at, i = 0, 0
+            while i < self.count():
+                at += 1
+                if self.item(i).data(ROW_END) and i + 1 < self.count():
+                    for _ in range(-at % self._columns):
+                        i += 1
+                        filler = QListWidgetItem("")
+                        filler.setFlags(Qt.ItemFlag.NoItemFlags)  # not selectable, not clickable
+                        filler.setData(FILLER, True)
+                        self.insertItem(i, filler)
+                    at = 0
+                i += 1
+        finally:
+            self.setUpdatesEnabled(True)
+        self._look.start()
+
+    def _columns_changed(self) -> None:
+        if self._rows:
+            self._pad.start()
+
+    def photo_count(self) -> int:
+        """How many photos the grid shows, not counting the empty cells that complete a row."""
+        return sum(1 for i in range(self.count()) if not self.item(i).data(FILLER))
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self._rows:
+            return
+        painter = QPainter(self.viewport())  # a hairline under each group
+        painter.setPen(QColor(c["border"]))
+        width, drawn = self.viewport().width(), set()
+        tall = self.gridSize().height()
+        for item in self._on_screen(0):
+            if item.data(ROW_END) and tall > 0:
+                y = self.visualItemRect(item).top() + tall - 8  # the foot of its cell, clear of the words
+                if y not in drawn:
+                    drawn.add(y)
+                    painter.drawLine(12, y, width - 12, y)
+        painter.end()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -576,8 +656,12 @@ class PhotoGrid(HintList):
         for i in range(before - 1, -1, -1):
             path = self._path(self.item(i))
             if path is not None and not path.exists():
+                if self.item(i).data(ROW_END) and i > 0 and not self.item(i - 1).data(ROW_END) \
+                        and not self.item(i - 1).data(FILLER):
+                    self.item(i - 1).setData(ROW_END, True)  # its group still ends here
                 self.takeItem(i)
         if self.count() != before:
+            self._pad.start()
             self.files_removed.emit()
 
     def keyPressEvent(self, event) -> None:
