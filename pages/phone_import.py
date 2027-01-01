@@ -70,16 +70,14 @@ class ImportPage(StepsPage):
         self.phone_name = ui.label("", "ask")
         self.months = QListWidget()
         self.months.itemChanged.connect(self.update_count)
-        b_all = ui.kind(QPushButton(T("علّم الكل")), "quiet")
-        b_none = ui.kind(QPushButton(T("شيل الكل")), "quiet")
-        b_all.clicked.connect(lambda: self.tick_all(True))
-        b_none.clicked.connect(lambda: self.tick_all(False))
+        # One link for both: it ticks every month, and once they all are, it clears them.
+        self.b_all = ui.kind(QPushButton(T("علّم الكل")), "quiet")
+        self.b_all.clicked.connect(lambda: self.tick_all(not self.all_ticked()))
         self.count = ui.label("", "outcome")
         self.months_err = ui.label("", "fieldError")
         self.months_err.hide()
         pick_row = QHBoxLayout()
-        pick_row.addWidget(b_all)
-        pick_row.addWidget(b_none)
+        pick_row.addWidget(self.b_all)
         pick_row.addSpacing(10)
         pick_row.addWidget(self.count, 1)
 
@@ -271,6 +269,10 @@ class ImportPage(StepsPage):
         self.mode_changed()
         self.update_count()
 
+    def all_ticked(self) -> bool:
+        count = self.months.count()
+        return count > 0 and all(self.months.item(i).checkState() == Qt.CheckState.Checked for i in range(count))
+
     def tick_all(self, on: bool):
         self.months.blockSignals(True)
         for i in range(self.months.count()):
@@ -289,6 +291,8 @@ class ImportPage(StepsPage):
     def update_count(self, *_):
         ticked = sum(self.months.item(i).checkState() == Qt.CheckState.Checked for i in range(self.months.count()))
         self.months_err.hide()
+        self.b_all.setText(T("شيل الكل") if self.all_ticked() else T("علّم الكل"))
+        self.b_all.setVisible(self.months.count() > 0)
         self.count.setText(T("← هيتنسخ {0} {1} من {2}. عدد الملفات هيتعرف لما النسخ يبدأ.").format(ticked, getattr(self, 'unit', T('شهر')), self.months.count()))
 
     # ---------------------------------------------------------------- copy
