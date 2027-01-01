@@ -66,6 +66,8 @@ def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[
         events.append(Event(key, day, chosen, key not in opts.rejected_events))
         claimed.update(id(a) for a in chosen)
     events = _gather_name_days(assets, opts, faces, events)
+    # Numbered chat downloads often have no date in the name. Faces plus a
+    # nearby counter still show they are one outing.
     events = gather_undated_runs(assets, opts, faces, events)
     events.sort(key=lambda e: _shot_order(e.assets[0]))
     return events
@@ -73,7 +75,13 @@ def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[
 
 def gather_undated_runs(assets: list[Asset], opts: Options, faces: dict, events: list[Event]) -> list[Event]:
     """Photos with no capture date still form an outing when the numbers run
-    together and the same people appear. Snapchat ids are not a counter."""
+    together and the same people appear. Snapchat ids are not a counter.
+
+    A name like 1000024943.jpg is only a running number. WhatsApp counters
+    work the same way. Snapchat names are media ids, and name_sequence skips
+    them, so two Snapchat files are not joined just because the ids are close.
+    The same person on another day is not enough: the numbers must also be near.
+    """
     if not opts.use_events or not opts.smart_events:
         return events
     faces = faces or {}
@@ -131,6 +139,8 @@ def gather_undated_runs(assets: list[Asset], opts: Options, faces: dict, events:
         if any(event.key == key for event in events):
             key += ":" + str(len(events))
         event = Event(key, date.today(), group, key not in opts.rejected_events)
+        # today is only a placeholder. reliable=False keeps the folder named
+        # "خروجة" and stops a later same-day merge from using today's date.
         event.reliable = False
         events.append(event)
     return events
@@ -338,9 +348,9 @@ def _fits_event(asset: Asset, event: Event, people: dict, looks: dict, faces: di
     undated = asset.primary.date_source not in RELIABLE_DATES
     if undated:
         # look alone mixed different people. A backup or Snapchat shot joins
-        # only when a face in it matches a face in the dated outing.
-        # Same person on another day is common. A photo with no capture date
-        # joins only when it is essentially the same picture as a dated shot.
+        # when it is essentially the same picture as a dated shot.
+        # A nearby counter plus a shared face is the other safe join: chat
+        # downloads such as 1000024943.jpg often match a dated WhatsApp outing.
         if look >= 0.90:
             return True
         if share and any(_near_names(asset, other) for other in core):
@@ -388,8 +398,9 @@ def _clusters(pool: list[Asset], people: dict, looks: dict) -> list[list[Asset]]
             # leftovers with no capture date need a closer picture match;
             # the same person on another day is not enough
             need = 0.68 if asset.primary.date_source not in RELIABLE_DATES or other.primary.date_source not in RELIABLE_DATES else JOIN_LOOK
-            # A chat or camera counter next to the same people is one outing,
-            # even when the two pictures do not look alike.
+            # Crowd shots from one outing often look unalike, so the picture
+            # match stays low. The same faces plus a nearby file number are
+            # enough. Numbers alone are not: two chats can reuse close numbers.
             if shared and _near_names(asset, other):
                 union(asset, other)
             elif shared and look >= need:
@@ -483,6 +494,8 @@ def _outing_shots(group: list[Asset], people: dict, looks: dict) -> list[Asset]:
         1 for asset in kept
         if any(_near_names(asset, other) for other in kept if other is not asset)
     )
+    # Do not demand that these pictures look alike. A numbered run of the
+    # same people is one outing even when each shot is framed differently.
     if linked >= max(3, len(kept) // 2) and numbered >= max(3, len(kept) // 2):
         return kept
     coherent = (not pairs) or looks_ok / pairs >= 0.45

@@ -379,6 +379,8 @@ class MainWindow(QMainWindow):
             "الصور اللي فيها ناس",
             [("on", "قسّمها بعدد الأشخاص"), ("off", "من غير تقسيم")],
             {"on": "3 فولدرات: «2 - One person» و«3 - Two people» و«4 - Group» (تلاتة أو أكتر).",
+             # People photos used to fall into Other when this split was off.
+             # Other is only for shots with nobody in them.
              "off": "صور الناس اللي مش في خروجة هتروح فولدرات الأشخاص. «9 - Other» للصور اللي مفيهاش ناس."})
         self.q_me = ui.Choice(
             "صورك إنت لوحدك",

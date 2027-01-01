@@ -179,13 +179,17 @@ def restore_plan(saved: dict) -> tuple[list[Item], list[Event]] | None:
         event.reliable = bool(row.get("reliable", True))
         events.append(event)
     # The saved tree already decided whether extra copies were set aside.
-    # A copy that stayed in the sort must still be allowed to join its outing.
+    # Older scans can still list extras even when duplicates were left off,
+    # and those photos stayed in the sort. Passing extras here would hide
+    # them from the outing join. already_there stays out: the library has it.
     opts = Options(already_there=saved.get("already") or frozenset())
     faces = saved.get("faces") or {}
     events = join_same_day(events, saved["assets"], opts, faces)
     from organizer.smart import gather_undated_runs
 
     events = gather_undated_runs(saved["assets"], opts, faces, events)
+    # Recompute this from the shots. A new undated group must not keep the
+    # default reliable=True, or its folder would be named with today's date.
     for event in events:
         event.reliable = any(
             asset.primary.date_source in ("exif", "video", "name") for asset in event.assets
@@ -204,13 +208,18 @@ def restore_plan(saved: dict) -> tuple[list[Item], list[Event]] | None:
             year = str(event.day.year) if event.reliable else UNKNOWN_YEAR
             item.folder = f"{year}/{EVENTS}/{event.folder}"
             continue
+        # Opening an old scan should not leave a people photo in Other.
         _leave_other(item, faces)
     _assign_names(items)
     return items, events
 
 
 def _leave_other(item: Item, faces: dict) -> None:
-    """A photo of people does not stay in Other. Screenshots and non-photos can."""
+    """A photo of people does not stay in Other. Screenshots and non-photos can.
+
+    This only moves leftovers that no outing claimed. The people folders are
+    the fallback when the shot has a face but no group.
+    """
     from organizer.faces import count_people
 
     asset = item.asset

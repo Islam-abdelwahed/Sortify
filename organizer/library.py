@@ -72,6 +72,8 @@ class Library:
         A known day joins that day's folder. An undated outing still joins
         when the shot falls inside it, or within the gap of its edges.
         """
+        # The library day follows the same 04:00 boundary as a new sort.
+        # Matching only the clock gap would split a day the library already joined.
         day = (taken - timedelta(hours=4)).date().isoformat()
         for outing in self.outings:
             name = outing.folder.rsplit("/", 1)[-1]

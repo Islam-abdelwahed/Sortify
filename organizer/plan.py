@@ -176,6 +176,8 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
             if days:
                 # the middle day, so one wrong date cannot rename the whole outing
                 e.day = days[len(days) // 2]
+    # Time gaps used to split one known day into folders like "2022-07-16 05-45"
+    # and "2022-07-16 12-00". Once the date is known, those shots are one outing.
     events = join_same_day(events, assets, opts, faces)
     for e in events:
         label = _clean_name(opts.event_names.get(e.key, ""))
@@ -190,7 +192,9 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
                 if e.place:
                     name += f" {e.place}"
                 if not e.accepted and e.assets[0].taken:
-                    # a day the user turned down stays separate from the day's folder
+                    # Accepted shots of a known day already share one folder.
+                    # A rejected outing stays separate, so the start time still
+                    # tells it apart from the day's folder.
                     name += f" {e.assets[0].taken:%H-%M}"
         else:
             undated += 1
@@ -208,7 +212,12 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
 
 def join_same_day(events: list[Event], assets: list[Asset] | None, opts: Options,
                   faces: dict | None = None) -> list[Event]:
-    """Photos of one known day share one folder. The hour does not split them."""
+    """Photos of one known day share one folder. The hour does not split them.
+
+    Only reliable accepted outings are merged. An undated outing has no real
+    day: its day may be today, and merging those would glue unrelated groups
+    together. A rejected outing stays visible so the user can turn it back on.
+    """
     faces = faces or {}
     groups: dict[date, list[Event]] = defaultdict(list)
     kept: list[Event] = []
@@ -242,6 +251,8 @@ def join_same_day(events: list[Event], assets: list[Asset] | None, opts: Options
 
 
 def _day_keeper(group: list[Event], opts: Options) -> Event:
+    # Keep the user's name when only one of the merged outings was renamed.
+    # Otherwise keep the earliest outing, so the saved key stays stable.
     named = [event for event in group if _clean_name(opts.event_names.get(event.key, ""))]
     pool = named if len(named) == 1 else group
     return min(pool, key=lambda event: (_outing_order(event.assets[0]), event.key))
@@ -254,7 +265,12 @@ def _outing_order(asset: Asset):
 
 
 def _pull_same_day(events: list[Event], assets: list[Asset], opts: Options, faces: dict) -> None:
-    """A people shot whose date is known joins that day's folder."""
+    """A people shot whose date is known joins that day's folder.
+
+    The time rules can miss a single morning photo, or a WhatsApp shot whose
+    name has the day but no hour. If that day already has an outing, the shot
+    belongs there. A photo with nobody in it stays out.
+    """
     by_day = {event.day: event for event in events if event.reliable and event.accepted}
     if not by_day:
         return
@@ -340,6 +356,8 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
         elif a.primary.is_screenshot:
             sub = SCREENSHOTS
         elif a.kind == "image" and people <= 0:
+            # Use the borrowed count, not only the faces found in this file.
+            # A missed face can still be a person when look-alike shots have one.
             # Nobody in the photo: it does not belong in an outing of people.
             sub = _scenery(scenes.get(a.primary.path), opts) or OTHER
         elif id(a) in events:
@@ -354,6 +372,9 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
         elif a.kind == "video" and opts.separate_videos:
             sub = VIDEOS
         elif a.kind == "image" and people > 0:
+            # People photos must not fall into Other, even when the user turned
+            # off splitting by person count. Other is for shots with nobody,
+            # and for files that are not photos. Screenshots already left above.
             if people == 1:
                 sub = ONE
                 if opts.split_people:
