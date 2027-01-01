@@ -57,6 +57,7 @@ class SortPage(StepsPage):
         self.library = None  # the sorted collection in the output folder, when adding to it
         self.already: frozenset = frozenset()  # shots of this folder the library already holds
         self.analyzed_lib = None  # the output folder the two above were read from
+        self.read_faces = self.read_scenes = False  # what the analysis on screen looked at
         self.places: dict[str, str] = {}  # result folder -> another place the user chose for it
 
         # ---- page: sort and split, as steps
@@ -348,10 +349,24 @@ class SortPage(StepsPage):
 
     def to_result(self):
         src = self.src.text().strip()
-        if self.assets is not None and self.analyzed_src == src and self.analyzed_lib == self.library_root():
+        want_faces, want_scene = self.needs()
+        if self.assets is not None and self.analyzed_src == src and self.analyzed_lib == self.library_root() \
+                and (self.read_faces or not want_faces) and (self.read_scenes or not want_scene):
             self.plan_and_show()
-        else:
+        else:  # a new folder, or an answer now asks for something that was not looked at
             self.analyze()
+
+    def needs(self) -> tuple[bool, bool]:
+        """What the answers as they are ask the analysis to look at: (faces, scenery). Reading
+        faces is the slow part of a first analysis, so it is done only for an answer that uses
+        them; dates and places are always read."""
+        auto = self.auto_on()
+        # when the program chooses, it looks at scenery only if the model is already here: no download question
+        scene = vision.ready("images") if auto else \
+            self.q_nature.value() == "on" or self.q_buildings.value() == "own"
+        smart = self.q_events.value() == "on" and self.q_smart.value() == "on" and licence.allows("smart")
+        # scenery is judged on photos with nobody in them, so it needs the faces too
+        return auto or self.q_people.value() == "on" or smart or scene, scene
 
     def save_answers(self):
         """Remember how the questions were answered, for the next time the program opens."""
@@ -516,9 +531,7 @@ class SortPage(StepsPage):
         src = Path(self.src.text().strip().strip('"'))
         lib_root = self.library_root()
         auto = self.auto_on()
-        # when the program chooses, it looks at scenery only if the model is already here: no download question
-        want_scene = vision.ready("images") if auto else \
-            self.q_nature.value() == "on" or self.q_buildings.value() == "own"
+        want_faces, want_scene = self.needs()
         if want_scene and not vision.ready("images"):
             answer = self.ask_for_model()
             if answer is None:
@@ -527,15 +540,17 @@ class SortPage(StepsPage):
                 self.q_nature.seg.buttons["off"].click()
                 if self.q_buildings.value() == "own":
                     self.q_buildings.seg.buttons["other"].click()
-                want_scene = False
+                want_faces, want_scene = self.needs()
 
         def work(progress, cancelled):
             assets = scan(src, progress=lambda d, n: progress(T("قراءة التواريخ…"), d, n))
             photos = [a.primary.path for a in assets
                       if a.kind in ("image", "video") and not a.primary.is_screenshot]
-            found = faces.detect_many(
-                photos, progress=lambda d, n: progress(T("البحث عن الأشخاص في الصور…"), d, n),
-                cancelled=cancelled)
+            found = {}
+            if want_faces:  # no answer that uses faces: they are not read, which is most of the wait
+                found = faces.detect_many(
+                    photos, progress=lambda d, n: progress(T("البحث عن الأشخاص في الصور…"), d, n),
+                    cancelled=cancelled)
             empty = [p for p in photos if p.suffix.lower() not in faces._scan.VIDEO_EXTS
                      and faces.count_people(found.get(p)) == 0]
             scenes = {}
@@ -572,6 +587,7 @@ class SortPage(StepsPage):
                                   "نفسه مش اللي جوه فولدرات فرعية، فاختار الفولدر اللي الصور فيه مباشرة."))
                 return
             self.assets, self.face_data, self.scene_data = assets, found, scenes
+            self.read_faces, self.read_scenes = want_faces, want_scene
             self.library, self.already, self.analyzed_lib = lib, already, lib_root
             new_folder = self.analyzed_src != self.src.text().strip()
             if new_folder:
