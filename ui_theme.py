@@ -481,6 +481,15 @@ class SplitButton(QWidget):
     def setText(self, text: str):
         self.main.setText(text)
 
+    def set_switchable(self, on: bool):
+        """With nothing to switch to, the arrow goes and the button is whole again."""
+        self.arrow.setVisible(on)
+        part = ("mainR" if lang.RTL else "mainL") if on else ""
+        if self.main.property("part") != part:
+            self.main.setProperty("part", part)
+            self.main.style().unpolish(self.main)
+            self.main.style().polish(self.main)
+
     def text(self) -> str:
         return self.main.text()
 

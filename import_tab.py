@@ -168,8 +168,12 @@ class ImportTab(QWidget):
                      "والتاني يفتح صفحة تختار منها صور الألبوم. الصفحة بتبعت أسماء الصور بس، والنسخ بييجي من الكابل.")),
             link_row, codes, got, self.album_list, self.albums_err)
 
-        self.b_start = ui.kind(QPushButton(T("ابدأ النسخ")), "go")
+        # The arrow at its side is the copy-or-move question again, for a phone that can do both.
+        self.b_start = ui.SplitButton([("copy", T("نسخ: الصور تفضل على التليفون")), ("move", T("نقل: تتمسح من التليفون بعد ما تتنسخ"))], "go")
+        self.b_start.arrow.setToolTip(T("نسخ ولا نقل"))
+        self.b_start.setText(T("ابدأ النسخ"))
         self.b_start.clicked.connect(self.start)
+        self.b_start.changed.connect(lambda key: (self.q_mode.seg.set(key), self.mode_changed()))
         nav2 = QHBoxLayout()
         nav2.addWidget(self.b_start)
         nav2.addStretch(1)
@@ -354,6 +358,7 @@ class ImportTab(QWidget):
         self.q_how.setVisible(self.apple)
         self.q_mode.seg.set("copy")
         self.q_mode.setVisible(self.apple)
+        self.b_start.set_switchable(self.apple)
         self.mode_changed()
         self.update_count()
 
@@ -573,6 +578,7 @@ class ImportTab(QWidget):
         move = self.q_mode.value() == "move"
         self.q_mode.refresh()
         self.move_warn.setVisible(move)
+        self.b_start.set("move" if move else "copy")
         self.b_start.setText(T("ابدأ النقل") if move else T("ابدأ النسخ"))
 
     def confirm_move(self, dest: Path, albums: bool = False) -> bool:

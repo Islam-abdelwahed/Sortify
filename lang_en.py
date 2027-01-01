@@ -230,8 +230,6 @@ EN = {
         "All folders go inside the output folder you chose in the first step.",
     "دوس «اختيار…» جنب أي سنة أو نوع أو خروجة وحدد مكانها. الفولدر بيتحط باسمه جوه المكان ومعاه كل اللي تحته، واللي ما تختارلوش مكان يروح فولدر الناتج.":
         "Press “Choose…” next to any year, kind or outing and set its place. The folder is put there under its own name with everything beneath it, and whatever you set no place for goes to the output folder.",
-    "تنفيذ":
-        "Run",
     "مش مستخدم: فولدر الناتج فاضي أو ما اترتبش فيه حاجة قبل كده، فدي أول مرة.":
         "Not used: the output folder is empty or nothing was sorted into it before, so this is the first time.",
     "المسار ده مش صالح. اتأكد من كتابته.":
@@ -1550,6 +1548,14 @@ EN = {
         "Moved {0} photos {1}.",
     " {0} ما اتنقلتش.":
         " {0} were not moved.",
+    "انقل لفولدر الناتج":
+        "Move to the output folder",
+    "انسخ لفولدر الناتج":
+        "Copy to the output folder",
+    "نسخ: الصور تفضل على التليفون":
+        "Copy: the photos stay on the phone",
+    "نقل: تتمسح من التليفون بعد ما تتنسخ":
+        "Move: they are deleted from the phone once copied",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

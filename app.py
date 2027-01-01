@@ -412,9 +412,15 @@ class MainWindow(QMainWindow):
              "each": T("دوس «اختيار…» جنب أي سنة أو نوع أو خروجة وحدد مكانها. الفولدر بيتحط باسمه جوه المكان "
                      "ومعاه كل اللي تحته، واللي ما تختارلوش مكان يروح فولدر الناتج.")})
         self.q_where.changed.connect(self.show_places)
-        self.b_apply = ui.kind(QPushButton(T("تنفيذ")), "go")
+        # It says what it will do, move or copy, and the arrow at its side changes that: the
+        # same answer as the "how" question on the settings step, kept in step with it.
+        self.b_apply = ui.SplitButton([("copy", T("نسخ: الأصل يفضل في مكانه")), ("move", T("نقل: الصور تتشال من مكانها"))], "go")
+        self.b_apply.arrow.setToolTip(T("نسخ ولا نقل"))
         self.b_apply.setEnabled(False)
         self.b_apply.clicked.connect(self.apply)
+        self.b_apply.changed.connect(self.mode_picked)
+        self.q_mode.changed.connect(self.sync_mode)
+        self.sync_mode()
         nav3 = QHBoxLayout()
         nav3.addWidget(self.b_apply)
         nav3.addStretch(1)
@@ -459,8 +465,23 @@ class MainWindow(QMainWindow):
     PAGE_OF_STEP = (0, 1, 3)  # index in self.flow for steps 1-3; 2 is the loading screen
     HINTS = ("", T("كل سؤال مكتوب تحته اللي هيحصل بالظبط. غيّر براحتك، مفيش حاجة بتتنقل دلوقتي."), "")
 
+    def sync_mode(self):
+        """The button on the result says what the "how" question says."""
+        move = self.q_mode.value() == "move"
+        self.b_apply.set("move" if move else "copy")
+        self.b_apply.setText(T("انقل لفولدر الناتج") if move else T("انسخ لفولدر الناتج"))
+
+    def mode_picked(self, key: str):
+        """Move or copy was chosen from the button's arrow: the question follows. The plan is
+        the same either way, so nothing is worked out again."""
+        self.q_mode.seg.set(key)
+        self.q_mode.refresh()
+        self.save_answers()
+        self.sync_mode()
+
     def go(self, step: int):
         self.step = step
+        self.sync_mode()
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
         # the result is photos: the title and the steps give their room to them
