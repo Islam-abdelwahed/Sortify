@@ -14,12 +14,23 @@ import ui_theme as ui
 from lang import T
 
 FIRST, ENDED = "welcomed", "welcomed_end"  # settings: each of the two openings happens once
+_shown = False  # in a preview nothing is saved: the window opens once every run
+
+
+def mark(which: str) -> None:
+    """Remember that this opening has happened."""
+    global _shown
+    _shown = True
+    if not licence.DEMO:
+        ui.save_setting(which, True)
 
 
 def due() -> str | None:
     """Which opening is owed now: FIRST, ENDED or None."""
     if not licence.enabled():
         return None
+    if licence.DEMO:
+        return None if _shown else (ENDED if licence.DEMO == "ended" else FIRST)  # a preview: once a run
     seen = ui.load_settings()
     if not seen.get(FIRST):
         return FIRST

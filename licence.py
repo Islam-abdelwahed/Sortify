@@ -25,6 +25,7 @@ from lang import T
 import base64
 import hashlib
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -98,9 +99,27 @@ class State:
 
 _device = ""
 
+# A preview for whoever builds the program: SORTIFY_DEMO=trial | ended | yearly | lifetime shows
+# it as that version would look, with no server. It is read only while there is no licence
+# server, so in a released program, which has one, it opens nothing.
+DEMO = "" if SERVER else os.environ.get("SORTIFY_DEMO", "").strip().lower()
+if DEMO not in ("trial", "ended", "yearly", "lifetime"):
+    DEMO = ""
+
+
+def _demo_state() -> State:
+    day = 86400
+    if DEMO == "trial":
+        return State(plan=TRIAL, until=time.time() + (TRIAL_DAYS - 2) * day - 60, known=True)
+    if DEMO == "yearly":
+        return State(plan=YEARLY, until=time.time() + 200 * day, known=True, key="DEMO-DEMO-DEMO-DEMO")
+    if DEMO == "lifetime":
+        return State(plan=LIFETIME, known=True, key="DEMO-DEMO-DEMO-DEMO")
+    return State(plan=FREE, known=True, ended=TRIAL)
+
 
 def enabled() -> bool:
-    return bool(SERVER and PUBLIC_KEY)
+    return bool(DEMO or (SERVER and PUBLIC_KEY))
 
 
 def allows(feature: str) -> bool:
@@ -132,6 +151,8 @@ def device_id() -> str:
 
 def state() -> State:
     """What applies now, from the permit on disk. Never touches the network."""
+    if DEMO:
+        return _demo_state()
     saved = _read()
     out = State(key=saved.get("key", ""))
     permit = _verified(saved.get("permit", ""), saved.get("sig", ""))
@@ -157,7 +178,7 @@ def state() -> State:
 
 def due() -> bool:
     """True when the server should be asked again."""
-    if not enabled():
+    if DEMO or not enabled():
         return False
     saved = _read()
     permit = _verified(saved.get("permit", ""), saved.get("sig", ""))
@@ -223,6 +244,8 @@ def days_text(count: int | None) -> str:
 
 # ------------------------------------------------------------------ the server
 def _ask(what: str, key: str) -> State:
+    if DEMO:
+        raise LicenceError("offline")  # a preview has no server to ask
     body = {"device": device_id(), "version": VERSION}
     if key:
         body["key"] = key

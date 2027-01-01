@@ -627,9 +627,9 @@ class MainWindow(QMainWindow):
         which = welcome.due()
         if which is None or getattr(self, "welcome_box", None) is not None:
             return
-        ui.save_setting(which, True)
+        welcome.mark(which)
         if which == welcome.FIRST and not licence.state().full and licence.state().known:
-            ui.save_setting(welcome.ENDED, True)  # a first run after the trial: one window says both
+            welcome.mark(welcome.ENDED)  # a first run after the trial: one window says both
         self.welcome_box = welcome.Welcome(self, self.subscribe, ended=which == welcome.ENDED)
         self.welcome_box.finished.connect(lambda _: setattr(self, "welcome_box", None))
         self.welcome_box.open()  # not exec: the window behind keeps working
