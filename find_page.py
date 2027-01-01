@@ -14,7 +14,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QProgressBar, QPushButton, QSlider, QSpinBox, QSplitter, QVBoxLayout, QWidget,
+    QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter, QVBoxLayout, QWidget,
 )
 
 import ui_theme as ui
@@ -86,10 +86,13 @@ class FindPage(QWidget):
         strict_lay.setContentsMargins(4, 0, 0, 0)
         for w in (ui.label(T("نتايج أكتر"), wrap=False), self.strict, ui.label(T("أدق"), wrap=False)):
             strict_lay.addWidget(w)
+        self.bar = ui.Ring()  # beside the search box, and only while something is being read
+        self.bar.hide()
         ask = QHBoxLayout()
         ask.setSpacing(10)
         ask.addWidget(ui.row_label(T("البحث"), 60))
         ask.addWidget(self.query, 1)
+        ask.addWidget(self.bar)
         ask.addWidget(self.strict_box)
         ask.addWidget(self.b_folder)
         ask.addWidget(self.b_cancel)
@@ -98,10 +101,7 @@ class FindPage(QWidget):
         self.status = QLabel(T("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره."))
         self.status.setObjectName("status")
         self.status.setWordWrap(True)
-        self.bar = QProgressBar()
-        self.bar.setTextVisible(False)
         outer.addWidget(self.status)
-        outer.addWidget(self.bar)
 
         # ---- people on one side, photos on the other
         self.min_photos = QSpinBox()
@@ -213,6 +213,7 @@ class FindPage(QWidget):
         for w in (self.folder, self.chk_sub, self.query):
             w.setEnabled(not busy)
         self.b_cancel.setVisible(busy)
+        self.bar.setVisible(busy)
         self.b_copy.setEnabled(not busy and bool(self.results))
         if not busy:
             self.bar.setRange(0, 1)

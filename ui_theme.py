@@ -9,8 +9,8 @@ import threading
 from collections import OrderedDict, deque
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QImage, QPainter, QPalette, QPixmap
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QImage, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
@@ -725,6 +725,42 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
 # How a photo panel deletes: delete_handler(panel, paths, after). The app sets it at start-up,
 # so this module does not need to know about the bin.
 delete_handler = None
+
+
+class Ring(QWidget):
+    """A small round progress mark for beside a field: how far a job has got, as an arc.
+    It takes the room of a progress bar's calls (setRange, setValue) and none of its height."""
+
+    def __init__(self, side: int = 22):
+        super().__init__()
+        self.setFixedSize(side, side)
+        self.low, self.high, self.at = 0, 1, 0
+
+    def setRange(self, low: int, high: int) -> None:
+        self.low, self.high = low, max(high, low + 1)
+        self.update()
+
+    def setValue(self, value: int) -> None:
+        self.at = value
+        share = self.share()
+        self.setToolTip(f"{share:.0%}")
+        self.update()
+
+    def share(self) -> float:
+        return min(1.0, max(0.0, (self.at - self.low) / (self.high - self.low)))
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        width = 3
+        box = QRectF(self.rect()).adjusted(width / 2 + 1, width / 2 + 1, -width / 2 - 1, -width / 2 - 1)
+        painter.setPen(QPen(QColor(c["border"]), width))
+        painter.drawEllipse(box)
+        pen = QPen(QColor(c["accent"]), width)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.drawArc(box, 90 * 16, -int(self.share() * 360 * 16))  # from the top, clockwise
+        painter.end()
 
 
 class HintList(QListWidget):
