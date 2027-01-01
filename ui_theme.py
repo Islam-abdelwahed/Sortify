@@ -102,6 +102,10 @@ QPushButton[kind="primary"], QPushButton[kind="go"] { background: @accent; borde
 QPushButton[kind="primary"]:hover, QPushButton[kind="go"]:hover { background: @accent_hi; border-color: @accent_hi; }
 QPushButton[kind="primary"]:pressed, QPushButton[kind="go"]:pressed { background: @accent; border-color: @accent; }
 QPushButton[kind="primary"]:disabled, QPushButton[kind="go"]:disabled { background: @raised; border-color: @raised; color: @faint; }
+QPushButton[kind="outline"] { background: transparent; border: 1px solid @accent; color: @accent; border-radius: 18px; padding: 8px 22px; }
+QPushButton[kind="outline"]:hover { background: @raised; border-color: @accent_hi; color: @accent_hi; }
+QPushButton[kind="outline"]:pressed { background: @border; }
+QPushButton[kind="outline"]:disabled { border-color: @border; color: @faint; }
 QPushButton[kind="quiet"] { background: transparent; border: 1px solid transparent; color: @accent; padding: 7px 8px; }
 QPushButton[kind="quiet"]:hover { color: @accent_hi; text-decoration: underline; background: transparent; }
 QPushButton[kind="quiet"]:disabled { color: @faint; }
@@ -263,7 +267,7 @@ def _grip_image() -> str:
 # ------------------------------------------------------ building blocks
 
 def kind(button: QPushButton, name: str) -> QPushButton:
-    """primary = the main step, go = commits changes, quiet = secondary."""
+    """primary = the main step, go = commits changes, outline = the step back, quiet = secondary."""
     button.setProperty("kind", name)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     return button

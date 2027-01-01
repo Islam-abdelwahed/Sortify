@@ -169,7 +169,7 @@ class ImportTab(QWidget):
 
         self.b_start = ui.kind(QPushButton(T("ابدأ النسخ")), "go")
         self.b_start.clicked.connect(self.start)
-        b_back = ui.kind(QPushButton(T("رجوع")), "quiet")
+        b_back = ui.kind(QPushButton(T("رجوع")), "outline")
         b_back.clicked.connect(lambda: self.go(0))
         nav2 = QHBoxLayout()
         nav2.addWidget(self.b_start)
