@@ -39,6 +39,7 @@ ICON_SORT, ICON_CLEAN, ICON_PEOPLE = "\uE8B7", "\uE9D5", "\uE716"  # clean: a ch
 ICON_PHONE = "\uE8EA"
 ICON_SEARCH = "\uE721"
 ICON_SETTINGS, ICON_HOME = "\uE713", "\uE80F"
+ICON_KEY = "\uE8D7"
 ICON_TRASH, ICON_PHOTO, ICON_FACES = "\uE74D", "\uE91B", "\uE77B"
 ICON_FOLDER, ICON_FIND = "\uE838", "\uE721"
 ICON_BACKUP = "\uE73E"  # a tick: "is it all there?"

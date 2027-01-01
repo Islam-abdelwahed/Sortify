@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
+import licence
 import recent
 import ui_theme as ui
 
@@ -21,7 +22,9 @@ FEATURES = [
 ]
 # the pages reached from the icons of the bar
 SHORTCUTS = [("people", ui.ICON_FACES, "الأشخاص"), ("trash", ui.ICON_TRASH, "المحذوفات"),
-             ("settings", ui.ICON_SETTINGS, "الإعدادات")]
+             ("licence", ui.ICON_KEY, "الاشتراك"), ("settings", ui.ICON_SETTINGS, "الإعدادات")]
+# the pages only the full version opens, and the feature of licence.FEATURES each one needs
+PAID_PAGES = {"find": "faces", "people": "faces", "backup": "backup"}
 RECENT_SHOWN = 5
 
 
@@ -43,6 +46,9 @@ class Tile(QFrame):
         about = QLabel(hint)
         about.setObjectName("muted")
         about.setWordWrap(True)
+        self.paid = QLabel("النسخة الكاملة")  # shown while the feature is locked
+        self.paid.setObjectName("muted")
+        self.paid.hide()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 20, 22, 22)
         lay.setSpacing(8)
@@ -51,6 +57,7 @@ class Tile(QFrame):
         lay.addWidget(name)
         lay.addWidget(about)
         lay.addStretch(1)
+        lay.addWidget(self.paid)
         self.refresh_icon()
 
     def refresh_icon(self):
@@ -86,6 +93,12 @@ class HomePage(QWidget):
         for col in range(3):
             grid.setColumnStretch(col, 1)
         lay.addLayout(grid)
+        self.b_plan = ui.kind(QPushButton(""), "quiet")  # the trial's days, or that it is over
+        self.b_plan.clicked.connect(lambda: self.open_page.emit("licence"))
+        plan_row = QHBoxLayout()
+        plan_row.addWidget(self.b_plan)
+        plan_row.addStretch(1)
+        lay.addLayout(plan_row)
 
         self.recent_rows = QVBoxLayout()
         self.recent_rows.setSpacing(2)
@@ -100,6 +113,12 @@ class HomePage(QWidget):
 
     def refresh(self):
         """Show the sorts analysed lately whose folder is still there; no card when there is none."""
+        found = licence.state()
+        paying = found.plan in (licence.YEARLY, licence.LIFETIME)
+        self.b_plan.setVisible(licence.enabled() and not paying)
+        self.b_plan.setText(licence.describe(found)[0])
+        for key, tile in self.tiles.items():
+            tile.paid.setVisible(key in PAID_PAGES and not licence.allows(PAID_PAGES[key]))
         while self.recent_rows.count():
             line = self.recent_rows.takeAt(0).layout()
             while line.count():

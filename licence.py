@@ -1,0 +1,289 @@
+"""What this copy of the program is allowed to do: the full trial, a paid plan, or the free part.
+
+The licence server decides; this file only asks it and remembers the answer. The answer is a
+*permit*: a few facts (this device, the plan, when it ends) signed by the server. It is kept on
+disk and trusted while its signature holds, so the program works without a connection, and is
+asked for again every so often.
+
+What goes to the server, and nothing else: a number standing for this computer, the licence key
+when there is one, and the program's version. No photo, no file name, no folder.
+
+The server's side of it (JSON over HTTPS, POST):
+
+    /v1/check     {device, key?, version}   -> {ok, permit, sig}       the first call of a device starts its trial
+    /v1/activate  {device, key, version}    -> {ok, permit, sig}       ties the key to this device
+    /v1/release   {device, key}             -> {ok, permit, sig}       frees the key's place on this device
+    on refusal                              -> {ok: false, error}      one of the codes in PROBLEMS
+
+    permit = base64 of JSON {device, plan, until, issued, check_by}    times are seconds since 1970
+    sig    = base64 of the Ed25519 signature of the permit's bytes
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import time
+import urllib.error
+import urllib.request
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+from organizer.faces import CACHE_DIR
+
+VERSION = "1.0"
+SERVER = ""  # https://…  Empty: no licence server yet, so nothing is locked.
+PUBLIC_KEY = ""  # base64 of the server's Ed25519 public key
+BUY_URL = ""  # the page that sells the plans; its link is hidden while this is empty
+FILE = CACHE_DIR / "licence.json"
+TIMEOUT = 8  # seconds
+RECHECK_AFTER = 24 * 3600  # ask the server again once the permit is this old
+CLOCK_SLACK = 24 * 3600  # a clock may be this far off before it counts as turned back
+
+TRIAL, YEARLY, LIFETIME, FREE = "trial", "yearly", "lifetime", "free"
+PAID = (TRIAL, YEARLY, LIFETIME)
+# what only the full version does, and what each is called where it is locked
+FEATURES = {
+    "faces": "الوشوش والأشخاص",
+    "words": "البحث بالكلام",
+    "smart": "تجميع الخروجات بالوقت والشبه",
+    "auto": "البرنامج يختار الإعدادات",
+    "backup": "فحص النسخة الاحتياطية",
+}
+PROBLEMS = {
+    "unknown_key": "المفتاح ده مش موجود. راجع الحروف والأرقام وجرّب تاني.",
+    "too_many_devices": "المفتاح ده متفعّل على أقصى عدد أجهزة. شيل التفعيل من جهاز قديم الأول.",
+    "expired": "اشتراك المفتاح ده خلص. جدّده وبعدها فعّله تاني.",
+    "revoked": "المفتاح ده اتوقف. كلّمنا لو شايف إن ده غلط.",
+    "offline": "مفيش اتصال بسيرفر التفعيل. اتأكد من النت وجرّب تاني.",
+    "bad_answer": "سيرفر التفعيل ردّ برد مش مفهوم. جرّب تاني بعد شوية.",
+}
+
+
+class LicenceError(Exception):
+    """The server refused or could not be reached. *code* is a key of PROBLEMS."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code if code in PROBLEMS else "bad_answer"
+
+    def __str__(self) -> str:
+        return PROBLEMS[self.code]
+
+
+@dataclass
+class State:
+    plan: str = FREE  # what applies right now
+    until: float | None = None  # when the plan ends; None when it does not
+    key: str = ""  # the licence key saved on this computer
+    known: bool = False  # False until the server has answered once
+    stale: bool = False  # a paid permit the server must confirm again before it counts
+    ended: str = ""  # the plan that just ran out: TRIAL or YEARLY
+
+    @property
+    def full(self) -> bool:
+        return self.plan in PAID
+
+    @property
+    def days_left(self) -> int | None:
+        if self.until is None or not self.full:
+            return None
+        return max(0, int((self.until - time.time() + 86399) // 86400))
+
+
+_device = ""
+
+
+def enabled() -> bool:
+    return bool(SERVER and PUBLIC_KEY)
+
+
+def allows(feature: str) -> bool:
+    """Whether a feature of FEATURES may be used now."""
+    return not enabled() or state().full
+
+
+def device_id() -> str:
+    """A number for this computer that stays the same when the program's data is deleted.
+    It is a hash, so the server never sees what Windows calls the machine."""
+    global _device
+    if _device:
+        return _device
+    raw = ""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            raw = str(winreg.QueryValueEx(key, "MachineGuid")[0])
+    except (ImportError, OSError):
+        pass
+    if not raw:  # not Windows, or the value is hidden: a number kept with the data
+        raw = _read().get("device") or uuid.uuid4().hex
+        _write(device=raw)
+    _device = hashlib.sha256(("sortify:" + raw).encode()).hexdigest()[:32]
+    return _device
+
+
+def state() -> State:
+    """What applies now, from the permit on disk. Never touches the network."""
+    saved = _read()
+    out = State(key=saved.get("key", ""))
+    permit = _verified(saved.get("permit", ""), saved.get("sig", ""))
+    if permit is None:
+        return out
+    now = time.time()
+    seen = float(saved.get("seen") or 0)
+    if now > seen + 3600:
+        _write(seen=now)
+    out.known = True
+    plan, until = permit.get("plan", FREE), permit.get("until")
+    if plan not in PAID:
+        return out
+    if until is not None and now >= float(until):
+        out.ended = plan
+        return out
+    if now > float(permit.get("check_by") or 0) or now < seen - CLOCK_SLACK:
+        out.stale = True  # too old to trust, or the clock went backwards
+        return out
+    out.plan, out.until = plan, until
+    return out
+
+
+def due() -> bool:
+    """True when the server should be asked again."""
+    if not enabled():
+        return False
+    saved = _read()
+    permit = _verified(saved.get("permit", ""), saved.get("sig", ""))
+    return permit is None or time.time() - float(permit.get("issued") or 0) > RECHECK_AFTER \
+        or not state().full
+
+
+def check() -> State:
+    """Ask the server what applies to this computer (and the saved key) and remember it."""
+    return _ask("check", _read().get("key", ""))
+
+
+def activate(key: str) -> State:
+    key = "".join(key.split()).upper()
+    if not key:
+        raise LicenceError("unknown_key")
+    found = _ask("activate", key)
+    _write(key=key)
+    found.key = key
+    return found
+
+
+def release() -> State:
+    """Take the key off this computer, so it can be used on another."""
+    key = _read().get("key", "")
+    if key:
+        _ask("release", key)  # when this fails the key stays: the server still counts this computer
+    _write(key="")
+    return state()
+
+
+def describe(found: State | None = None) -> tuple[str, str]:
+    """(a headline, a line under it) for the current state, in the user's words."""
+    found = found or state()
+    if not enabled():
+        return "النسخة الكاملة", "كل المميزات مفتوحة."
+    if found.plan == LIFETIME:
+        return "النسخة الكاملة: شراء دائم", "كل المميزات مفتوحة، من غير تاريخ انتهاء."
+    if found.plan == YEARLY:
+        return "النسخة الكاملة: اشتراك سنوي", f"شغّال لحد {_day(found.until)}. باقي {_days(found.days_left)}."
+    if found.plan == TRIAL:
+        return f"تجربة كاملة: باقي {_days(found.days_left)}", \
+            "كل المميزات مفتوحة دلوقتي. بعد التجربة، المميزات اللي تحت بتتقفل والباقي يفضل شغال."
+    if found.stale:
+        return "محتاج اتصال بالنت", "البرنامج محتاج يتأكد من اشتراكك مرة. لحد ما يتصل، مميزات النسخة الكاملة مقفولة."
+    if not found.known:
+        return "التجربة لسه ما بدأتش", "اتصل بالنت مرة واحدة عشان التجربة الكاملة تبدأ. الترتيب والتنضيف شغالين من غير نت."
+    if found.key and not found.ended:  # the server no longer honours the saved key
+        return "المفتاح المحفوظ مش شغّال", "اشتراكه خلص أو اتوقف. جدّده أو فعّل مفتاح تاني عشان مميزات النسخة الكاملة ترجع."
+    if found.ended == YEARLY:
+        return "الاشتراك السنوي خلص", "جدّده عشان مميزات النسخة الكاملة ترجع. الترتيب والتنضيف لسه شغالين."
+    return "النسخة المجانية", "التجربة خلصت. الترتيب والتنضيف والاستيراد شغالين، والمميزات اللي تحت محتاجة النسخة الكاملة."
+
+
+def _day(when: float | None) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(when)) if when else ""
+
+
+def _days(count: int | None) -> str:
+    count = count or 0
+    return "يوم واحد" if count == 1 else "يومين" if count == 2 else f"{count} أيام" if count <= 10 else f"{count} يوم"
+
+
+# ------------------------------------------------------------------ the server
+def _ask(what: str, key: str) -> State:
+    body = {"device": device_id(), "version": VERSION}
+    if key:
+        body["key"] = key
+    request = urllib.request.Request(f"{SERVER.rstrip('/')}/v1/{what}", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "User-Agent": "Sortify/" + VERSION})
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:
+            raw = reply.read(65536)
+    except urllib.error.HTTPError as error:  # a refusal comes with its reason in the body
+        raw = error.read(65536)
+    except (OSError, ValueError):
+        raise LicenceError("offline") from None
+    try:
+        answer = json.loads(raw)
+    except ValueError:
+        raise LicenceError("bad_answer") from None
+    if not isinstance(answer, dict):
+        raise LicenceError("bad_answer")
+    if not answer.get("ok"):
+        raise LicenceError(str(answer.get("error") or "bad_answer"))
+    permit, sig = str(answer.get("permit") or ""), str(answer.get("sig") or "")
+    if _verified(permit, sig) is None:
+        raise LicenceError("bad_answer")  # not signed by our server, or for another computer
+    _write(permit=permit, sig=sig, seen=time.time())
+    return state()
+
+
+def _verified(permit: str, sig: str) -> dict | None:
+    """The permit's facts when the server signed them for this computer, else None."""
+    if not permit or not sig or not PUBLIC_KEY:
+        return None
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+        raw = base64.b64decode(permit, validate=True)
+        try:
+            Ed25519PublicKey.from_public_bytes(base64.b64decode(PUBLIC_KEY)).verify(base64.b64decode(sig), raw)
+        except InvalidSignature:
+            return None
+        facts = json.loads(raw)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(facts, dict) or facts.get("device") != device_id():
+        return None
+    return facts
+
+
+# ------------------------------------------------------------------ the file
+def _read() -> dict:
+    try:
+        saved = json.loads(Path(FILE).read_text("utf-8"))
+        return saved if isinstance(saved, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(**changes) -> None:
+    saved = _read()
+    saved.update(changes)
+    try:
+        path = Path(FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(saved), "utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass

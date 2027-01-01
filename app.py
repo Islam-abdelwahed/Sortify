@@ -22,10 +22,12 @@ from PySide6.QtWidgets import (
 import ui_theme as ui
 from clean_tab import CleanTab
 from find_page import FindPage
-from home_page import HomePage, TopBar
+from home_page import PAID_PAGES, HomePage, TopBar
 from settings_tab import SettingsTab
 import app_log
+import licence
 import recent
+from licence_page import LicencePage
 from memory_page import MemoryPage
 from trash_page import TrashPage, ask_delete
 from backup_tab import BackupTab
@@ -76,6 +78,7 @@ class MainWindow(QMainWindow):
         self.items = []
         self.task = None
         self.plan_job = None  # the Task building a plan, while one is
+        self.licence_job = None
         self._plan_again = False  # something changed while it ran: its plan is already out of date
         self._plan_then = []  # what to do once the new plan is on screen
         self.events = []
@@ -106,7 +109,8 @@ class MainWindow(QMainWindow):
         self.top.open_page.connect(self.open)
         self.page_of = {"home": self.home, "sort": root, "clean": self.clean_tab, "find": self.find_page,
                         "import": self.import_tab, "backup": self.backup_tab, "people": MemoryPage(),
-                        "trash": TrashPage(), "settings": self.settings_tab}
+                        "trash": TrashPage(), "settings": self.settings_tab,
+                        "licence": LicencePage(Task, self.licence_changed)}
         for page in self.page_of.values():
             self.pages.addWidget(page)
 
@@ -407,6 +411,8 @@ class MainWindow(QMainWindow):
 
         self.settings_changed()
         self.go(0)
+        if licence.due():
+            QTimer.singleShot(0, self.check_licence)
         ui.tidy_spins(self)
         saved = ui.load_settings().get("window")
         if saved:
@@ -497,11 +503,12 @@ class MainWindow(QMainWindow):
         """Keep answers that depend on each other honest, then re-plan."""
         people_on = self.q_people.value() == "on"
         events_on = self.q_events.value() == "on"
-        auto = self.q_decide.value() == "auto"
+        auto = self.auto_on()
         for q in self.auto_choices.values():
             q.setEnabled(not auto)
             q.refresh("البرنامج هيختار بعد التحليل." if auto and not self.auto_note else None)
         if auto:
+            self.apply_locks()
             self.replan()
             return
         self.auto_note = ""
@@ -515,6 +522,7 @@ class MainWindow(QMainWindow):
                                      "اختار «في فولدر Buildings» لو عايزها لوحدها.")
         else:
             self.q_buildings.refresh()
+        self.apply_locks()
         self.replan()
 
     def resizeEvent(self, event):
@@ -548,9 +556,45 @@ class MainWindow(QMainWindow):
         self.home.refresh_icons()
 
     def open(self, key: str):
-        """Show a page by its key in self.page_of."""
+        """Show a page by its key in self.page_of. A page of the full version, while that is
+        locked, opens the subscription page instead, which says why."""
+        feature = PAID_PAGES.get(key)
+        if feature and not licence.allows(feature):
+            key = "licence"
+            self.page_of[key].ask_for(feature)
         self.pages.setCurrentWidget(self.page_of[key])
         self.top.show_for(key)
+
+    def licence_changed(self):
+        """What the program may do has changed: the locks follow, and so does the plan."""
+        self.home.refresh()
+        self.settings_changed()
+
+    def check_licence(self):
+        """Ask the licence server in the background. No answer changes nothing."""
+        def work(progress, cancelled):
+            try:
+                licence.check()
+            except licence.LicenceError:
+                pass
+
+        self.licence_job = Task(work)
+        self.licence_job.done.connect(lambda _: self.licence_changed())
+        self.licence_job.start()
+
+    def auto_on(self) -> bool:
+        return self.q_decide.value() == "auto" and licence.allows("auto")
+
+    def apply_locks(self):
+        """Questions that belong to the full version cannot be answered while it is locked."""
+        for q, feature in ((self.q_decide, "auto"), (self.q_smart, "smart"), (self.q_people, "faces"),
+                           (self.q_me, "faces")):
+            if not licence.allows(feature):
+                q.setEnabled(False)
+                q.refresh(f"مش شغّال: «{licence.FEATURES[feature]}» من مميزات النسخة الكاملة.")
+            elif q is self.q_decide:
+                q.setEnabled(True)
+                q.refresh()
 
     def open_recent(self, row: dict):
         """Back to the result of a sort analysed before, with what was decided about it."""
@@ -638,21 +682,22 @@ class MainWindow(QMainWindow):
             self.b_apply.setEnabled(False)
 
     def options(self) -> Options:
+        faces_ok = licence.allows("faces")
         return Options(
             event_min=self.event_min.value(),
             event_span=self.event_span.value(),
             event_gap=self.event_gap.value(),
             separate_videos=self.q_videos.value() == "on",
-            split_me=self.q_me.value() in ("on", "names"),
-            named_people=people.load_names() if self.q_me.value() == "names" else [],
+            split_me=faces_ok and self.q_me.value() in ("on", "names"),
+            named_people=people.load_names() if faces_ok and self.q_me.value() == "names" else [],
             split_nature=self.q_nature.value() == "on",
             nature_min=self.nature_min.value() / 100,
             buildings=self.q_buildings.value(),
             rejected_events=frozenset(self.rejected),
             event_names=dict(self.event_names),
             use_events=self.q_events.value() == "on",
-            smart_events=self.q_smart.value() == "on",
-            split_people=self.q_people.value() == "on",
+            smart_events=self.q_smart.value() == "on" and licence.allows("smart"),
+            split_people=faces_ok and self.q_people.value() == "on",
             library=self.library if self.library_root() is not None and self.analyzed_lib == self.library_root() else None,
             already_there=self.already if self.library_root() is not None and self.analyzed_lib == self.library_root() else frozenset(),
             split_received=self.q_received.value() == "on",
@@ -715,7 +760,7 @@ class MainWindow(QMainWindow):
             return
         src = Path(self.src.text().strip().strip('"'))
         lib_root = self.library_root()
-        auto = self.q_decide.value() == "auto"
+        auto = self.auto_on()
         # when the program chooses, it looks at scenery only if the model is already here: no download question
         want_scene = vision.ready("images") if auto else \
             self.q_nature.value() == "on" or self.q_buildings.value() == "own"
@@ -1220,6 +1265,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.clean_tab.stop()
+        self.page_of["licence"].stop()
+        if self.licence_job is not None:
+            self.licence_job.wait(licence.TIMEOUT * 1000 + 2000)
         self.find_page.stop()
         self.import_tab.stop()
         self.backup_tab.stop()
