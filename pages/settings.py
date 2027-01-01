@@ -15,15 +15,19 @@ from lang import T
 import lang
 import ui
 from ui.task import Task
-from organizer import clean, faces, scan, vision
+from organizer import clean, faces, memory, people, scan, vision
 
 # what the program keeps on disk to avoid redoing work: (title, what it is for, paths)
+AGAIN = T("التحليل الجاي للفولدرات هياخد وقت زي أول مرة.")
+# (name, what it is, what clearing it costs, its files)
 STORES = [
-    (T("الصور المصغّرة"), T("نسخ صغيرة من الصور بتتعرض في البرنامج."), [faces.THUMB_DIR]),
-    (T("نتايج قراءة الوشوش"), T("عدد الأشخاص وبصمة الوش في كل صورة."), [faces.CACHE_FILE]),
-    (T("تواريخ الصور"), T("تاريخ ومكان التصوير اللي اتقرا من كل ملف."), [scan.DATE_CACHE]),
-    (T("نتايج الجرد"), T("وضوح كل صورة وبصمتها للمقارنة."), [clean.CACHE_FILE]),
-    (T("بيانات البحث والطبيعة"), T("اللي الموديل فهمه من كل صورة."), [vision.VEC_FILE, vision.IDS_FILE]),
+    (T("الصور المصغّرة"), T("نسخ صغيرة من الصور بتتعرض في البرنامج."), AGAIN, [faces.THUMB_DIR]),
+    (T("نتايج قراءة الوشوش"), T("عدد الأشخاص وبصمة الوش في كل صورة."), AGAIN, [faces.CACHE_FILE]),
+    (T("تواريخ الصور"), T("تاريخ ومكان التصوير اللي اتقرا من كل ملف."), AGAIN, [scan.DATE_CACHE]),
+    (T("نتايج الجرد"), T("وضوح كل صورة وبصمتها للمقارنة."), AGAIN, [clean.CACHE_FILE]),
+    (T("بيانات البحث والطبيعة"), T("اللي الموديل فهمه من كل صورة."), AGAIN, [vision.VEC_FILE, vision.IDS_FILE]),
+    (T("الأشخاص المحفوظين"), T("صورة وش كل شخص قابله البرنامج، وبصمته، والاسم اللي كتبته له."),
+     T("الأسامي اللي كتبتها للناس هتتنسى وهتسمّيهم من الأول."), [memory.MEMORY_FILE, memory.MEMORY_DIR, people.NAMES_FILE]),
 ]
 UI_KEYS_KEPT = ("theme", "lang", "welcomed", "welcomed_end", "import_dest", "delete_to", "delete_folder", "sort_answers", "last_sort_dest")  # "reset the layout" leaves these alone
 
@@ -125,23 +129,24 @@ class SettingsPage(QWidget):
         # ---- saved data
         self.store_rows = []
         rows = []
-        for title, what, paths in STORES:
+        for title, what, loss, paths in STORES:
             line = QHBoxLayout()
             name = QLabel(title)
             name.setMinimumWidth(150)
             size = ui.label("…", "status", wrap=False)
             size.setMinimumWidth(170)
             b = ui.kind(QPushButton(T("امسح")), "quiet")
-            b.clicked.connect(lambda _=False, t=title, p=paths: self.clear_store(t, p))
+            b.clicked.connect(lambda _=False, t=title, p=paths, x=loss: self.clear_store(t, p, x))
             line.addWidget(name)
             line.addWidget(size)
             line.addWidget(ui.label(what), 1)
             line.addWidget(b)
             rows.append(line)
             self.store_rows.append((paths, size, b))
-        self.b_clear_all = ui.kind(QPushButton(T("امسح الأربعة")), "quiet")
-        self.b_clear_all.clicked.connect(
-            lambda: self.clear_store(T("كل البيانات المحفوظة"), [p for _t, _w, ps in STORES for p in ps]))
+        self.b_clear_all = ui.kind(QPushButton(T("امسح الكل")), "quiet")
+        self.b_clear_all.clicked.connect(lambda: self.clear_store(
+            T("كل البيانات المحفوظة"), [p for *_, ps in STORES for p in ps],
+            " ".join(dict.fromkeys(loss for _t, _w, loss, _p in STORES))))
         self.b_open = ui.kind(QPushButton(T("افتح فولدر البيانات")), "quiet")
         self.b_open.clicked.connect(lambda: ui.open_file(faces.CACHE_DIR))
         tail = QHBoxLayout()
@@ -150,7 +155,8 @@ class SettingsPage(QWidget):
         tail.addStretch(1)
         lay.addWidget(ui.card(
             ui.label(T("البرنامج بيحفظ نتايج التحليل عشان ما يعيدهاش كل مرة. مسحها ما بيمسحش أي صورة من صورك: "
-                     "بس التحليل الجاي هياخد وقت زي أول مرة. الأشخاص اللي البرنامج حافظهم بيتمسحوا من صفحة «الأشخاص»، ووشّك المحدد من الكارت اللي فوق.")),
+                     "بس التحليل الجاي هياخد وقت زي أول مرة. «امسح الكل» بيمسح كل الصفوف دي، والأشخاص المحفوظين معاهم. "
+                     "تقدر تنسى شخص واحد من صفحة «الأشخاص»، ووشّك المحدد بيتمسح من الكارت اللي فوق.")),
             *rows, tail, title=T("البيانات المحفوظة")))
 
         # ---- layout
@@ -275,11 +281,11 @@ class SettingsPage(QWidget):
         shutil.rmtree(vision.MODEL_DIR, ignore_errors=True)
         self.refresh()
 
-    def clear_store(self, title: str, paths: list[Path]):
+    def clear_store(self, title: str, paths: list[Path], loss: str = AGAIN):
         total = sum(size_of(p)[0] for p in paths)
         ok = QMessageBox.question(
             self, T("مسح بيانات محفوظة"),
-            T("هيتمسح: {0} ({1}).\n\nصورك نفسها مش هتتلمس. التحليل الجاي للفولدرات هياخد وقت زي أول مرة. نكمل؟").format(title, mb(total)))
+            T("هيتمسح: {0} ({1}).\n\nصورك نفسها مش هتتلمس. {2} نكمل؟").format(title, mb(total), loss))
         if ok != QMessageBox.StandardButton.Yes:
             return
         for p in paths:

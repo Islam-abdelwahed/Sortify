@@ -1332,8 +1332,6 @@ EN = {
         "The photo goes straight to the Windows Recycle Bin, and you restore it from there like any file.",
     "امسح الموديل من الجهاز":
         "Delete the model from this computer",
-    "امسح الأربعة":
-        "Delete all four",
     "افتح فولدر البيانات":
         "Open the data folder",
     "{0:.0f} كيلو":
@@ -1350,8 +1348,6 @@ EN = {
         "Delete",
     "كل البيانات المحفوظة":
         "All saved data",
-    "البرنامج بيحفظ نتايج التحليل عشان ما يعيدهاش كل مرة. مسحها ما بيمسحش أي صورة من صورك: بس التحليل الجاي هياخد وقت زي أول مرة. الأشخاص اللي البرنامج حافظهم بيتمسحوا من صفحة «الأشخاص»، ووشّك المحدد من الكارت اللي فوق.":
-        "The program keeps the results of its analysis so it does not repeat it every time. Deleting them deletes none of your photos: only the next analysis takes as long as the first time. The people the program remembers are deleted from the “People” page, and your chosen face from the card above.",
     "البيانات المحفوظة":
         "Saved data",
     "حجم النافذة، عرض اللوحات، وحجم الصور المصغّرة في كل صفحة بيتحفظوا زي ما سيبتهم.":
@@ -1364,8 +1360,6 @@ EN = {
         "Download what is missing ({0})",
     "هيتمسح موديل فهم الصور من الجهاز ({0}).\n\nفصل الطبيعة والبحث بالكلام هيقفوا لحد ما تحمّله تاني من النت. صورك ونتايج التحليل المحفوظة مش هتتأثر. نكمل؟":
         "The photo understanding model will be deleted from this computer ({0}).\n\nSeparating nature and searching by words stop until you download it again. Your photos and the saved analysis results are not affected. Go on?",
-    "هيتمسح: {0} ({1}).\n\nصورك نفسها مش هتتلمس. التحليل الجاي للفولدرات هياخد وقت زي أول مرة. نكمل؟":
-        "This will be deleted: {0} ({1}).\n\nYour photos themselves are not touched. The next analysis of the folders takes as long as the first time. Go on?",
     "  اتوقف؛ اللي نزل محفوظ وهيكمّل من مكانه.":
         "  Stopped; what was downloaded is kept and it goes on from where it was.",
     "بيتحمّل…  {0} / {1} ميجا":
@@ -1546,6 +1540,20 @@ EN = {
         "Forget the selected ({0})",
     "البرنامج هينسى {0} أشخاص: صور وشوشهم وأساميهم وبصماتهم. صورهم نفسها زي ما هي في فولدراتها. نكمل؟":
         "The program will forget {0} people: their face pictures, names and face prints. Their photos stay as they are in their folders. Continue?",
+    "التحليل الجاي للفولدرات هياخد وقت زي أول مرة.":
+        "The next analysis of your folders will take as long as the first time.",
+    "الأشخاص المحفوظين":
+        "Remembered people",
+    "صورة وش كل شخص قابله البرنامج، وبصمته، والاسم اللي كتبته له.":
+        "The face picture of each person the program met, their face print, and the name you gave them.",
+    "الأسامي اللي كتبتها للناس هتتنسى وهتسمّيهم من الأول.":
+        "The names you gave people will be forgotten and you will have to name them again.",
+    "امسح الكل":
+        "Delete all",
+    "البرنامج بيحفظ نتايج التحليل عشان ما يعيدهاش كل مرة. مسحها ما بيمسحش أي صورة من صورك: بس التحليل الجاي هياخد وقت زي أول مرة. «امسح الكل» بيمسح كل الصفوف دي، والأشخاص المحفوظين معاهم. تقدر تنسى شخص واحد من صفحة «الأشخاص»، ووشّك المحدد بيتمسح من الكارت اللي فوق.":
+        "The program keeps what it worked out so it does not do it again every time. Deleting it removes none of your photos: the next analysis just takes as long as the first. “Delete all” deletes every row here, the remembered people too. You can forget one person on the People page, and the face you picked as yours is removed from the card above.",
+    "هيتمسح: {0} ({1}).\n\nصورك نفسها مش هتتلمس. {2} نكمل؟":
+        "This will be deleted: {0} ({1}).\n\nYour photos themselves are not touched. {2} Continue?",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside
