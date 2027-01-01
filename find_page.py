@@ -124,7 +124,7 @@ class FindPage(QWidget):
         seen.addStretch(1)
         side = QWidget()
         side_lay = QVBoxLayout(side)
-        side_lay.setContentsMargins(0, 0, 0, 0)
+        side_lay.setContentsMargins(1, 0, 1, 0)  # room for the list's own border
         side_lay.setSpacing(8)
         side_lay.addLayout(seen)
         side_lay.addWidget(self.faces_list, 1)

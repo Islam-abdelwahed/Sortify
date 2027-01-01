@@ -38,7 +38,7 @@ ICON_FONTS = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
 ICON_SORT, ICON_CLEAN, ICON_PEOPLE = "\uE8B7", "\uE9D5", "\uE716"  # clean: a checklist
 ICON_PHONE = "\uE8EA"
 ICON_SEARCH = "\uE721"
-ICON_SETTINGS = "\uE713"
+ICON_SETTINGS, ICON_HOME = "\uE713", "\uE80F"
 ICON_TRASH, ICON_PHOTO, ICON_FACES = "\uE74D", "\uE91B", "\uE77B"
 ICON_FOLDER, ICON_FIND = "\uE838", "\uE721"
 ICON_BACKUP = "\uE73E"  # a tick: "is it all there?"
@@ -49,7 +49,13 @@ _QSS = """
 QMainWindow, QWidget#shell, QWidget#page, QStackedWidget, QWidget#plain { background: @bg; }
 QToolTip { background: @surface; color: @text; border: 1px solid @border; padding: 6px 8px; }
 
-QFrame#sidebar { background: @side; border: none; }
+QFrame#topbar { background: @bg; border: none; }
+QFrame#tile { background: @surface; border: 1px solid @border; border-radius: 18px; }
+QFrame#tile:hover { border-color: @accent; }
+QFrame#tile:focus { border: 2px solid @focus; }
+QFrame#tile QLabel { background: transparent; }
+QToolButton#barIcon { background: transparent; border: none; border-radius: 8px; padding: 7px; }
+QToolButton#barIcon:hover, QToolButton#barIcon:checked { background: @hover; }
 QLabel#brand { font-size: 17pt; font-weight: 600; }
 QLabel#muted, QLabel#status { color: @muted; }
 QLabel#pageTitle { font-size: 20pt; font-weight: 600; }
@@ -67,10 +73,6 @@ QLabel#dotDone { background: @text; color: @bg; border-radius: 12px; font-weight
 QLabel#dotOff { background: @raised; color: @muted; border-radius: 12px; }
 QFrame#stepLine { background: @border; max-height: 1px; min-height: 1px; border: none; }
 
-QListWidget#nav { background: transparent; border: none; outline: 0; }
-QListWidget#nav::item { padding: 9px 12px; margin: 1px 0; border-radius: 8px; color: @text; border: none; }
-QListWidget#nav::item:hover { background: @hover; }
-QListWidget#nav::item:selected { background: @hover; color: @text; font-weight: 600; border: none; }
 
 QFrame#card { background: @surface; border: 1px solid @border; border-radius: 18px; }
 QFrame#card QLabel, QFrame#card QCheckBox, QFrame#card QRadioButton { background: transparent; }
@@ -128,7 +130,6 @@ QSlider::handle:horizontal:hover { border-color: @accent; }
 QSlider::sub-page:horizontal { background: @accent; border-radius: 1px; }
 
 QTreeWidget, QListWidget, QScrollArea { background: @surface; border: 1px solid @border; border-radius: 18px; outline: 0; padding: 6px; }
-QListWidget#nav { padding: 0; }
 QScrollArea#bare { background: transparent; border: none; padding: 0; }
 QScrollArea#bare > QWidget > QWidget { background: transparent; }
 QTreeWidget::item { padding: 5px 2px; }

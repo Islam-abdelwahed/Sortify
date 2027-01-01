@@ -6,7 +6,6 @@ the dates, faces, and scene scores. A setting the user fixed stays as chosen.
 from __future__ import annotations
 
 import math
-from datetime import datetime
 
 from .faces import count_people, main_print, owner_print
 from .scan import Asset
@@ -161,19 +160,8 @@ def decide(assets: list[Asset], faces: dict, scenes: dict, choices: dict, spins:
         resolved["videos"] = "on" if videos >= 3 else "off"
         notes.append("الفيديو: " + ("فولدر Videos" if resolved["videos"] == "on" else "زي الصور"))
 
-    if choices.get("dates") == "auto":
-        shifted = 0
-        checked = 0
-        for asset in reliable[:400]:
-            try:
-                file_time = datetime.fromtimestamp(asset.primary.path.stat().st_mtime)
-            except OSError:
-                continue
-            checked += 1
-            if abs((file_time - asset.taken).total_seconds()) > 36 * 3600:
-                shifted += 1
-        resolved["dates"] = "fix" if checked and shifted / checked >= 0.35 else "keep"
-        notes.append("تاريخ الملف: " + ("يتظبط على تاريخ التصوير" if resolved["dates"] == "fix" else "يفضل زي ما هو"))
+    # The file-date question is never answered here: changing the times Windows shows is a change to
+    # the user's files, so it stays their own choice.
 
     numbers = {
         "event_min": int(spins.get("event_min", 15)),

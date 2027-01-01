@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 import ui_theme as ui
 from clean_tab import CleanTab
 from find_page import FindPage
+from home_page import HomePage, TopBar
 from settings_tab import SettingsTab
 import recent
 from memory_page import MemoryPage
@@ -92,40 +93,18 @@ class MainWindow(QMainWindow):
         self.settings_tab = SettingsTab(Task)
         self.settings_tab.theme_wanted.connect(self.set_theme)
         ui.delete_handler = ask_delete
-        for page in (root, self.clean_tab, self.find_page, self.import_tab, self.backup_tab,
-                     MemoryPage(), TrashPage(), self.settings_tab):
+        self.home = HomePage()
+        self.home.open_page.connect(self.open)
+        self.home.open_recent.connect(self.open_recent)
+        self.top = TopBar()
+        self.top.open_page.connect(self.open)
+        self.page_of = {"home": self.home, "sort": root, "clean": self.clean_tab, "find": self.find_page,
+                        "import": self.import_tab, "backup": self.backup_tab, "people": MemoryPage(),
+                        "trash": TrashPage(), "settings": self.settings_tab}
+        for page in self.page_of.values():
             self.pages.addWidget(page)
 
-        # ---- sidebar: navigation on top, "who am I" at the bottom
-        side = QFrame()
-        side.setObjectName("sidebar")
-        side.setMinimumWidth(220)
-        side.setMaximumWidth(420)
-        side_lay = QVBoxLayout(side)
-        side_lay.setContentsMargins(14, 24, 14, 16)
-        side_lay.setSpacing(4)
-        brand = QLabel("Sortify")
-        brand.setObjectName("brand")
-        tagline = QLabel("منظّم مكتبة الصور")
-        tagline.setObjectName("muted")
-        side_lay.addWidget(brand)
-        side_lay.addWidget(tagline)
-        side_lay.addSpacing(18)
-        self.nav = QListWidget()
-        self.nav.setObjectName("nav")
-        self.nav.setIconSize(QSize(18, 18))
-        self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        for glyph, title in ((ui.ICON_SORT, "ترتيب وتقسيم"), (ui.ICON_CLEAN, "جرد وتنضيف"),
-                             (ui.ICON_SEARCH, "بحث"),
-                             (ui.ICON_PHONE, "استيراد من التليفون"),
-                             (ui.ICON_BACKUP, "فحص النسخة الاحتياطية"), (ui.ICON_FACES, "الأشخاص"),
-                             (ui.ICON_TRASH, "المحذوفات"),
-                             (ui.ICON_SETTINGS, "الإعدادات")):
-            self.nav.addItem(QListWidgetItem(ui.glyph_icon(glyph), "  " + title))
-        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
-        self.nav.setCurrentRow(0)
-        side_lay.addWidget(self.nav, 1)
-
+        # ---- who the owner is: a card of the settings page
         self.me_face = QLabel()
         self.me_face.setObjectName("face")
         self.me_face.setFixedSize(60, 60)
@@ -150,12 +129,13 @@ class MainWindow(QMainWindow):
             me_top, title="صاحب الصور"))
         self.refresh_icons()
 
-        shell = QSplitter()
+        shell = QWidget()
         shell.setObjectName("shell")
-        shell.addWidget(side)
-        shell.addWidget(self.pages)
-        shell.setStretchFactor(1, 1)
-        ui.remember_split(shell, "split_shell", [264, 1056])
+        shell_lay = QVBoxLayout(shell)
+        shell_lay.setContentsMargins(0, 0, 0, 0)
+        shell_lay.setSpacing(0)
+        shell_lay.addWidget(self.top)
+        shell_lay.addWidget(self.pages, 1)
         self.setCentralWidget(shell)
         self.update_me_bar()
 
@@ -308,7 +288,7 @@ class MainWindow(QMainWindow):
         self.auto_choices = {
             "events": self.q_events, "smart": self.q_smart, "place": self.q_place, "received": self.q_received,
             "selfies": self.q_selfies, "people": self.q_people, "me": self.q_me, "nature": self.q_nature,
-            "buildings": self.q_buildings, "videos": self.q_videos, "dates": self.q_dates}
+            "buildings": self.q_buildings, "videos": self.q_videos}
         self.auto_note = ""  # what the program chose, once it has
         self.choices = (self.q_decide, self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
                         self.q_videos, self.q_dates, self.q_mode)
@@ -545,7 +525,7 @@ class MainWindow(QMainWindow):
         self.dst.setText("")
         self.assets = None
         self.items = []
-        self.nav.setCurrentRow(0)
+        self.open("sort")
         self.to_settings()
 
     def toggle_theme(self):
@@ -559,9 +539,25 @@ class MainWindow(QMainWindow):
         self.refresh_icons()
 
     def refresh_icons(self):
-        for row, glyph in enumerate((ui.ICON_SORT, ui.ICON_CLEAN, ui.ICON_PEOPLE, ui.ICON_SEARCH, ui.ICON_PHONE, ui.ICON_BACKUP,
-                                     ui.ICON_SETTINGS)):
-            self.nav.item(row).setIcon(ui.glyph_icon(glyph))
+        self.top.refresh_icons()
+        self.home.refresh_icons()
+
+    def open(self, key: str):
+        """Show a page by its key in self.page_of."""
+        self.pages.setCurrentWidget(self.page_of[key])
+        self.top.show_for(key)
+
+    def open_recent(self, row: dict):
+        """Back to the result of a sort analysed before, with what was decided about it."""
+        self.src.setText(row["folder"])
+        self.dst.setText(row.get("dest", ""))
+        self.assets = None
+        self.items = []
+        self.rejected.clear()
+        self.event_names.clear()
+        self.places.clear()
+        self.open("sort")
+        self.to_result()
 
     # ----------------------------------------------------------------- me
     def update_me_bar(self):
@@ -672,7 +668,7 @@ class MainWindow(QMainWindow):
             w.setEnabled(not busy)
         self.b_apply.setEnabled(not busy and bool(self.items))
         self.b_cancel.setVisible(busy)
-        self.nav.setEnabled(not busy)
+        self.top.setEnabled(not busy)
         if busy:
             self.came_from = self.flow.currentIndex()
             self.flow.setCurrentIndex(2)

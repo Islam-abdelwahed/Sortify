@@ -19,7 +19,7 @@ style sheet live in `ui_theme.py`; change them there, never inline in a page.
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | `bg`, `surface` | `#ffffff` | `#1d1d1f` | page canvas, cards, fields |
-| `side`, `raised` | `#f5f5f7` | `#161617` / `#2a2a2c` | sidebar, quiet fills, hover |
+| `side`, `raised` | `#f5f5f7` | `#161617` / `#2a2a2c` | quiet fills, hover |
 | `pearl` | `#fafafc` | `#323234` | secondary button fill |
 | `border` | `#e0e0e0` | `#3a3a3c` | 1px hairlines |
 | `text` | `#1d1d1f` | `#f5f5f7` | all headings and body |
