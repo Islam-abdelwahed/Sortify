@@ -16,6 +16,7 @@ Layout produced under the destination folder:
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -124,11 +125,16 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
 
     sessions: list[list[Asset]] = []
     gap = timedelta(minutes=opts.event_gap)
+    located = None  # the last shot of the current session that says where it was taken
     for a in shots:
-        if sessions and a.taken - sessions[-1][-1].taken <= gap:
+        # a long jump on the map starts a new outing even when the clock says it is the same one
+        if sessions and a.taken - sessions[-1][-1].taken <= gap and not (located and _far_apart(located, a)):
             sessions[-1].append(a)
         else:
             sessions.append([a])
+            located = None
+        if a.gps:
+            located = a
 
     span = timedelta(minutes=opts.event_span)
     events = []
@@ -176,6 +182,19 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
                 name += f" {start:%H-%M}"
         e.folder = f"{name} ({len(e.assets)})"
     return events
+
+
+FAR_KM = 25  # two shots this far apart were not taken on the same outing
+
+
+def _far_apart(left: Asset, right: Asset) -> bool:
+    """True when both shots say where they were taken and those places are far apart."""
+    if not left.gps or not right.gps:
+        return False
+    (lat1, lon1), (lat2, lon2) = left.gps, right.gps
+    north, east = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
+    a = math.sin(north / 2) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(east / 2) ** 2
+    return 6371 * 2 * math.asin(min(1.0, math.sqrt(a))) >= FAR_KM
 
 
 def _merge_chosen(events: list[Event], opts: Options) -> list[Event]:
