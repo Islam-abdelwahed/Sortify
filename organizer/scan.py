@@ -231,10 +231,12 @@ def file_date(path: Path) -> datetime | None:
 
 # Apps and Android cameras write the date into the name; a copy or a chat app wipes
 # every other date, so the name is the only place it survives.
+# A year from 1980 through 2100 is a possible photo date.
+_NAME_YEAR = r"(?:19[89]\d|20\d{2}|2100)"
 _NAME_DATES = [
-    re.compile(r"(?<!\d)(20\d{2})(\d{2})(\d{2})[_\- ]?(\d{2})(\d{2})(\d{2})(?!\d{4})"),  # 20240501_102030, PXL_..., VID_...
-    re.compile(r"(?<!\d)(20\d{2})-(\d{2})-(\d{2})(?:[ _\-]| at )(\d{2})[.\-:h]?(\d{2})[.\-:m]?(\d{2})(?!\d)"),  # 2024-05-01-10-20-30
-    re.compile(r"(?<!\d)(20\d{2})[\-_.]?(\d{2})[\-_.]?(\d{2})(?!\d)"),  # IMG-20240501-WA0001, 2024-05-01
+    re.compile(rf"(?<!\d)({_NAME_YEAR})(\d{{2}})(\d{{2}})[_\- ]?(\d{{2}})(\d{{2}})(\d{{2}})(?!\d{{4}})"),  # 20240501_102030, PXL_..., VID_...
+    re.compile(rf"(?<!\d)({_NAME_YEAR})-(\d{{2}})-(\d{{2}})(?:[ _\-]| at )(\d{{2}})[.\-:h]?(\d{{2}})[.\-:m]?(\d{{2}})(?!\d)"),  # 2024-05-01-10-20-30
+    re.compile(rf"(?<!\d)({_NAME_YEAR})[\-_.]?(\d{{2}})[\-_.]?(\d{{2}})(?!\d)"),  # IMG-20240501-WA0001, 2024-05-01
 ]
 _NAME_STAMP = re.compile(r"(?<!\d)(1[2-9]\d{8})(\d{3})?(?!\d)")  # seconds (or milliseconds) since 1970
 _SEQ_TAIL = re.compile(r"(\d+)$")
@@ -269,12 +271,9 @@ def natural_name(name: str) -> list:
 def name_date(path: Path) -> datetime | None:
     """A date written in the file's name, or None. Midday when the name has no time."""
     stem = ascii_name(path.stem)
-    latest = datetime.now() + timedelta(days=2)
-    # A Snapchat number can look like a timestamp and still be only a media id.
+    # A Snapchat or chat number can look like a date and still be only a media id.
     if _APP_ID_NAME.match(stem):
-        stem_for_stamp = ""
-    else:
-        stem_for_stamp = stem
+        return None
     for rx in _NAME_DATES:
         for m in rx.finditer(stem):
             parts = [int(x) for x in m.groups()]
@@ -282,15 +281,16 @@ def name_date(path: Path) -> datetime | None:
                 dt = datetime(*parts) if len(parts) == 6 else datetime(*parts, 12, 0, 0)
             except ValueError:
                 continue
-            if datetime(2000, 1, 1) <= dt <= latest:
+            if 1980 <= dt.year <= 2100:
                 return dt
     # A name that is only digits is usually an app id or a random number, not a date.
-    m = None if stem.isdigit() else (_NAME_STAMP.search(stem_for_stamp) if stem_for_stamp else None)
+    m = None if stem.isdigit() else _NAME_STAMP.search(stem)
     if m:
         try:
             dt = datetime.fromtimestamp(int(m.group(1)))
         except (OverflowError, OSError, ValueError):
             return None
+        latest = datetime.now() + timedelta(days=2)
         if datetime(2005, 1, 1) <= dt <= latest:
             return dt
     return None

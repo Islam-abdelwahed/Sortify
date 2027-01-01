@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
+import app_log
 import recent_ops
 import scan_store
 import ui_theme as ui
@@ -89,6 +90,7 @@ class MainWindow(QMainWindow):
         self._plan_gen = 0
         self._plan_again = False
         self._plan_keep = None
+        self._plan_then = None
         self.analyzed_src = None
         self.library = None  # the sorted collection in the output folder, when adding to it
         self.already: frozenset = frozenset()  # shots of this folder the library already holds
@@ -403,6 +405,11 @@ class MainWindow(QMainWindow):
             [("on", "في فولدر Videos"), ("off", "وزّعها زي الصور")],
             {"on": "كل الفيديوهات اللي بره الخروجات هتروح «5 - Videos».",
              "off": "الفيديو هيتعامل زي الصورة: يتصنف حسب عدد الأشخاص اللي فيه."})
+        self.q_duplicates = ui.Choice(
+            "الصور المكررة",
+            [("off", "سيبها مع الباقي"), ("on", "افصلها في فولدر")],
+            {"off": "النسخ المكررة هتتوزع زي باقي الصور، ومش هيتعمل فولدر Duplicates.",
+             "on": "النسخة الزيادة من كل صورة هتروح فولدر Duplicates، وأحسن نسخة تفضل مع الباقي."})
         self.q_dates = ui.Choice(
             "تاريخ الملف على الكمبيوتر",
             [("keep", "سيبه زي ما هو"), ("fix", "خليه تاريخ التصوير")],
@@ -416,7 +423,7 @@ class MainWindow(QMainWindow):
             {"move": "الملفات هتتنقل من فولدر الصور لفولدر الناتج. الفولدر الأصلي هيفضى، وتقدر تتراجع.",
              "copy": "الملفات هتتنسخ. الفولدر الأصلي يفضل زي ما هو، وهتحتاج مساحة قد حجم الصور."})
         self.choices = (self.q_decide, self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
-                        self.q_videos, self.q_dates, self.q_mode)
+                        self.q_videos, self.q_duplicates, self.q_dates, self.q_mode)
         self._prefs_ready = False
         self._restore_sort_choices()
         for q in self.choices:
@@ -691,7 +698,7 @@ class MainWindow(QMainWindow):
             "library": self.q_library, "events": self.q_events, "smart": self.q_smart, "place": self.q_place,
             "received": self.q_received, "selfies": self.q_selfies, "people": self.q_people, "me": self.q_me,
             "nature": self.q_nature, "buildings": self.q_buildings, "videos": self.q_videos,
-            "dates": self.q_dates, "mode": self.q_mode,
+            "duplicates": self.q_duplicates, "dates": self.q_dates, "mode": self.q_mode,
         }
 
     def _restore_sort_choices(self):
@@ -700,7 +707,7 @@ class MainWindow(QMainWindow):
         fallback = {
             "library": "add", "events": "on", "smart": "on", "place": "on", "received": "on",
             "selfies": "off", "people": "on", "me": "on", "nature": "on", "buildings": "nature",
-            "videos": "on", "dates": "keep",
+            "videos": "on", "duplicates": "off", "dates": "keep",
         }
         if "decide" not in choices and any(str(value) == "auto" for value in choices.values()):
             self.q_decide.set_value("app")
@@ -932,9 +939,11 @@ class MainWindow(QMainWindow):
         self.status.setText("الصورة اتمسحت. التقسيم بيتحدّث.")
         self._replan_later(keep)
 
-    def _replan_later(self, keep=None):
-        """Rebuild the plan on a worker so deleting a photo does not freeze the window."""
+    def _replan_later(self, keep=None, then=None):
+        """Rebuild the plan on a worker so a large folder does not freeze the window."""
         self._plan_keep = keep
+        if then is not None:
+            self._plan_then = then
         if self._plan_job is not None and self._plan_job.isRunning():
             self._plan_again = True
             return
@@ -949,8 +958,10 @@ class MainWindow(QMainWindow):
         gen = self._plan_gen
 
         def work(_progress, _cancelled):
-            items = build_plan(assets, faces, opts, scenes)
+            app_log.write(f"Planning {len(assets)} photos")
             events = find_events(assets, opts, faces)
+            items = build_plan(assets, faces, opts, scenes, events)
+            app_log.write(f"Planning finished: {len(items)} photos, {len(events)} outings")
             return items, events
 
         job = Task(work)
@@ -961,16 +972,22 @@ class MainWindow(QMainWindow):
                 return
             if self._plan_again or len(self.assets or []) != len(assets):
                 self._plan_again = False
-                self._replan_later(self._plan_keep)
+                self._replan_later(self._plan_keep, self._plan_then)
                 return
             self.items, self.events = result
+            self._apply_folder_overrides()
             self._draw_plan()
             self.select_folder(keep)
+            then = self._plan_then
+            self._plan_then = None
+            if then:
+                then()
 
         def failed(tb):
             if gen != self._plan_gen:
                 return
-            self.status.setText("التقسيم ما اتحدّثش بعد الحذف. " + ui.explain(tb))
+            app_log.write_error("Planning failed", tb)
+            self.status.setText("التقسيم ما اتحدّثش. " + ui.explain(tb))
 
         job.done.connect(done)
         job.failed.connect(failed)
@@ -1134,6 +1151,7 @@ class MainWindow(QMainWindow):
         }
         library_sorted = bool(self.dst.text().strip()) and library.looks_like_one(Path(self.dst.text().strip().strip('"')))
         scene_skipped = self._scene_skipped
+        separate_dupes = self.q_duplicates.value() == "on"
         src = Path(folder)
 
         def work(progress, cancelled):
@@ -1207,14 +1225,14 @@ class MainWindow(QMainWindow):
                 split_people=resolved.get("people") == "on",
                 library=lib,
                 already_there=already,
-                duplicate_extras=extras,
+                duplicate_extras=extras if separate_dupes else frozenset(),
                 split_received=resolved.get("received") == "on",
                 split_selfies=resolved.get("selfies") == "on",
                 name_places=resolved.get("place") == "on",
             )
             progress("بيجهّز النتيجة…", 3, 3)
-            items = build_plan(assets, found, opts, scenes)
             events = find_events(assets, opts, found)
+            items = build_plan(assets, found, opts, scenes, events)
             return assets, found, scenes, extras, already, lib, recursive_used, items, events, cancelled(), decision
 
         def finished(result):
@@ -1232,10 +1250,13 @@ class MainWindow(QMainWindow):
             self.folder_overrides.clear()
             self.items, self.events = items, events
             self.rejected = {event.key for event in events if not event.accepted}
-            self._draw_plan()
-            self._show_first_folder()
-            scan_store.save(self.analyzed_src, dest, assets, found, scenes, extras, already, recursive_used,
-                            items, events)
+
+            def shown():
+                self._show_first_folder()
+                scan_store.save(self.analyzed_src, dest, assets, found, scenes, extras, already, recursive_used,
+                                self.items, self.events)
+
+            self._replan_later(then=shown)
 
         saved_missing = not scan_store.kept(folder, dest)
         self.task = Task(work)
@@ -1412,7 +1433,7 @@ class MainWindow(QMainWindow):
         choices = {name: widget.value() for name, widget in self._sort_choice_map().items()}
         if self.q_decide.value() == "app":
             for key in choices:
-                if key not in ("decide", "mode"):
+                if key not in ("decide", "mode", "duplicates"):
                     choices[key] = "auto"
         return choices
 
@@ -1439,7 +1460,7 @@ class MainWindow(QMainWindow):
         self.auto_note = self.auto_decision.get("note") or ""
 
     def _resolved(self, key: str, fallback: str) -> str:
-        if key != "mode" and self.q_decide.value() == "app":
+        if key not in ("mode", "duplicates") and self.q_decide.value() == "app":
             chosen = (self.auto_decision.get("choices") or {}).get(key)
             return chosen or fallback
         return self._sort_choice_map()[key].value()
@@ -1472,7 +1493,7 @@ class MainWindow(QMainWindow):
             split_people=self._resolved("people", "on") == "on",
             library=self.library if self.library_root() is not None and self.analyzed_lib == self.library_root() else None,
             already_there=self.already if self.library_root() is not None and self.analyzed_lib == self.library_root() else frozenset(),
-            duplicate_extras=self.duplicate_extras,
+            duplicate_extras=self.duplicate_extras if self._resolved("duplicates", "off") == "on" else frozenset(),
             split_received=self._resolved("received", "off") == "on",
             split_selfies=self._resolved("selfies", "off") == "on",
             name_places=self._resolved("place", "off") == "on",
@@ -1536,6 +1557,7 @@ class MainWindow(QMainWindow):
         self.load_text.setText(text.rstrip("…"))
 
     def on_failed(self, tb: str):
+        app_log.write_error("Task failed", tb)
         self.set_busy(False)
         self.status.setText("العملية ما كملتش. " + ui.explain(tb))
         ui.show_failure(self, tb)
@@ -1578,6 +1600,7 @@ class MainWindow(QMainWindow):
                 want_scene = False
 
         def work(progress, cancelled):
+            app_log.write(f"Scan started: {src}")
             assets = scan(src, recursive=self.chk_sub.isChecked(),
                           progress=lambda d, n: progress("قراءة التواريخ…", d, n))
             photos = [a.primary.path for a in assets
@@ -1613,6 +1636,7 @@ class MainWindow(QMainWindow):
                         seen.add(a.primary.path)
                 lib.save()
                 already = frozenset(seen)
+            app_log.write(f"Scan read {len(assets)} photos")
             return assets, found, scenes, cancelled(), lib, already, extras
 
         def finished(result):
@@ -1634,28 +1658,29 @@ class MainWindow(QMainWindow):
             self.folder_overrides.clear()
             self.analyzed_src = self.src.text().strip()
             self._save_sort_prefs()
-            self._decide_auto()
-            self.replan()
             dest = self.dst.text().strip().strip('"')
             self.remember("sort", self.analyzed_src, dest=dest)
-            scan_store.save(self.analyzed_src, dest, self.assets, self.face_data, self.scene_data,
-                            self.duplicate_extras, self.already, self.chk_sub.isChecked(),
-                            self.items, self.events)
-            self.go(2)
+
+            def shown():
+                scan_store.save(self.analyzed_src, dest, self.assets, self.face_data, self.scene_data,
+                                self.duplicate_extras, self.already, self.chk_sub.isChecked(),
+                                self.items, self.events)
+                self.set_busy(False)
+                self.go(2)
+
+            self.set_busy(True)
+            self.load_text.setText("بيجهّز النتيجة")
+            self._replan_later(then=shown)
 
         self.run_task(work, finished)
 
     def replan(self):
         if self.assets is None:
             return
-        self._plan_gen += 1
-        self._plan_again = False
-        self._decide_auto()
-        opts = self.options()
-        self.items = build_plan(self.assets, self.face_data, opts, self.scene_data)
-        self._apply_folder_overrides()
-        self.events = find_events(self.assets, opts, self.face_data)
-        self._draw_plan()
+        current = self.tree.currentItem()
+        keep = current.data(0, Qt.ItemDataRole.UserRole) if current else None
+        self.status.setText("التقسيم بيتحدّث…")
+        self._replan_later(keep)
 
     def _tree_header(self) -> QWidget:
         """Column titles, with select-all and clear-all on the same row."""
@@ -2012,14 +2037,17 @@ class MainWindow(QMainWindow):
 
     def replan_keeping(self, key):
         """Re-plan, then put the selection back on the same outing."""
-        self.replan()
-        stack = [self.tree.invisibleRootItem()]
-        while stack:
-            node = stack.pop()
-            if node.data(0, EVENT_KEY) == key:
-                self.tree.setCurrentItem(node)
-                return
-            stack.extend(node.child(i) for i in range(node.childCount()))
+        def keep_outing():
+            stack = [self.tree.invisibleRootItem()]
+            while stack:
+                node = stack.pop()
+                if node.data(0, EVENT_KEY) == key:
+                    self.tree.setCurrentItem(node)
+                    return
+                stack.extend(node.child(i) for i in range(node.childCount()))
+
+        self.status.setText("التقسيم بيتحدّث…")
+        self._replan_later(then=keep_outing)
 
     def tree_menu(self, pos):
         node = self.tree.itemAt(pos)
@@ -2139,10 +2167,7 @@ class MainWindow(QMainWindow):
         else:
             faces.clear_me()
         self.update_me_bar()
-        current = self.tree.currentItem()
-        keep = current.data(0, Qt.ItemDataRole.UserRole) if current else None
         self.replan()
-        self.select_folder(keep)
 
     def select_folder(self, path):
         if not path:
@@ -2244,10 +2269,12 @@ class MainWindow(QMainWindow):
             self.task.cancel()
             self.task.wait(5000)
         self._save_sort_prefs()
+        app_log.write("Sortify closed")
         event.accept()
 
 
 if __name__ == "__main__":
+    app_log.install()
     app = QApplication(sys.argv)
     apply_theme(app)
     app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)

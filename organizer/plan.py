@@ -224,9 +224,12 @@ def _clean_name(text: str) -> str:
 
 
 def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Options,
-               scenes: dict[Path, dict | None] | None = None) -> list[Item]:
+               scenes: dict[Path, dict | None] | None = None,
+               known_events: list[Event] | None = None) -> list[Item]:
     scenes = scenes or {}
-    found_events = [e for e in find_events(assets, opts, faces) if e.accepted]
+    if known_events is None:
+        known_events = find_events(assets, opts, faces)
+    found_events = [e for e in known_events if e.accepted]
     events = {id(a): e for e in found_events for a in e.assets}
     from .smart import people_counts
     counts = people_counts(assets, faces)
