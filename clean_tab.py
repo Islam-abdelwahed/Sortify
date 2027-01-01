@@ -298,6 +298,8 @@ class CleanTab(QWidget):
         self.steps.set(step)
         if self.HINTS[step]:
             self.status.setText(self.HINTS[step])
+        elif self.status.text() in self.HINTS:
+            self.status.setText("")  # the step left behind had a hint, and this one has none
 
     def to_settings(self):
         if ui.folder_or_fail(self.folder_err) is not None:

@@ -466,6 +466,8 @@ class MainWindow(QMainWindow):
             above.setVisible(step != 2)
         if self.HINTS[step]:
             self.status.setText(self.HINTS[step])
+        elif self.status.text() in self.HINTS:
+            self.status.setText("")  # the step left behind had a hint, and this one has none
 
     def to_settings(self):
         if self.check_folders():
