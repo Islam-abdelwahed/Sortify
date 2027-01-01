@@ -628,14 +628,13 @@ class MainWindow(QMainWindow):
         return self if key == "sort" else getattr(self.page_of.get(key), "go", None) and self.page_of[key]
 
     def open_fresh(self, key: str):
-        """Open a page from the home page: it starts from its beginning, unless it is in the
-        middle of a job, which is left to run."""
+        """Open a page from the home page: one with steps starts from its first step, unless it
+        is in the middle of a job, which is left to run. The search page has no steps: the
+        folder it has read stays read, and so its folder row stays folded away."""
         page = self.stepped(key)
         working = lambda p: p.task is not None and p.task.isRunning()
         if page is not None and not working(page):
             page.go(0)
-        if key == "find" and not working(self.find_page):
-            self.find_page.compact(False)
         self.trail.clear()  # the tiles are on the home page: the way back starts there
         self.shown = "home"
         self.open(key)
