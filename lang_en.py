@@ -4,6 +4,8 @@ A text with {0} {1} in it is a template; its English must hold the same values.
 `python lang.py` lists the texts that are missing here.
 """
 EN = {
+    "إلغاء التحديد":
+        "Clear the selection",
     "اللغة":
         "Language",
     "لغة كل صفحات البرنامج.":

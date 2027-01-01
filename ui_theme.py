@@ -795,13 +795,17 @@ def dragged_photos(mime) -> list[str]:
 
 
 class SelectionCount(QLabel):
-    """How many items of a list are selected, in its corner, while at least *least* are."""
+    """How many items of a list are selected, in its corner, while at least *least* are.
+    Under the mouse it shows a cross, and a click clears the selection."""
 
     def __init__(self, view, least: int = 1):
         super().__init__(view)  # not its viewport: that one's children scroll away with the items
         self.view, self.least = view, least
         self.setObjectName("count")
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # clicks go to the photo under it
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(T("إلغاء التحديد"))
+        self.count = 0
+        self.hovered = False
         self.hide()
         view.itemSelectionChanged.connect(self.refresh)
         view.viewport().installEventFilter(self)
@@ -809,10 +813,31 @@ class SelectionCount(QLabel):
     def refresh(self):
         count = len(self.view.selectedItems())
         self.setVisible(count >= self.least)
+        self.count = count
         if count >= self.least:
-            self.setText(T("{0} محدد").format(count))
-            self.adjustSize()
-            self.place()
+            self.write()
+
+    def write(self):
+        text = T("{0} محدد").format(self.count)
+        self.setText(f"✕  {text}" if self.hovered else text)
+        self.adjustSize()
+        self.place()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.hovered = True
+        self.write()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.hovered = False
+        self.write()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.hovered = False  # it hides now, and no leave event comes for a hidden label
+            self.view.clearSelection()
+            event.accept()
 
     def place(self):
         area = self.view.viewport().geometry()
