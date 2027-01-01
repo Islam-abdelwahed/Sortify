@@ -22,7 +22,7 @@ STORES = [
     ("نتايج الجرد", "وضوح كل صورة وبصمتها للمقارنة.", [clean.CACHE_FILE]),
     ("بيانات البحث والطبيعة", "اللي الموديل فهمه من كل صورة.", [vision.VEC_FILE, vision.IDS_FILE]),
 ]
-UI_KEYS_KEPT = ("theme", "import_dest", "delete_to", "sort_answers")  # "reset the layout" leaves these alone
+UI_KEYS_KEPT = ("theme", "import_dest", "delete_to", "sort_answers", "last_sort_dest")  # "reset the layout" leaves these alone
 
 
 def size_of(path: Path) -> tuple[int, int]:

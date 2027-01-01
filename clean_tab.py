@@ -104,8 +104,12 @@ class CleanTab(QWidget):
         self.b_next.clicked.connect(self.to_settings)
         self.b_undo = ui.kind(QPushButton("تراجع عن آخر نقل في الفولدر ده"), "quiet")
         self.b_undo.clicked.connect(self.undo)
+        self.b_sorted = ui.kind(QPushButton("استخدم الفولدر اللي لسه مترتّب"), "quiet")  # shown after a sort
+        self.b_sorted.clicked.connect(lambda: self.folder.setText(self.sorted_folder()))
+        self.folder.textChanged.connect(self.offer_sorted)
         nav1 = QHBoxLayout()
         nav1.addWidget(self.b_next)
+        nav1.addWidget(self.b_sorted)
         nav1.addStretch(1)
         nav1.addWidget(self.b_undo)
         step1 = QWidget()
@@ -310,6 +314,20 @@ class CleanTab(QWidget):
             self.analyze()
 
     # ------------------------------------------------------------ plumbing
+    def sorted_folder(self) -> str:
+        """The output folder of the last sort, while it is still there."""
+        folder = ui.load_settings().get("last_sort_dest") or ""
+        return folder if folder and Path(folder).is_dir() else ""
+
+    def offer_sorted(self, *_):
+        folder = self.sorted_folder()
+        self.b_sorted.setVisible(bool(folder) and Path(folder) != Path(self.folder.text().strip().strip('"') or "."))
+        self.b_sorted.setToolTip(folder)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.offer_sorted()
+
     def pick(self):
         folder = QFileDialog.getExistingDirectory(self, "اختيار فولدر", self.folder.text())
         if folder:

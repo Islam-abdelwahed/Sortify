@@ -1379,6 +1379,7 @@ class MainWindow(QMainWindow):
             self.tree.clear()
             self.thumbs.clear()
             self.go(0)
+            ui.save_setting("last_sort_dest", dst)  # the cleaning page offers to go through it next
             self.status.setText(f"تم التنفيذ. الصور دلوقتي في فولدر الناتج. سجل العملية: {log_path.name}")
 
         self.run_task(work, finished)
