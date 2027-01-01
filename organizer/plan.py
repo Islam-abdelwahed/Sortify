@@ -74,6 +74,7 @@ class Options:
     already_there: frozenset = frozenset()  # primary paths of shots the library already holds
     rejected_events: frozenset = frozenset()  # Event.key of sessions the user turned down
     event_names: dict = field(default_factory=dict)  # Event.key -> name typed by the user
+    merged_events: dict = field(default_factory=dict)  # Event.key -> key of the outing the user merged it into
     # second look after the time rules: shots of the same people that look like one outing are
     # gathered too, even with no capture date (see smart.py)
     smart_events: bool = False
@@ -102,6 +103,8 @@ class Event:
     folder: str = ""  # folder name under "<year>/1 - Events"
     place: str = ""  # city most of its located shots were taken in
     reliable: bool = True  # False when no shot has a capture date: the folder is named, not dated
+    parts: int = 1  # how many outings the user merged into this one
+    last_day: date | None = None  # of a merged outing that runs over several days
 
 
 RELIABLE_DATES = ("exif", "video", "name")  # a file time is only when the file was copied
@@ -142,6 +145,7 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
             e.reliable = any(a.taken and a.primary.date_source in RELIABLE_DATES for a in e.assets)
 
     _join_day_only_shots(assets, opts, events)
+    events = _merge_chosen(events, opts)
     per_day: dict[date, int] = defaultdict(int)
     for e in events:
         if e.reliable:
@@ -155,6 +159,8 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
             e.place = _clean_name(place_of(points) or "") if len(points) >= 3 else ""
         if e.reliable:
             name = e.day.isoformat()
+            if e.last_day and e.last_day != e.day:  # a trip: its first and last day
+                name += f" to {e.last_day.isoformat()}"
         else:  # nothing in it says when it was: a name, not a made-up date
             nth += 1
             people_here = any(count_people((faces or {}).get(a.primary.path)) > 0 for a in e.assets)
@@ -170,6 +176,38 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
                 name += f" {start:%H-%M}"
         e.folder = f"{name} ({len(e.assets)})"
     return events
+
+
+def _merge_chosen(events: list[Event], opts: Options) -> list[Event]:
+    """Outings the user merged become one: a holiday the time rules cut into its days.
+
+    The merged outing keeps the key of the one the others were merged into, so its name and
+    its tick stay with it: turning it down turns all of it down. A key that no longer exists
+    (the rules were changed since) is ignored."""
+    if not opts.merged_events:
+        return events
+    groups: dict[str, list[Event]] = defaultdict(list)
+    targets = set(opts.merged_events.values())
+    for e in events:
+        into = opts.merged_events.get(e.key, e.key)
+        if into in targets:
+            groups[into].append(e)
+    gone = set()
+    for into, group in groups.items():
+        if len(group) < 2:
+            continue
+        keeper = next((e for e in group if e.key == into), group[0])
+        for e in group:
+            if e is not keeper:
+                keeper.assets.extend(e.assets)
+                gone.add(id(e))
+        keeper.parts = len(group)
+        keeper.reliable = any(e.reliable for e in group)
+        days = sorted(e.day for e in group if e.reliable)
+        if days:
+            keeper.day, keeper.last_day = days[0], days[-1]
+        keeper.assets.sort(key=lambda a: (a.taken is None, a.taken or 0, a.primary.path.name))
+    return [e for e in events if id(e) not in gone]
 
 
 def _join_day_only_shots(assets: list[Asset], opts: Options, events: list[Event]) -> None:

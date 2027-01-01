@@ -42,11 +42,13 @@ def find(folder: str, dest: str) -> dict | None:
     return next((r for r in load() if _same(r["folder"], folder) and _same(r.get("dest", ""), dest)), None)
 
 
-def remember(folder: str, dest: str, shots: int, rejected, names: dict, places: dict) -> None:
+def remember(folder: str, dest: str, shots: int, rejected, names: dict, places: dict,
+             merged: dict | None = None) -> None:
     """Put this sort on top of the list, with the decisions made so far."""
     rows = [r for r in load() if not (_same(r["folder"], folder) and _same(r.get("dest", ""), dest))]
     rows.insert(0, {"folder": folder, "dest": dest, "when": time.time(), "shots": shots,
-                    "rejected": sorted(rejected), "names": dict(names), "places": dict(places)})
+                    "rejected": sorted(rejected), "names": dict(names), "places": dict(places),
+                    "merged": dict(merged or {})})
     _save(rows)
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
+    QAbstractItemView, QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
     QHeaderView, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget, QStyle,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
@@ -84,6 +84,7 @@ class MainWindow(QMainWindow):
         self.events = []
         self.rejected: set[str] = set()
         self.event_names: dict[str, str] = {}
+        self.merges: dict[str, str] = {}  # an outing's key -> the key of the outing it was merged into
         self._building = False
         self.analyzed_src = None
         self.library = None  # the sorted collection in the output folder, when adding to it
@@ -363,6 +364,7 @@ class MainWindow(QMainWindow):
         self.split = QSplitter()
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["الفولدر", "صور/فيديو", "ملفات", "هيطلع فين"])
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)  # several outings, to merge them
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.header().setStretchLastSection(False)
         self.tree.setColumnWidth(1, 90)
@@ -604,6 +606,7 @@ class MainWindow(QMainWindow):
         self.items = []
         self.rejected.clear()
         self.event_names.clear()
+        self.merges.clear()
         self.places.clear()
         self.open("sort")
         self.to_result()
@@ -677,6 +680,7 @@ class MainWindow(QMainWindow):
             self.events = []
             self.rejected.clear()
             self.event_names.clear()
+            self.merges.clear()
             self.tree.clear()
             self.thumbs.clear()
             self.b_apply.setEnabled(False)
@@ -695,6 +699,7 @@ class MainWindow(QMainWindow):
             buildings=self.q_buildings.value(),
             rejected_events=frozenset(self.rejected),
             event_names=dict(self.event_names),
+            merged_events=dict(self.merges),
             use_events=self.q_events.value() == "on",
             smart_events=self.q_smart.value() == "on" and licence.allows("smart"),
             split_people=self.q_people.value() == "on",
@@ -821,12 +826,13 @@ class MainWindow(QMainWindow):
             new_folder = self.analyzed_src != self.src.text().strip()
             if new_folder:
                 self.places.clear()
-            if new_folder or not (self.rejected or self.event_names or self.places):
+            if new_folder or not (self.rejected or self.event_names or self.places or self.merges):
                 # a folder analysed before comes back with what was decided about it then
                 saved = recent.find(self.src.text().strip(), self.dst.text().strip().strip('"'))
                 if saved:
                     self.rejected = set(saved.get("rejected") or [])
                     self.event_names = dict(saved.get("names") or {})
+                    self.merges = dict(saved.get("merged") or {})
                     self.places = dict(saved.get("places") or {})
             self.analyzed_src = self.src.text().strip()
             app_log.write(f"Analysed {len(assets)} shots in {src}")
@@ -985,7 +991,7 @@ class MainWindow(QMainWindow):
         self.status.setText(
             f"التحليل خلص: {len(self.items)} صورة/فيديو ({files} ملف) هتتوزع على {len(summary)} فولدر، "
             f"منهم {accepted} خروجة من {len(self.events)} مقترحة. شيل علامة الصح من أي واحدة مش خروجة، "
-            f"وكليك يمين لتسميتها. مفيش حاجة اتنقلت لسه." + self.library_note(opts))
+            f"وكليك يمين لتسميتها. عشان تدمج كذا خروجة في واحدة، حدّدهم بـ Ctrl وكليك يمين. مفيش حاجة اتنقلت لسه." + self.library_note(opts))
         self.b_apply.setEnabled(True)
         self.remember_sort()
 
@@ -993,7 +999,7 @@ class MainWindow(QMainWindow):
         """Keep this analysis on the list of recent sorts, with the decisions made so far."""
         if self.assets and self.analyzed_src:
             recent.remember(self.analyzed_src, self.dst.text().strip().strip('"'), len(self.items), self.rejected,
-                            self.event_names, self.places)
+                            self.event_names, self.places, self.merges)
 
     def library_note(self, opts) -> str:
         if opts.library is None:
@@ -1065,12 +1071,20 @@ class MainWindow(QMainWindow):
         key = node.data(0, EVENT_KEY)
         path = node.data(0, Qt.ItemDataRole.UserRole) or ""
         menu = QMenu(self)
-        act_name = act_reset = act_place = act_unplace = None
+        act_name = act_reset = act_merge = act_split = None
+        by_key = {e.key: e for e in self.events}
+        # the outings to merge: the selected ones that are ticked, in the order of the tree
+        picked = [n.data(0, EVENT_KEY) for n in self.tree.selectedItems()]
+        picked = [e.key for e in self.events if e.key in picked and e.accepted]
         if key:
             act_name = menu.addAction("تسمية الخروجة…")
             act_reset = menu.addAction("شيل الاسم")
             act_reset.setEnabled(key in self.event_names)
             menu.addSeparator()
+            if key in picked and len(picked) > 1:
+                act_merge = menu.addAction(f"ادمج الـ {len(picked)} خروجات دول في خروجة واحدة")
+            if by_key[key].parts > 1:
+                act_split = menu.addAction(f"فك الدمج ({by_key[key].parts} خروجات)")
         if menu.isEmpty():
             return
         chosen = menu.exec(self.tree.viewport().mapToGlobal(pos))
@@ -1087,9 +1101,30 @@ class MainWindow(QMainWindow):
                 self.event_names.pop(key, None)
         elif chosen == act_reset:
             self.event_names.pop(key, None)
+        elif chosen == act_merge:
+            key = self.merge_outings(picked)
+        elif chosen == act_split:
+            self.split_outing(key)
         else:
             return
         self.replan_keeping(key)
+
+    def merge_outings(self, keys: list[str]) -> str:
+        """Make the outings with these keys (oldest first) one. Returns the key of the merged outing."""
+        into, others = keys[0], keys[1:]  # the earliest stays, and the others join it
+        for other in others:
+            self.merges[other] = into
+        for member, was in list(self.merges.items()):  # outings merged earlier into one of them follow
+            if was in others:
+                self.merges[member] = into
+        named = [k for k in keys if k in self.event_names]
+        if into not in self.event_names and len(named) == 1:  # the only name given goes to the merged outing
+            self.event_names[into] = self.event_names.pop(named[0])
+        return into
+
+    def split_outing(self, key: str):
+        """Undo a merge: the outings come back as the program found them."""
+        self.merges = {member: into for member, into in self.merges.items() if into != key}
 
     def show_places(self):
         """Put a place picker on every row of the result, when each folder gets its own place."""
