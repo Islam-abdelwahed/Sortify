@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QDrag, QFont, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractSpinBox, QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QListWidget, QMessageBox, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget,
@@ -727,6 +727,16 @@ class HintList(QListWidget):
             painter.end()
 
 
+PHOTO_MIME = "application/x-sortify-photos"  # the paths of dragged photos, one to a line
+
+
+def dragged_photos(mime) -> list[str]:
+    """The photo paths a drag carries, or nothing when it is not one of ours."""
+    if mime is None or not mime.hasFormat(PHOTO_MIME):
+        return []
+    return [line for line in bytes(mime.data(PHOTO_MIME)).decode("utf-8").splitlines() if line]
+
+
 class SelectionCount(QLabel):
     """How many items of a list are selected, in its corner, while at least *least* are."""
 
@@ -792,6 +802,26 @@ class PhotoGrid(HintList):
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
         self.count_tag = SelectionCount(self)
+        self.can_drag = False
+
+    def enable_drag(self) -> None:
+        """Let the selected photos be dragged out of the grid, onto something that takes them."""
+        self.can_drag = True
+        self.setDragEnabled(True)
+        self.setDragDropMode(QListWidget.DragDropMode.DragOnly)
+
+    def startDrag(self, actions) -> None:
+        paths = self.paths() if self.can_drag else []
+        if not paths:
+            return
+        mime = QMimeData()
+        mime.setData(PHOTO_MIME, "\n".join(str(p) for p in paths).encode("utf-8"))
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        shown = self.currentItem()
+        if shown is not None and not shown.icon().isNull():
+            drag.setPixmap(shown.icon().pixmap(72, 72))
+        drag.exec(Qt.DropAction.MoveAction)
         self.itemDoubleClicked.connect(self._open)
         easy_deselect(self)
         self.hint = "الصور هتظهر هنا"

@@ -10,7 +10,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
@@ -35,7 +35,7 @@ from import_tab import ImportTab
 from organizer import apply as fileops
 from organizer import faces, library, people, scene, vision
 from organizer.decide import decide
-from organizer.plan import EVENTS, UNKNOWN_YEAR, Options, build_plan, find_events, summarize
+from organizer.plan import EVENTS, IN_EVENT, UNKNOWN_YEAR, Options, build_plan, find_events, summarize
 from organizer.scan import scan
 
 MAX_THUMBS = 600
@@ -85,6 +85,7 @@ class MainWindow(QMainWindow):
         self.rejected: set[str] = set()
         self.event_names: dict[str, str] = {}
         self.merges: dict[str, str] = {}  # an outing's key -> the key of the outing it was merged into
+        self.moved: dict[str, str] = {}  # a photo's path -> where the user dragged it: IN_EVENT + key, or a folder
         self._building = False
         self.analyzed_src = None
         self.library = None  # the sorted collection in the output folder, when adding to it
@@ -385,6 +386,10 @@ class MainWindow(QMainWindow):
         self.tree.customContextMenuRequested.connect(self.tree_menu)
         # no "cut" here: these files are waiting to be sorted by the plan on screen
         self.thumbs = ui.PhotoGrid(extra=self.thumb_menu, allow_cut=False)
+        self.thumbs.enable_drag()  # onto a folder of the tree, to correct where a photo goes
+        self.tree.setAcceptDrops(True)
+        self.tree.viewport().setAcceptDrops(True)
+        self.tree.viewport().installEventFilter(self)
         self.thumbs.files_removed.connect(self.files_deleted)
         self.thumbs.setUniformItemSizes(True)
         self.tree.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
@@ -644,6 +649,7 @@ class MainWindow(QMainWindow):
         self.rejected.clear()
         self.event_names.clear()
         self.merges.clear()
+        self.moved.clear()
         self.places.clear()
         self.open("sort")
         self.to_result()
@@ -718,6 +724,7 @@ class MainWindow(QMainWindow):
             self.rejected.clear()
             self.event_names.clear()
             self.merges.clear()
+            self.moved.clear()
             self.tree.clear()
             self.thumbs.clear()
             self.b_apply.setEnabled(False)
@@ -737,6 +744,7 @@ class MainWindow(QMainWindow):
             rejected_events=frozenset(self.rejected),
             event_names=dict(self.event_names),
             merged_events=dict(self.merges),
+            placed={Path(p): where for p, where in self.moved.items()},
             use_events=self.q_events.value() == "on",
             smart_events=self.q_smart.value() == "on" and licence.allows("smart"),
             split_people=self.q_people.value() == "on",
@@ -864,13 +872,14 @@ class MainWindow(QMainWindow):
             new_folder = self.analyzed_src != self.src.text().strip()
             if new_folder:
                 self.places.clear()
-            if new_folder or not (self.rejected or self.event_names or self.places or self.merges):
+            if new_folder or not (self.rejected or self.event_names or self.places or self.merges or self.moved):
                 # a folder analysed before comes back with what was decided about it then
                 saved = recent.find(self.src.text().strip(), self.dst.text().strip().strip('"'))
                 if saved:
                     self.rejected = set(saved.get("rejected") or [])
                     self.event_names = dict(saved.get("names") or {})
                     self.merges = dict(saved.get("merged") or {})
+                    self.moved = dict(saved.get("moved") or {})
                     self.places = dict(saved.get("places") or {})
             self.analyzed_src = self.src.text().strip()
             app_log.write(f"Analysed {len(assets)} shots in {src}")
@@ -1037,7 +1046,7 @@ class MainWindow(QMainWindow):
         """Keep this analysis on the list of recent sorts, with the decisions made so far."""
         if self.assets and self.analyzed_src:
             recent.remember(self.analyzed_src, self.dst.text().strip().strip('"'), len(self.items), self.rejected,
-                            self.event_names, self.places, self.merges)
+                            self.event_names, self.places, self.merges, self.moved)
 
     def library_note(self, opts) -> str:
         if opts.library is None:
@@ -1252,7 +1261,57 @@ class MainWindow(QMainWindow):
         act_me.setEnabled(bool(path))
         act_clear = menu.addAction(f"امسح المراجع اللي اخترتها ({len(refs)}) وارجع للتخمين التلقائي")
         act_clear.setEnabled(bool(refs))
-        return {act_me: lambda: self.set_me(path, refs), act_clear: lambda: self.set_me(None, refs)}
+        own = {act_me: lambda: self.set_me(path, refs), act_clear: lambda: self.set_me(None, refs)}
+        dragged = [str(p) for p in self.thumbs.paths() if str(p) in self.moved]
+        if dragged:  # photos the user dragged here: they can go back to where the program put them
+            more = f" ({len(dragged)})" if len(dragged) > 1 else ""
+            own[menu.addAction(f"رجّعها لمكانها الأصلي{more}")] = lambda: self.unmove_photos(dragged)
+        return own
+
+    # ------------------------------------------------- dragging photos onto a folder
+    def eventFilter(self, watched, event):
+        if watched is self.tree.viewport():
+            kind = event.type()
+            if kind in (QEvent.Type.DragEnter, QEvent.Type.DragMove, QEvent.Type.Drop):
+                paths = ui.dragged_photos(event.mimeData())
+                target = self.drop_target(self.tree.itemAt(event.position().toPoint())) if paths else None
+                if target is None:
+                    event.ignore()
+                else:
+                    event.acceptProposedAction()
+                    if kind == QEvent.Type.Drop:
+                        self.move_photos(paths, target)
+                return True
+        return super().eventFilter(watched, event)
+
+    def drop_target(self, node) -> str | None:
+        """Where photos dropped on this row of the tree go: an outing that is ticked, or a folder
+        that holds photos itself. None for a row that takes none (a year, an unticked outing)."""
+        if node is None or self.plan_job is not None:
+            return None
+        key = node.data(0, EVENT_KEY)
+        if key:
+            return IN_EVENT + key if node.checkState(0) == Qt.CheckState.Checked else None
+        path = node.data(0, Qt.ItemDataRole.UserRole) or ""
+        return path if path and not node.childCount() else None
+
+    def move_photos(self, paths: list, target: str):
+        """Send these photos to *target* in the plan. No file moves before the user applies it."""
+        known = {str(it.asset.primary.path) for it in self.items}
+        chosen = [str(p) for p in paths if str(p) in known]
+        if not chosen:
+            return
+        for p in chosen:
+            self.moved[p] = target
+        name = next((e.folder for e in self.events if IN_EVENT + e.key == target), target.rsplit("/", 1)[-1])
+        self.replan(lambda: self.status.setText(
+            f"{len(chosen)} صورة راحت «{re.sub(r' [(][0-9]+[)]$', '', name)}» في التقسيم. مفيش ملف اتنقل على الجهاز لسه. "
+            "عشان ترجّعها: كليك يمين عليها ← «رجّعها لمكانها الأصلي»."))
+
+    def unmove_photos(self, paths: list):
+        for p in paths:
+            self.moved.pop(str(p), None)
+        self.replan()
 
     def set_me(self, path, refs):
         """Use the face in *path* as the owner, or with no path forget the chosen faces."""

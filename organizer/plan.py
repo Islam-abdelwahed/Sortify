@@ -76,6 +76,8 @@ class Options:
     rejected_events: frozenset = frozenset()  # Event.key of sessions the user turned down
     event_names: dict = field(default_factory=dict)  # Event.key -> name typed by the user
     merged_events: dict = field(default_factory=dict)  # Event.key -> key of the outing the user merged it into
+    # A shot the user put somewhere by hand: its path -> "event:<Event.key>" or a folder of the result.
+    placed: dict = field(default_factory=dict)
     # second look after the time rules: shots of the same people that look like one outing are
     # gathered too, even with no capture date (see smart.py)
     smart_events: bool = False
@@ -152,6 +154,7 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
 
     _join_day_only_shots(assets, opts, events)
     events = _merge_chosen(events, opts)
+    events = _place_chosen(assets, opts, events)
     per_day: dict[date, int] = defaultdict(int)
     for e in events:
         if e.reliable:
@@ -182,6 +185,41 @@ def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -
                 name += f" {start:%H-%M}"
         e.folder = f"{name} ({len(e.assets)})"
     return events
+
+
+IN_EVENT = "event:"  # how Options.placed names an outing
+
+
+def _place_chosen(assets: list[Asset], opts: Options, events: list[Event]) -> list[Event]:
+    """Shots the user moved by hand: into an outing they join it, into a plain folder they leave
+    whatever outing they were in (build_plan then sends them to that folder).
+
+    A shot moved into an outing that no longer exists stays where the program put it."""
+    if not opts.placed:
+        return events
+    by_key = {e.key: e for e in events}
+    owner = {id(a): e for e in events for a in e.assets}
+    touched = set()
+    for a in assets:
+        target = opts.placed.get(a.primary.path)
+        if not target:
+            continue
+        into = by_key.get(target[len(IN_EVENT):]) if target.startswith(IN_EVENT) else None
+        if target.startswith(IN_EVENT) and into is None:
+            continue
+        was = owner.get(id(a))
+        if was is into:
+            continue
+        if was is not None:
+            was.assets = [x for x in was.assets if x is not a]
+            touched.add(id(was))
+        if into is not None:
+            into.assets.append(a)
+            touched.add(id(into))
+    for e in events:
+        if id(e) in touched:
+            e.assets.sort(key=lambda a: (a.taken is None, a.taken or 0, a.primary.path.name))
+    return [e for e in events if e.assets]
 
 
 FAR_KM = 25  # two shots this far apart were not taken on the same outing
@@ -287,8 +325,9 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
     for a in assets:
         if a.primary.path in opts.already_there:
             continue  # the library has this shot: it stays where it is
+        placed = opts.placed.get(a.primary.path, "")
         joined = _old_outing(a, opts)
-        if joined:
+        if joined and not placed:
             items.append(Item(a, joined, -1, []))
             continue
         day = logical_day(a, opts)
@@ -334,7 +373,9 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
             sub = GROUP
         else:
             sub = OTHER
-        items.append(Item(a, f"{year}/{sub}", people, []))
+        # a plain folder the user chose by hand wins; an outing was already handled through *events*
+        by_hand = placed and not placed.startswith(IN_EVENT)
+        items.append(Item(a, placed if by_hand else f"{year}/{sub}", people, []))
 
     _assign_names(items)
     return items
