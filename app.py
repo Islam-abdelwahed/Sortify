@@ -306,8 +306,14 @@ class MainWindow(QMainWindow):
                         self.q_videos, self.q_dates, self.q_mode)
         for q in self.choices:
             q.changed.connect(self.settings_changed)
-        for sp in (self.event_min, self.event_span, self.event_gap, self.nature_min):
-            sp.valueChanged.connect(lambda _value: self.replan())
+        self.spins = {"event_min": self.event_min, "event_span": self.event_span, "event_gap": self.event_gap,
+                      "nature_min": self.nature_min}
+        for sp in self.spins.values():
+            sp.valueChanged.connect(lambda _value: (self.save_answers(), self.replan()))
+        # the answers kept for next time. How the files are handled (copy or move) is asked afresh every time.
+        self.kept_answers = {"decide": self.q_decide, "library": self.q_library, "dates": self.q_dates,
+                             **self.auto_choices}
+        self._answers_ready = False
         body = QWidget()
         body_lay = QVBoxLayout(body)
         body_lay.setContentsMargins(0, 0, 8, 0)
@@ -413,6 +419,7 @@ class MainWindow(QMainWindow):
         lay3.addLayout(nav3)
         self.flow.addWidget(step3)
 
+        self.restore_answers()
         self.settings_changed()
         self.go(0)
         if licence.due():
@@ -506,8 +513,33 @@ class MainWindow(QMainWindow):
         else:
             self.analyze()
 
+    def save_answers(self):
+        """Remember how the questions were answered, for the next time the program opens."""
+        if not self._answers_ready:
+            return
+        ui.save_setting("sort_answers", {
+            "choices": {name: q.value() for name, q in self.kept_answers.items()},
+            "numbers": {name: sp.value() for name, sp in self.spins.items()},
+            "src": self.src.text().strip().strip('"'), "dst": self.dst.text().strip().strip('"')})
+
+    def restore_answers(self):
+        saved = ui.load_settings().get("sort_answers") or {}
+        for name, value in (saved.get("choices") or {}).items():
+            q = self.kept_answers.get(name)
+            if q is not None and value in q.seg.buttons:  # an answer that no longer exists is skipped
+                q.seg.set(value)
+                q.refresh()
+        for name, value in (saved.get("numbers") or {}).items():
+            if name in self.spins and isinstance(value, int):
+                self.spins[name].setValue(value)
+        for field, text in ((self.src, saved.get("src")), (self.dst, saved.get("dst"))):
+            if text and not field.text() and Path(text).is_dir():
+                field.setText(text)
+        self._answers_ready = True
+
     def settings_changed(self):
         """Keep answers that depend on each other honest, then re-plan."""
+        self.save_answers()
         people_on = self.q_people.value() == "on"
         events_on = self.q_events.value() == "on"
         auto = self.auto_on()
@@ -768,6 +800,7 @@ class MainWindow(QMainWindow):
     def analyze(self):
         if not self.check_folders():
             return
+        self.save_answers()  # with the two folders as they are now
         src = Path(self.src.text().strip().strip('"'))
         lib_root = self.library_root()
         auto = self.auto_on()
