@@ -23,7 +23,7 @@ from pages.steps_page import StepsPage
 from organizer import apply as fileops
 from organizer import faces, library, people, scene, vision
 from organizer.decide import decide
-from organizer.plan import EVENTS, IN_EVENT, UNKNOWN_YEAR, Options, build_plan, find_events, summarize
+from organizer.plan import EVENTS, IN_EVENT, UNKNOWN_YEAR, Memo, Options, build_plan, find_events, summarize
 from organizer.scan import scan
 
 MAX_THUMBS = 20000  # rows of one folder; their pictures are only loaded when they come on screen
@@ -43,6 +43,7 @@ class SortPage(StepsPage):
         self.assets = None
         self.face_data = {}
         self.scene_data = {}
+        self.memo = Memo()  # what the plans of this analysis worked out from the pictures
         self.items = []
         self.plan_job = None  # the Task building a plan, while one is
         self._plan_again = False  # something changed while it ran: its plan is already out of date
@@ -587,6 +588,7 @@ class SortPage(StepsPage):
                                   "نفسه مش اللي جوه فولدرات فرعية، فاختار الفولدر اللي الصور فيه مباشرة."))
                 return
             self.assets, self.face_data, self.scene_data = assets, found, scenes
+            self.memo = Memo()  # another reading: nothing worked out before holds
             self.read_faces, self.read_scenes = want_faces, want_scene
             self.library, self.already, self.analyzed_lib = lib, already, lib_root
             new_folder = self.analyzed_src != self.src.text().strip()
@@ -646,11 +648,14 @@ class SortPage(StepsPage):
             return
         self._plan_again = False
         opts = self.options()
-        assets, found, scenes = list(self.assets), self.face_data, self.scene_data
+        assets, found, scenes, memo = list(self.assets), self.face_data, self.scene_data, self.memo
 
         def work(progress, cancelled):
-            events = find_events(assets, opts, found)
-            return events, build_plan(assets, found, opts, scenes, events), opts
+            # the memo keeps what depends on the pictures alone: a drag, a merge or a name re-reads nothing
+            events = find_events(assets, opts, found, memo)
+            items = build_plan(assets, found, opts, scenes, events, memo)
+            memo.trim()
+            return events, items, opts
 
         self.plan_job = Task(work)
         self.plan_job.done.connect(self.planned)

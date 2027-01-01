@@ -33,12 +33,14 @@ CORE_SHOTS = 24  # shots of an outing a leftover is compared with
 NEAR_NAMES = 40  # file counters this close were shot one after the other
 
 
-def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[Event]) -> list[Event]:
-    """Add missed outings, and pull matching leftovers into outings already found."""
+def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[Event],
+                  looks: dict | None = None) -> list[Event]:
+    """Add missed outings, and pull matching leftovers into outings already found.
+    *looks*: looks read earlier (path -> look); the ones read here are added to it."""
     if not opts.use_events or not opts.smart_events:
         return events
     people = _people_ids(faces)
-    looks: dict[Path, np.ndarray | None] = {}
+    looks = {} if looks is None else looks
     claimed = {id(a) for e in events if e.accepted for a in e.assets}
     pool = [a for a in assets if _eligible(a, opts) and id(a) not in claimed]
     pool_looks = _matrix(pool, looks)
@@ -77,11 +79,12 @@ def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[
     return events
 
 
-def people_counts(assets: list[Asset], faces: dict) -> dict[Path, int]:
+def people_counts(assets: list[Asset], faces: dict, looks: dict | None = None) -> dict[Path, int]:
     """People in each photo. A shot whose face was missed borrows the count
-    of photos that look like it, so it does not fall into Other."""
+    of photos that look like it, so it does not fall into Other.
+    *looks*: as in refine_events."""
     counts = {a.primary.path: count_people((faces or {}).get(a.primary.path)) for a in assets}
-    looks: dict[Path, np.ndarray | None] = {}
+    looks = {} if looks is None else looks
     known = [a for a in assets if a.kind == "image" and counts[a.primary.path] > 0]
     if len(known) < 2:
         return counts
