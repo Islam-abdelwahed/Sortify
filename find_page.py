@@ -100,8 +100,7 @@ class FindPage(QWidget):
 
         self.status = QLabel(T("اختار فولدر. البرنامج هيقرا الوشوش اللي فيه، وأول بحث بالكلام هيجهّز صوره."))
         self.status.setObjectName("status")
-        self.status.setWordWrap(True)
-        outer.addWidget(self.status)
+        self.status.setWordWrap(True)  # it sits above the photos, level with the row above the faces
 
         # ---- people on one side, photos on the other
         self.min_photos = QSpinBox()
@@ -149,9 +148,16 @@ class FindPage(QWidget):
         self.photos.setGridSize(QSize(190, 206))
         self.photos.itemSelectionChanged.connect(self.selection_changed)
         self.photos.files_removed.connect(self.drop_missing)
+        main = QWidget()
+        main_lay = QVBoxLayout(main)
+        main_lay.setContentsMargins(1, 0, 1, 0)
+        main_lay.setSpacing(8)
+        self.status.setMinimumHeight(self.min_photos.sizeHint().height())  # so the two lists start level
+        main_lay.addWidget(self.status)
+        main_lay.addWidget(self.photos, 1)
         split = QSplitter()
         split.addWidget(side)
-        split.addWidget(self.photos)
+        split.addWidget(main)
         split.setStretchFactor(1, 1)
         ui.remember_split(split, "split_find", [430, 720])
         outer.addWidget(split, 1)
