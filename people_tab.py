@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 import ui_theme as ui
-from organizer import faces, people
+from organizer import faces, memory, people
 from organizer.scan import scan
 
 INDEX = Qt.ItemDataRole.UserRole
@@ -186,6 +186,7 @@ class PeopleTab(QWidget):
                 self.status.setText("اتوقف. اللي اتقرا محفوظ، اضغط تاني للتكملة.")
                 return
             self.face_data, self.persons = result
+            memory.remember(self.persons)
             if not self.persons:
                 self.status.setText("")
                 self.folder_err.fail("ملقتش وشوش واضحة في الفولدر ده"
@@ -252,6 +253,7 @@ class PeopleTab(QWidget):
         people.save_name(text.strip(), person.centre)
         all_faces = [f for p in self.persons for f in p.faces]
         self.persons = people.cluster(all_faces)
+        memory.remember(self.persons)
         self.fill_people()
 
     # ------------------------------------------------------------- search

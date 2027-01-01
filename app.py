@@ -24,6 +24,7 @@ from clean_tab import CleanTab
 from people_tab import PeopleTab
 from search_tab import SearchTab
 from settings_tab import SettingsTab
+from memory_page import MemoryPage
 from trash_page import TrashPage, ask_delete
 from backup_tab import BackupTab
 from import_tab import ImportTab
@@ -93,7 +94,7 @@ class MainWindow(QMainWindow):
         self.settings_tab.theme_wanted.connect(self.set_theme)
         ui.delete_handler = ask_delete
         for page in (root, self.clean_tab, self.people_tab, self.search_tab, self.import_tab, self.backup_tab,
-                     TrashPage(), self.settings_tab):
+                     MemoryPage(), TrashPage(), self.settings_tab):
             self.pages.addWidget(page)
 
         # ---- sidebar: navigation on top, "who am I" at the bottom
@@ -118,7 +119,8 @@ class MainWindow(QMainWindow):
         for glyph, title in ((ui.ICON_SORT, "ترتيب وتقسيم"), (ui.ICON_CLEAN, "جرد وتنضيف"),
                              (ui.ICON_PEOPLE, "بحث بالأشخاص"), (ui.ICON_SEARCH, "بحث بالكلام"),
                              (ui.ICON_PHONE, "استيراد من التليفون"),
-                             (ui.ICON_BACKUP, "فحص النسخة الاحتياطية"), (ui.ICON_TRASH, "المحذوفات"),
+                             (ui.ICON_BACKUP, "فحص النسخة الاحتياطية"), (ui.ICON_FACES, "الأشخاص"),
+                             (ui.ICON_TRASH, "المحذوفات"),
                              (ui.ICON_SETTINGS, "الإعدادات")):
             self.nav.addItem(QListWidgetItem(ui.glyph_icon(glyph), "  " + title))
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)

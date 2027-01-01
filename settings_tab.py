@@ -1,4 +1,4 @@
-"""The settings page: look, the picture-understanding model, saved data, named people."""
+"""The settings page: look, the picture-understanding model, saved data."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 import ui_theme as ui
-from organizer import clean, faces, people, vision
+from organizer import clean, faces, vision
 
 # what the program keeps on disk to avoid redoing work: (title, what it is for, paths)
 STORES = [
@@ -122,15 +122,8 @@ class SettingsTab(QWidget):
         tail.addStretch(1)
         lay.addWidget(ui.card(
             ui.label("البرنامج بيحفظ نتايج التحليل عشان ما يعيدهاش كل مرة. مسحها ما بيمسحش أي صورة من صورك: "
-                     "بس التحليل الجاي هياخد وقت زي أول مرة. الأسماء اللي سمّيتها ووشّك المحدد مش بيتمسحوا من هنا."),
+                     "بس التحليل الجاي هياخد وقت زي أول مرة. الأشخاص اللي البرنامج حافظهم بيتمسحوا من صفحة «الأشخاص»، ووشّك المحدد من الكارت اللي فوق."),
             *rows, tail, title="البيانات المحفوظة"))
-
-        # ---- named people
-        self.names_box = QVBoxLayout()
-        self.names_box.setSpacing(6)
-        lay.addWidget(ui.card(
-            ui.label("الأشخاص اللي سمّيتهم في «بحث بالأشخاص». مسح الاسم بيخلّي الشخص يرجع من غير اسم، وصوره زي ما هي."),
-            self.names_box, title="الأشخاص المتسمّيين"))
 
         # ---- layout
         self.b_reset = QPushButton("رجّع الأحجام للأصل")
@@ -166,7 +159,6 @@ class SettingsTab(QWidget):
         self.q_theme.seg.set(ui.mode)
         self.q_theme.refresh()
         self.show_model()
-        self.show_names()
         for paths, label, button in self.store_rows:
             total = count = 0
             for p in paths:
@@ -186,27 +178,6 @@ class SettingsTab(QWidget):
         self.b_get.setVisible(bool(left))
         self.b_get.setEnabled(not self.busy)
         self.b_drop.setEnabled((have_img or have_txt or vision.MODEL_DIR.exists()) and not self.busy)
-
-    def show_names(self):
-        while self.names_box.count():
-            item = self.names_box.takeAt(0)
-            if item.layout():
-                while item.layout().count():
-                    w = item.layout().takeAt(0).widget()
-                    if w:
-                        w.deleteLater()
-            elif item.widget():
-                item.widget().deleteLater()
-        names = sorted({n for n, _v in people.load_names()})
-        if not names:
-            self.names_box.addWidget(ui.label("لسه ما سمّيتش حد."))
-        for name in names:
-            line = QHBoxLayout()
-            b = ui.kind(QPushButton("امسح الاسم"), "quiet")
-            b.clicked.connect(lambda _=False, n=name: self.forget_name(n))
-            line.addWidget(QLabel(name), 1)
-            line.addWidget(b)
-            self.names_box.addLayout(line)
 
     # -------------------------------------------------------------- actions
     def set_busy(self, busy: bool):
@@ -269,13 +240,6 @@ class SettingsTab(QWidget):
             else:
                 p.unlink(missing_ok=True)
         self.refresh()
-
-    def forget_name(self, name: str):
-        ok = QMessageBox.question(self, "مسح اسم", f"هيتمسح الاسم «{name}». صور الشخص زي ما هي، بس هيرجع من غير اسم. نكمل؟")
-        if ok != QMessageBox.StandardButton.Yes:
-            return
-        people.forget_name(name)
-        self.show_names()
 
     def reset_layout(self):
         data = {k: v for k, v in ui.load_settings().items() if k in UI_KEYS_KEPT}
