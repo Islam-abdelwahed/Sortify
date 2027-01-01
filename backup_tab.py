@@ -139,6 +139,7 @@ class BackupTab(QWidget):
 
     # ------------------------------------------------------------ plumbing
     def go(self, step: int):
+        self.step = step
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
         self.status.setText("")

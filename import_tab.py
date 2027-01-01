@@ -169,11 +169,8 @@ class ImportTab(QWidget):
 
         self.b_start = ui.kind(QPushButton(T("ابدأ النسخ")), "go")
         self.b_start.clicked.connect(self.start)
-        b_back = ui.kind(QPushButton(T("رجوع")), "outline")
-        b_back.clicked.connect(lambda: self.go(0))
         nav2 = QHBoxLayout()
         nav2.addWidget(self.b_start)
-        nav2.addWidget(b_back)
         nav2.addStretch(1)
         step2 = QWidget()
         step2.setObjectName("plain")
@@ -264,6 +261,7 @@ class ImportTab(QWidget):
     PAGE_OF_STEP = (0, 1, 3)  # index in self.flow; 2 is the loading screen
 
     def go(self, step: int):
+        self.step = step
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
         self.status.setText("")

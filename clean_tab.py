@@ -195,11 +195,8 @@ class CleanTab(QWidget):
         self.b_analyze = ui.kind(QPushButton(T("اجرد واعرض النتيجة")), "primary")
         self.b_analyze.setToolTip(T("بيفحص ويقترح بس. مفيش أي ملف بيتنقل في الخطوة دي."))
         self.b_analyze.clicked.connect(self.to_result)
-        b_back1 = ui.kind(QPushButton(T("رجوع")), "outline")
-        b_back1.clicked.connect(lambda: self.go(0))
         nav2 = QHBoxLayout()
         nav2.addWidget(self.b_analyze)
-        nav2.addWidget(b_back1)
         nav2.addStretch(1)
         step2 = QWidget()
         step2.setObjectName("plain")
@@ -271,10 +268,7 @@ class CleanTab(QWidget):
         self.b_move = ui.kind(QPushButton(T("انقل المعلَّم لفولدر المراجعة")), "go")
         self.b_move.clicked.connect(self.move_selected)
         self.b_move.setEnabled(False)
-        b_back2 = ui.kind(QPushButton(T("رجوع للأسئلة")), "outline")
-        b_back2.clicked.connect(lambda: self.go(1))
         foot.addWidget(self.b_move)
-        foot.addWidget(b_back2)
         foot.addSpacing(10)
         foot.addWidget(self.total, 1)
         step3 = QWidget()
@@ -299,6 +293,7 @@ class CleanTab(QWidget):
     DUPES = {"exact": -1, "same": 12, "near": 32, "off": 12}
 
     def go(self, step: int):
+        self.step = step
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
         if self.HINTS[step]:

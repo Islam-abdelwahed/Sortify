@@ -111,10 +111,13 @@ class MainWindow(QMainWindow):
         ui.delete_handler = ask_delete
         thumbs.install()
         self.home = HomePage()
-        self.home.open_page.connect(self.open)
+        self.home.open_page.connect(self.open_fresh)
         self.home.open_recent.connect(self.open_recent)
         self.top = TopBar()
         self.top.open_page.connect(self.open)
+        self.top.back.connect(self.back)
+        self.trail: list[str] = []  # the pages passed through since the home page, for the back button
+        self.shown = "home"
         self.page_of = {"home": self.home, "sort": root, "clean": self.clean_tab, "find": self.find_page,
                         "import": self.import_tab, "backup": self.backup_tab, "people": MemoryPage(),
                         "trash": TrashPage(), "settings": self.settings_tab,
@@ -333,14 +336,11 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setWidget(body)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.b_back1 = ui.kind(QPushButton(T("رجوع")), "outline")
-        self.b_back1.clicked.connect(lambda: self.go(0))
         self.b_analyze = ui.kind(QPushButton(T("حلّل واعرض النتيجة")), "primary")
         self.b_analyze.setToolTip(T("بيقرا الصور ويقترح التقسيم. مفيش أي ملف بيتنقل في الخطوة دي."))
         self.b_analyze.clicked.connect(self.to_result)
         nav2 = QHBoxLayout()
         nav2.addWidget(self.b_analyze)
-        nav2.addWidget(self.b_back1)
         nav2.addStretch(1)
         step2 = QWidget()
         step2.setObjectName("plain")
@@ -413,11 +413,8 @@ class MainWindow(QMainWindow):
         self.b_apply = ui.kind(QPushButton(T("تنفيذ")), "go")
         self.b_apply.setEnabled(False)
         self.b_apply.clicked.connect(self.apply)
-        self.b_back2 = ui.kind(QPushButton(T("رجوع للإعدادات")), "outline")
-        self.b_back2.clicked.connect(lambda: self.go(1))
         nav3 = QHBoxLayout()
         nav3.addWidget(self.b_apply)
-        nav3.addWidget(self.b_back2)
         nav3.addStretch(1)
         nav3.addWidget(ui.thumb_slider(self.thumbs, "thumb_sort", 160))
         step3 = QWidget()
@@ -461,6 +458,7 @@ class MainWindow(QMainWindow):
     HINTS = ("", T("كل سؤال مكتوب تحته اللي هيحصل بالظبط. غيّر براحتك، مفيش حاجة بتتنقل دلوقتي."), "")
 
     def go(self, step: int):
+        self.step = step
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
         # the result is photos: the title and the steps give their room to them
@@ -613,8 +611,45 @@ class MainWindow(QMainWindow):
         if feature and not licence.allows(feature):
             key = "licence"
             self.page_of[key].ask_for(feature)
+        if key == "home":
+            self.trail.clear()
+        elif key != self.shown:
+            self.trail.append(self.shown)
+            del self.trail[:-20]
+        self.show_page(key)
+
+    def show_page(self, key: str):
+        self.shown = key
         self.pages.setCurrentWidget(self.page_of[key])
         self.top.show_for(key)
+
+    def stepped(self, key: str):
+        """The page with steps behind *key*, or None: it has .step, .go(step) and .task."""
+        return self if key == "sort" else getattr(self.page_of.get(key), "go", None) and self.page_of[key]
+
+    def open_fresh(self, key: str):
+        """Open a page from the home page: it starts from its beginning, unless it is in the
+        middle of a job, which is left to run."""
+        page = self.stepped(key)
+        working = lambda p: p.task is not None and p.task.isRunning()
+        if page is not None and not working(page):
+            page.go(0)
+        if key == "find" and not working(self.find_page):
+            self.find_page.compact(False)
+        self.trail.clear()  # the tiles are on the home page: the way back starts there
+        self.shown = "home"
+        self.open(key)
+
+    def back(self):
+        """The top bar's back button: one step back in a page that has steps, and from its
+        first step (or a page with none) to the page the user came from."""
+        page = self.stepped(self.shown)
+        if page is not None and page.step > 0 and not (page.task is not None and page.task.isRunning()):
+            page.go(page.step - 1)
+            return
+        self.show_page(self.trail.pop() if self.trail else "home")
+        if self.shown == "home":
+            self.trail.clear()
 
     def licence_changed(self):
         """What the program may do has changed: the locks follow, and so does the plan."""

@@ -164,10 +164,13 @@ class TopBar(QFrame):
     """Above every page: the way home on one side, the small pages on the other."""
 
     open_page = Signal(str)
+    back = Signal()  # a step back in the page, or to the page before it
 
     def __init__(self):
         super().__init__()
         self.setObjectName("topbar")
+        self.b_back = ui.kind(QPushButton(T("رجوع")), "outline")
+        self.b_back.clicked.connect(self.back.emit)
         self.brand = QLabel("Sortify")
         self.brand.setObjectName("brand")
         self.tagline = QLabel(T("منظّم مكتبة الصور"))
@@ -178,6 +181,7 @@ class TopBar(QFrame):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(28, 12, 24, 0)
         lay.setSpacing(10)
+        lay.addWidget(self.b_back)
         lay.addWidget(self.b_home)
         lay.addWidget(self.brand)
         lay.addWidget(self.tagline)
@@ -200,6 +204,7 @@ class TopBar(QFrame):
     def show_for(self, key: str):
         home = key == "home"
         self.b_home.setVisible(not home)
+        self.b_back.setVisible(not home)
         self.brand.setVisible(home)
         self.tagline.setVisible(home)
         for k, (button, _glyph) in self.icons.items():

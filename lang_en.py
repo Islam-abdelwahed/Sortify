@@ -232,8 +232,6 @@ EN = {
         "Press “Choose…” next to any year, kind or outing and set its place. The folder is put there under its own name with everything beneath it, and whatever you set no place for goes to the output folder.",
     "تنفيذ":
         "Run",
-    "رجوع للإعدادات":
-        "Back to settings",
     "مش مستخدم: فولدر الناتج فاضي أو ما اترتبش فيه حاجة قبل كده، فدي أول مرة.":
         "Not used: the output folder is empty or nothing was sorted into it before, so this is the first time.",
     "المسار ده مش صالح. اتأكد من كتابته.":
@@ -624,8 +622,6 @@ EN = {
         "Clear the ticks",
     "انقل المعلَّم لفولدر المراجعة":
         "Move the ticked to the review folder",
-    "رجوع للأسئلة":
-        "Back to the questions",
     "السابق":
         "Previous",
     "التالي":
