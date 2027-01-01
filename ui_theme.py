@@ -136,7 +136,7 @@ QProgressBar::chunk { background: @accent; border-radius: 2px; }
 QSlider::groove:horizontal { height: 3px; background: @border; border-radius: 1px; }
 QSlider::handle:horizontal { width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; background: @surface; border: 1px solid @line; }
 QSlider::handle:horizontal:hover { border-color: @accent; }
-QSlider::sub-page:horizontal { background: @accent; border-radius: 1px; }
+QSlider::FILLED-page:horizontal { background: @accent; border-radius: 1px; }
 
 QTreeWidget, QListWidget, QScrollArea { background: @surface; border: 1px solid @border; border-radius: 18px; outline: 0; padding: 6px; }
 QScrollArea#bare { background: transparent; border: none; padding: 0; }
@@ -216,6 +216,9 @@ def apply_theme(app: QApplication, wanted: str | None = None) -> str:
     app.setPalette(pal)
 
     qss = _QSS.replace("@check", _check_image()).replace("@grip", _grip_image())
+    # A slider grows from the right in Arabic, and there Qt calls the part up to the handle the
+    # "add" page, so the blue goes on that one: it always fills from the small end to the handle.
+    qss = qss.replace("FILLED-page", "add-page" if lang.RTL else "sub-page")
     for key in sorted(c, key=len, reverse=True):
         qss = qss.replace("@" + key, c[key])
     app.setStyleSheet(qss)
