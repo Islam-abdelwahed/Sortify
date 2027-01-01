@@ -1,14 +1,15 @@
 """The "stock-take" tab: review what the folder could do without.
 
-Analyze -> look at each category -> tick / untick -> move the ticked files to
-a review folder inside the scanned folder. Nothing is deleted, and the move
-can be undone.
+Analyze -> look at each section -> select -> move that section's photos to a
+review folder inside the scanned folder. The main button has two ways of
+reading the selection: the selected photos go, or the selected photos stay and
+the rest of the section goes. Nothing is deleted, and a move can be undone.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import (
     QDoubleSpinBox, QFileDialog, QHBoxLayout, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QPushButton, QSplitter, QStyle,
@@ -31,6 +32,7 @@ CATEGORIES = [
     (clean.SHORT, T("فيديوهات قصيرة جدًا")),
     (clean.MISC, T("ملفات تانية (تالف، صغير، مش صورة)")),
 ]
+REMOVE, RESCUE = "remove", "rescue"  # what the selection means to the main button
 STEP_TEXT = {"scan": T("قراءة الملفات…"), "measure": T("فحص الصور والفيديوهات…")}
 
 
@@ -45,14 +47,13 @@ class CleanPage(StepsPage):
         super().__init__(
             T("جرد وتنضيف"),
             T("بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. "
-            "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه."),
+            "مفيش حاجة بتتمسح: الصور بتتنقل لفولدر مراجعة وتقدر ترجّعها."),
             [T("الفولدر"), T("أدوّر على إيه"), T("النتيجة")],
             loading_hint=T("أول مرة على فولدر جديد بتاخد وقت. بعدها النتيجة بتتحفظ وأي تغيير في الأسئلة بيبقى فوري."))
         self.root: Path | None = None
         self.shots: list[clean.Shot] = []
         self.report: clean.Report | None = None
-        self.suggested: dict[int, str] = {}
-        self.choice: dict[int, bool] = {}  # the user's own ticks, kept across re-judging
+        self.choice: dict[tuple[str, int], bool] = {}  # (section, id(shot)) -> it goes: what the user selected, kept
         self.best_override: dict[int, int] = {}  # id(any shot of a group) -> id(best shot)
         self.by_id: dict[int, clean.Shot] = {}
         self.shown: dict[int, tuple] = {}  # id(shot) -> (section, note, group, group number) of what the grid holds
@@ -154,19 +155,22 @@ class CleanPage(StepsPage):
         self.cats = QListWidget()
         self.cats.currentRowChanged.connect(self.show_category)
         self.cats.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # a long name is cut short, not scrolled
-        # Every section is shown in the same grid as the rest of the program. What will stay
-        # says so under its picture; the right-click menu changes it. No cut here: these
-        # files are waiting for the review move decided on this page.
-        self.flat = ui.PhotoGrid(path_of=self.flat_path, extra=self.flat_menu, allow_cut=False)
+        # Every section is shown in the same grid as the rest of the program, and selecting in
+        # it is how the user decides: the main button moves the selected photos of the section
+        # in view, or the ones not selected. No cut here: these files are waiting for that move.
+        self.flat = ui.PhotoGrid(path_of=self.flat_path, extra=self.flat_menu, allow_cut=False, sticky=True)
         self.flat.files_removed.connect(self.drop_missing)
+        self.flat.itemSelectionChanged.connect(self.selection_changed)
         split.addWidget(self.cats)
         split.addWidget(self.flat)
         split.setStretchFactor(1, 1)
         ui.remember_split(split, "split_clean", [300, 850])
 
         self.total = ui.label("", "status", wrap=False)
-        self.b_move = ui.kind(QPushButton(T("انقل المعلَّم لفولدر المراجعة")), "go")
-        self.b_move.clicked.connect(self.move_selected)
+        self.b_move = ui.SplitButton([(REMOVE, T("مسح: المحدد هو اللي يتنقل للمراجعة")),
+                                      (RESCUE, T("إنقاذ: المحدد يفضل، وباقي القسم يتنقل"))])
+        self.b_move.clicked.connect(self.move_section)
+        self.b_move.changed.connect(self.mode_changed)
         self.b_move.setEnabled(False)
         foot = ui.bottom_row(self.b_move, summary=self.total, end=[ui.thumb_slider(self.flat, "thumb_clean", 170, 66)])
         step3, lay3 = self.new_step()
@@ -219,7 +223,7 @@ class CleanPage(StepsPage):
     def reset(self):
         self.shots, self.report = [], None
         self.analyzed = None
-        self.suggested, self.choice, self.best_override, self.shown = {}, {}, {}, {}
+        self.choice, self.best_override, self.shown = {}, {}, {}
         self.cats.clear()
         self.flat.clear()
         self.total.setText("")
@@ -236,7 +240,7 @@ class CleanPage(StepsPage):
     def lock(self, busy: bool):
         for w in (self.b_analyze, self.b_next, self.b_undo, self.folder):
             w.setEnabled(not busy)
-        self.b_move.setEnabled(not busy and bool(self.selected()))
+        self.b_move.setEnabled(not busy and bool(self.going()))
 
     def progress_text(self, text: str) -> str:
         return STEP_TEXT.get(text, text)
@@ -276,9 +280,10 @@ class CleanPage(StepsPage):
         if self.shots:
             self.rejudge()
         else:
-            self.report = None
+            self.report, self.shown = None, {}
             self.cats.clear()
             self.flat.clear()
+            self.update_total()
 
     def rejudge(self):
         if not self.shots:
@@ -293,7 +298,6 @@ class CleanPage(StepsPage):
                     g.best = by_id[want]
                     g.why = T("اختيارك")
                     break
-        self.suggested = self.report.suggested()
         self._filling = True
         self.cats.clear()
         rep = self.report
@@ -310,50 +314,83 @@ class CleanPage(StepsPage):
         self.cats.setCurrentRow(keep_row)  # fills the right-hand side
         if self.flow.currentWidget() is not self.pages[1]:  # the questions keep their own hint
             self.status.setText(
-                T("الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي مكتوب تحته «هتفضل» مش هيتنقل، والباقي هيتنقل لفولدر المراجعة لما تضغط الزرار. كليك يمين على أي صورة عشان تغيّر. مفيش حاجة اتنقلت لسه.").format(len(self.shots)))
+                T("الجرد خلص: {0} صورة/فيديو اتفحصوا. في كل قسم حدّد الصور، والزرار بينقل من القسم المفتوح بس. "
+                  "من السهم اللي جنبه تختار: المحدد يتنقل، ولا المحدد يفضل والباقي يتنقل.").format(len(self.shots)))
         self.update_total()
 
     # ----------------------------------------------------------- selection
-    def is_on(self, shot: clean.Shot) -> bool:
-        return self.choice.get(id(shot), id(shot) in self.suggested)
-
-    def selected(self) -> list[clean.Shot]:
-        return [s for s in self.shots if self.is_on(s)]
-
-    def category_of(self, shot: clean.Shot) -> str:
-        return self.suggested.get(id(shot)) or self.current_key() or clean.MISC
-
     def current_key(self) -> str | None:
         item = self.cats.currentItem()
         return item.data(SHOT) if item else None
 
-    def update_total(self):
-        chosen = self.selected()
-        files = sum(len(s.asset.members) for s in chosen)
-        self.total.setText(T("المعلَّم للنقل: {0} صورة/فيديو ({1} ملف) — {2}").format(len(chosen), files, mb(sum(s.total_bytes for s in chosen))))
-        self.b_move.setEnabled(bool(chosen) and not (self.task and self.task.isRunning()))
+    def rescuing(self) -> bool:
+        return self.b_move.value() == RESCUE
 
-    def shots_in(self, key: str) -> list[clean.Shot]:
-        rep = self.report
-        if rep is None:
-            return []
-        if key in (clean.DUPES, clean.BURSTS):
-            groups = rep.dupes if key == clean.DUPES else rep.bursts
-            return [s for g in groups for s in g.shots if s is not g.best]
-        if key == clean.BLURRY:
-            return list(rep.blurry)
-        if key == clean.SHORT:
-            return list(rep.short)
-        return [s for s, _ in (rep.dark if key == clean.DARK else rep.misc)]
+    def goes(self, key: str, shot: clean.Shot) -> bool:
+        """Whether *shot* leaves with its section: what the user selected, or else the program's
+        suggestion, which keeps the best of each group and lets the rest go."""
+        group = self.shown.get(id(shot), (key, "", None, 0))[2]
+        return self.choice.get((key, id(shot)), group is None or shot is not group.best)
 
-    def set_category(self, on: bool):
-        key = self.current_key()
-        if not key:
-            return
-        for s in self.shots_in(key):
-            self.choice[id(s)] = on
-        self.rewrite()
+    def photo_items(self) -> list[QListWidgetItem]:
+        return [item for item in (self.flat.item(i) for i in range(self.flat.count()))
+                if item.data(SHOT) in self.shown]
+
+    def going(self) -> list[clean.Shot]:
+        """The photos of the section in view that the main button would move now."""
+        rescue = self.rescuing()
+        return [self.by_id[item.data(SHOT)] for item in self.photo_items() if item.isSelected() != rescue]
+
+    def select_decided(self):
+        """Select, in the section in view, what stands for its decisions in the button's mode:
+        the photos that go, or when rescuing the photos that stay."""
+        key, rescue, model = self.current_key(), self.rescuing(), self.flat.model()
+        picked, start, last = QItemSelection(), None, None
+        for i in range(self.flat.count()):
+            shot = self.by_id.get(self.flat.item(i).data(SHOT))
+            on = shot is not None and id(shot) in self.shown and self.goes(key, shot) != rescue
+            if on and start is None:
+                start = i
+            if not on and start is not None:
+                picked.select(model.index(start, 0), model.index(last, 0))
+                start = None
+            last = i
+        if start is not None:
+            picked.select(model.index(start, 0), model.index(last, 0))
+        self._filling = True
+        self.flat.selectionModel().select(picked, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        self._filling = False
         self.update_total()
+
+    def selection_changed(self):
+        """The user selected or cleared photos: that is their decision for this section."""
+        key = self.current_key()
+        if self._filling or key is None:
+            return
+        rescue = self.rescuing()
+        for item in self.photo_items():
+            self.choice[(key, item.data(SHOT))] = item.isSelected() != rescue
+        self.update_total()
+
+    def mode_changed(self, *_):
+        """The same decisions, shown the other way round: what was selected to go is now what is
+        not selected, so switching the button never changes which photos leave."""
+        self.select_decided()
+
+    def suggest_again(self):
+        """Forget what the user selected in this section and select the program's suggestion."""
+        key = self.current_key()
+        for item in self.photo_items():
+            self.choice.pop((key, item.data(SHOT)), None)
+        self.select_decided()
+
+    def update_total(self):
+        going, shown = self.going(), len(self.photo_items())
+        files = sum(len(s.asset.members) for s in going)
+        self.total.setText("" if not shown else T("هيتنقل من القسم ده: {0} صورة/فيديو ({1} ملف) — {2}، وهيفضل {3}").format(
+            len(going), files, mb(sum(s.total_bytes for s in going)), shown - len(going)))
+        self.b_move.setText(T("سيب المحدد وانقل الباقي للمراجعة") if self.rescuing() else T("انقل المحدد للمراجعة"))
+        self.b_move.setEnabled(bool(going) and not (self.task and self.task.isRunning()))
 
     def known_faces(self) -> dict:
         """Faces already found by the sorting or people pages, if any. Never analyses anything here."""
@@ -392,19 +429,15 @@ class CleanPage(StepsPage):
         return [(s, "", None, 0) for s in (rep.blurry if key == clean.BLURRY else rep.short)]
 
     def describe(self, key: str, shot: clean.Shot, note: str = "", group=None, number: int = 0) -> str:
-        """The words under a picture: what it is, and on the last line whether it stays."""
+        """The words under a picture: what it is, and a star on the one the program would keep."""
         if group is not None:
             text = T("مجموعة {0} · {1}\n{2}×{3} — {4}").format(number, shot.path.name, shot.width, shot.height, mb(shot.bytes))
-            if shot is group.best:
-                # the best of its group can still be going, when another section marked it
-                return text + "\n" + (T("★ الأفضل، بس هتتنقل (متعلّمة في قسم تاني)") if self.is_on(shot) else T("★ الأفضل — هتفضل"))
-        elif key == clean.BLURRY:
-            text = T("{0}\nوضوح {1:.0f}").format(shot.path.name, shot.sharp)
-        elif key == clean.SHORT:
-            text = T("{0}\n{1:.1f} ثانية — {2}").format(shot.path.name, shot.duration, mb(shot.bytes))
-        else:
-            text = f"{shot.path.name}\n{note}"
-        return text if self.is_on(shot) else text + "\n" + T("هتفضل")
+            return text + "\n" + T("★ الأفضل") if shot is group.best else text
+        if key == clean.BLURRY:
+            return T("{0}\nوضوح {1:.0f}").format(shot.path.name, shot.sharp)
+        if key == clean.SHORT:
+            return T("{0}\n{1:.1f} ثانية — {2}").format(shot.path.name, shot.duration, mb(shot.bytes))
+        return f"{shot.path.name}\n{note}"
 
     def fill(self, key: str):
         rows = self.rows_of(key)
@@ -420,7 +453,7 @@ class CleanPage(StepsPage):
             item = QListWidgetItem(icon, self.describe(key, shot, note, group, number))
             item.setData(SHOT, id(shot))
             why = T("\nالأفضل في المجموعة: {0}").format(group.why) if group is not None else ""
-            item.setToolTip(T("{0}{1}\nدبل كليك للفتح. كليك يمين عشان تسيبها أو تنقلها.").format(shot.path, why))
+            item.setToolTip(T("{0}{1}\nدبل كليك للفتح.").format(shot.path, why))
             if shot.bytes:
                 self.flat.add_photo(item, shot.path)  # its picture is read when it comes on screen
             else:
@@ -429,77 +462,64 @@ class CleanPage(StepsPage):
                 self.flat.end_row()  # each group of copies has a row of its own
         self.flat.pad_rows()
         if len(rows) > MAX_FLAT:
-            self.flat.addItem(QListWidgetItem(T("… +{0} (انقل دول الأول وبعدين اعمل جرد تاني)").format(len(rows) - MAX_FLAT)))
+            more = QListWidgetItem(T("… +{0} (انقل دول الأول، والباقي هيظهر بعدها)").format(len(rows) - MAX_FLAT))
+            more.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.flat.addItem(more)
+            self.shown = {id(shot): (key, note, group, number) for shot, note, group, number in shown}
         self._filling = False
+        self.select_decided()  # the program's suggestion, or what the user selected here before
 
     def flat_path(self, item: QListWidgetItem):
         shot = self.by_id.get(item.data(SHOT))
         return shot.path if shot is not None else None
 
-    def rewrite(self):
-        """Say again under each picture whether it stays, after that was changed."""
-        for i in range(self.flat.count()):
-            item = self.flat.item(i)
-            shot = self.by_id.get(item.data(SHOT))
-            if shot is not None and id(shot) in self.shown:
-                key, note, group, number = self.shown[id(shot)]
-                item.setText(self.describe(key, shot, note, group, number))
-
-    def mark(self, shots: list, on: bool):
-        for s in shots:
-            self.choice[id(s)] = on
-        self.rewrite()
-        self.update_total()
-
     def flat_menu(self, menu, item) -> dict:
-        """This page's entries in the photo menu: what stays and what goes to review."""
-        picked = [self.by_id.get(i.data(SHOT)) for i in self.flat.selectedItems()]
-        group_of = lambda s: self.shown.get(id(s), (None, "", None, 0))[2]
-        can = [s for s in picked if s is not None]
+        """This page's entries in the photo menu. What goes is decided by selecting, so there is
+        only the star to move and the way back to the program's suggestion."""
+        shot = self.by_id.get(item.data(SHOT)) if item is not None else None
+        group = self.shown.get(id(shot), (None, "", None, 0))[2] if shot is not None else None
         own = {}
-        if any(self.is_on(s) for s in can):
-            own[menu.addAction(T("سيبها، ما تتنقلش"))] = lambda: self.mark(can, False)
-        if any(not self.is_on(s) for s in can):
-            own[menu.addAction(T("انقلها للمراجعة"))] = lambda: self.mark(can, True)
-        if len(can) == 1 and len(picked) == 1 and group_of(can[0]) is not None and can[0] is not group_of(can[0]).best:
-            own[menu.addAction(T("خلي دي هي اللي تفضل"))] = lambda: self.make_best(group_of(can[0]), can[0])
-        if self.current_key():
-            menu.addSeparator()
-            own[menu.addAction(T("علّم كل القسم"))] = lambda: self.set_category(True)
-            own[menu.addAction(T("شيل العلامات"))] = lambda: self.set_category(False)
-            menu.addSeparator()
+        if group is not None and shot is not group.best:
+            own[menu.addAction(T("خلي دي هي الأفضل في مجموعتها"))] = lambda: self.make_best(group, shot)
+        if self.current_key() and self.shown:
+            own[menu.addAction(T("رجّع اقتراح البرنامج في القسم ده"))] = self.suggest_again
         return own
 
     def make_best(self, group: clean.DupeGroup, shot: clean.Shot):
+        key = self.current_key()
+        was = group.best
         for s in group.shots:
             self.best_override[id(s)] = id(shot)
-            self.choice[id(s)] = s is not shot
+        # the new best takes the old one's place in what was decided; the rest of the group is as it was
+        self.choice[(key, id(shot))], self.choice[(key, id(was))] = self.goes(key, was), self.goes(key, shot)
         at = self.flat.verticalScrollBar().value()
         self.rejudge()
         QTimer.singleShot(60, lambda: self.flat.verticalScrollBar().setValue(at))  # the grid is laid out in steps
 
     # ---------------------------------------------------------------- move
-    def move_selected(self):
-        chosen = self.selected()
-        if not chosen or self.root is None:
+    def move_section(self):
+        """Move what the selection says, from the section in view only, to the review folder."""
+        key, chosen = self.current_key(), self.going()
+        if not chosen or key is None or self.root is None:
             return
         dest = self.root / clean.REVIEW_DIR
         files = sum(len(s.asset.members) for s in chosen)
+        stay = len(self.photo_items()) - len(chosen)
         ok = QMessageBox.question(
             self, T("تأكيد"),
-            T("هيتنقل {0} ملف ({1}) إلى:\n{2}\n\nمفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، أو اضغط تراجع يرجّع كل حاجة مكانها. نكمل؟").format(files, mb(sum(s.total_bytes for s in chosen)), dest))
+            T("من قسم «{0}»: هيتنقل {1} ملف ({2}) إلى:\n{3}\nوهيفضل في مكانه {4}.\n\n"
+              "مفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، أو اضغط تراجع يرجّع كل حاجة.\nنكمل؟").format(
+                dict(CATEGORIES)[key], files, mb(sum(s.total_bytes for s in chosen)), dest, stay))
         if ok != QMessageBox.StandardButton.Yes:
             return
-        cats = {id(s): self.category_of(s) for s in chosen}
-        items = clean.review_items(chosen, cats, self.root)
+        items = clean.review_items(chosen, {id(s): key for s in chosen}, self.root)
 
         def work(progress, cancelled):
             return fileops.apply_plan(items, dest, "move",
                                       progress=lambda d, n: progress(T("جاري النقل…"), d, n), cancelled=cancelled)
 
         def finished(log_path):
-            self.reset()
-            self.go(0)
+            self.drop_missing()  # what moved leaves the stock-take; the other sections are as they were
             self.status.setText(T("تم النقل إلى {0}. راجع الفولدر ده وامسحه بنفسك لما تتأكد. سجل العملية: {1}").format(dest, log_path.name))
 
         self.run_task(work, finished)

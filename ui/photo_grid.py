@@ -5,7 +5,7 @@ import threading
 from collections import OrderedDict, deque
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QMimeData, QObject, QPoint, QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QDrag, QIcon, QImage, QMouseEvent, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QListWidgetItem,
@@ -90,7 +90,8 @@ def easy_deselect(grid: QListWidget) -> None:
         def eventFilter(self, obj, event):
             if event.type() == QEvent.Type.MouseButtonPress and obj is grid.viewport():
                 plain = not (event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
-                if plain and event.button() == Qt.MouseButton.LeftButton and grid.itemAt(event.pos()) is None:
+                if plain and event.button() == Qt.MouseButton.LeftButton and grid.itemAt(event.pos()) is None \
+                        and not getattr(grid, "sticky", False):
                     grid.clearSelection()
             elif event.type() == QEvent.Type.KeyPress and obj is grid and event.key() == Qt.Key.Key_Escape:
                 grid.clearSelection()
@@ -331,13 +332,20 @@ class PhotoGrid(HintList):
 
     Photos that belong together can have rows of their own: call end_row() after the last
     photo of each group. The next photo then starts a new row, with a hairline between.
+
+    *sticky* is for a grid whose selection is a decision the page acts on, filled in by the
+    program before the user looks: there a click adds or takes one photo and never drops the
+    rest, and the menu, a double click and the arrow keys leave the selection alone.
     """
 
     files_removed = Signal()  # photos shown here were deleted; the page drops them from its own lists
     _rows = False  # some photos end a row of their own
+    _pressed_photo = False  # the mouse went down on a photo, not on the space between
 
-    def __init__(self, path_of=None, extra=None, allow_cut: bool = True, allow_delete: bool = True):
+    def __init__(self, path_of=None, extra=None, allow_cut: bool = True, allow_delete: bool = True,
+                 sticky: bool = False):
         super().__init__()
+        self.sticky = sticky
         self.path_of = path_of or (lambda item: item.data(Qt.ItemDataRole.UserRole))
         self.extra = extra
         self.allow_cut = allow_cut
@@ -383,7 +391,37 @@ class PhotoGrid(HintList):
         easy_deselect(self)
         self.hint = T("الصور هتظهر هنا")
 
+    def selectionCommand(self, index, event=None):
+        """In a sticky grid a plain click or a dragged box works as with Ctrl held, and nothing
+        else the mouse or the arrow keys do changes what is selected."""
+        if self.sticky and event is not None:
+            flag, kind = QItemSelectionModel.SelectionFlag, event.type()
+            held = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+            mouse = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+                     QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseMove)
+            if kind in mouse and not event.modifiers() & held:
+                if kind == QEvent.Type.MouseMove:
+                    # a box dragged from empty space adds what it covers; a press on a photo that
+                    # slips a little is still that one click
+                    return flag.ToggleCurrent if self._pressed_photo else flag.SelectCurrent
+                if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton and index.isValid():
+                    return flag.Toggle
+                return flag.NoUpdate
+            if kind == QEvent.Type.KeyPress and not event.modifiers() & held and event.key() != Qt.Key.Key_Space:
+                return flag.NoUpdate
+        return super().selectionCommand(index, event)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        item = self.itemAt(event.position().toPoint())
+        if self.sticky and item is not None and event.button() == Qt.MouseButton.LeftButton \
+                and item.flags() & Qt.ItemFlag.ItemIsSelectable:
+            item.setSelected(not item.isSelected())  # opening a photo is not deciding: undo the first click
+        super().mouseDoubleClickEvent(event)
+
     def mousePressEvent(self, event) -> None:
+        if self.sticky:  # what is selected so far is kept whatever this press starts
+            self.selectionModel().select(QItemSelection(), QItemSelectionModel.SelectionFlag.Select)
+            self._pressed_photo = self.itemAt(event.position().toPoint()) is not None
         super().mousePressEvent(event)
         self._band_run(False)
         self._band = None
@@ -639,11 +677,17 @@ class PhotoGrid(HintList):
 
     def _menu(self, pos: QPoint) -> None:
         item = self.itemAt(pos)
-        if item is not None and not item.isSelected():  # like Explorer: right-click picks the photo
-            self.clearSelection()
-            item.setSelected(True)
+        if item is not None and item.data(FILLER):
+            item = None
+        if self.sticky:  # the menu is about the photo under the mouse; the selection is the page's
+            paths = [self._path(item)] if self._path(item) else []
+        else:
+            if item is not None and not item.isSelected():  # like Explorer: right-click picks the photo
+                self.clearSelection()
+                item.setSelected(True)
+            paths = self.paths()
         extra = (lambda menu: self.extra(menu, item) or {}) if self.extra else None
-        file_menu(self, self.paths(), self._path(item), self.viewport().mapToGlobal(pos),
+        file_menu(self, paths, self._path(item), self.viewport().mapToGlobal(pos),
                   self.allow_cut, extra, self.selectAll if self.count() else None, self.clearSelection,
                   self.delete if self.allow_delete and delete_handler else None)
 
@@ -672,8 +716,8 @@ class PhotoGrid(HintList):
             paths_to_clipboard(paths) if shift else files_to_clipboard(paths)
         elif ctrl and event.key() == Qt.Key.Key_X and paths and self.allow_cut:
             files_to_clipboard(paths, cut=True)
-        elif event.key() == Qt.Key.Key_Delete and paths and self.allow_delete and delete_handler:
-            self.delete(paths)
+        elif event.key() == Qt.Key.Key_Delete and paths and self.allow_delete and delete_handler and not self.sticky:
+            self.delete(paths)  # (in a sticky grid the selection is not "these files": delete from the menu)
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentItem() is not None:
             self._open(self.currentItem())
         else:

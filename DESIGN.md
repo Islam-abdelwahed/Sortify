@@ -71,10 +71,23 @@ Each row is the only way to make that thing.
 
 - **Main button** (`ui.kind(b, "primary")`, or `"go"` when it changes files):
   blue pill, white text. One per screen.
-- **Copy / move button** (`ui.SplitButton`): the main button with an arrow at its
-  side; the arrow's menu switches copy and move, and the button's words say
-  which. Every button that can do both is one of these. Where only one is
-  possible the arrow is hidden (`set_switchable(False)`).
+- **Button with two ways** (`ui.SplitButton`): the main button with an arrow at
+  its side; the arrow's menu switches what the button does, and the button's
+  words say which. Every button that can copy or move is one of these, and so
+  is the cleaning result's button (the selected photos go, or the selected
+  stay and the rest go). Where only one way is possible the arrow is hidden
+  (`set_switchable(False)`). A page never adds a second button or a setting
+  out of sight for the other way.
+- **A result with sections** (a list at the side, photos beside it): the main
+  button acts on the section in view only, its summary line counts that
+  section only, and the page stays on the result afterwards.
+- **A grid whose selection is a decision** (`ui.PhotoGrid(sticky=True)`): where
+  the program selects its suggestion before the user looks and the main button
+  acts on the selection (the cleaning result). There a click adds or takes one
+  photo, a dragged box adds, and a double click, the menu, the arrow keys and
+  a click on empty space leave the selection alone; the menu is about the
+  photo under the mouse. Every other grid selects as Explorer does. No tick
+  boxes and no per-photo buttons in either.
 - **Bottom row** (`ui.bottom_row`): the row under a step or a result. The main
   button comes first, what goes with it sits beside it, a line of text takes
   the room between, and the size sliders (or a far link such as an undo) are at
@@ -97,6 +110,8 @@ Each row is the only way to make that thing.
   view; a box dragged past the edge scrolls; selected = blue 2px border on a
   pale blue fill; actions live in the right-click menu; an empty grid says
   what will appear; size from `ui.thumb_slider`.
+  Photos that belong together (the copies of one picture) have a row of
+  their own with a hairline under it (`end_row()`), never a grid of their own.
 - **Progress**: a page's long job has a screen to itself (big line, bar, hint,
   Stop). A short job on a result page shows `ui.Ring` beside the field that
   started it, and only while it runs.

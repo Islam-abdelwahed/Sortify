@@ -562,8 +562,6 @@ EN = {
         "The first time on a new folder takes a while. After that the result is kept and any change to the questions is instant.",
     "جرد وتنضيف":
         "Review and clean up",
-    "بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه.":
-        "Finds duplicates, shaky photos, short videos and junk, in 3 steps. Nothing is deleted: what you tick is moved to a review folder and you can put it back.",
     "أدوّر على إيه":
         "What to look for",
     "التالي: أدوّر على إيه":
@@ -606,18 +604,6 @@ EN = {
         "When you take the same shot several times in a row (seconds between one and the next, and they look close), it gathers them in a group and suggests the clearest, and the rest are ticked for review. This is a suggestion: you see them all and can choose another. It judges by sharpness and the number of faces showing, and cannot tell whether eyes are open.",
     "اجرد واعرض النتيجة":
         "Review and show the result",
-    "علّم كل القسم":
-        "Tick the whole section",
-    "شيل العلامات":
-        "Clear the ticks",
-    "انقل المعلَّم لفولدر المراجعة":
-        "Move the ticked to the review folder",
-    "★ الأفضل — هتفضل":
-        "★ The best — it stays",
-    "انقلها للمراجعة":
-        "Move it to review",
-    "خلي دي هي اللي تفضل":
-        "Make this the one that stays",
     "مفيش عملية نقل سابقة متسجلة في الفولدر ده عشان أتراجع عنها.":
         "There is no earlier move recorded in this folder to undo.",
     "اختار الفولدر اللي عايز تجرده. مفيش حاجة هتتنقل قبل ما تراجع النتيجة بنفسك.":
@@ -656,14 +642,10 @@ EN = {
         "{0} groups, {1} extra copies",
     "{0} مجموعة، {1} لقطة زيادة":
         "{0} groups, {1} extra shots",
-    "المعلَّم للنقل: {0} صورة/فيديو ({1} ملف) — {2}":
-        "Ticked to move: {0} photos/videos ({1} files) — {2}",
     "{0}\nوضوح {1:.0f}":
         "{0}\nsharpness {1:.0f}",
     "{0}\n{1:.1f} ثانية — {2}":
         "{0}\n{1:.1f} seconds — {2}",
-    "هيتنقل {0} ملف ({1}) إلى:\n{2}\n\nمفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، أو اضغط تراجع يرجّع كل حاجة مكانها. نكمل؟":
-        "{0} files ({1}) will be moved to:\n{2}\n\nNothing is deleted. Review that folder at your ease and delete it yourself when you are sure, or press undo to put everything back. Go on?",
     "هيرجع كل اللي اتنقل في العملية:\n{0}\nنكمل؟":
         "Everything moved in this operation will go back:\n{0}\nGo on?",
     "الفولدر ده مفيش فيه صور ولا فيديوهات":
@@ -672,8 +654,6 @@ EN = {
         "Moved to {0}. Review that folder and delete it yourself when you are sure. Record of the operation: {1}",
     ". لو الصور جوه فولدرات فرعية اختار «الفولدر وكل اللي جواه» في الخطوة الجاية.":
         ". If the photos are inside subfolders, choose “The folder and everything in it” in the next step.",
-    "… +{0} (انقل دول الأول وبعدين اعمل جرد تاني)":
-        "… +{0} (move these first, then review again)",
     "الوشوش اللي في الفولدر هتظهر هنا":
         "The faces in the folder will appear here",
     "اختار وش، أو اكتب حاجة بتدوّر عليها":
@@ -1518,20 +1498,10 @@ EN = {
         "Move: they are deleted from the phone once copied",
     "مفيش حاجة في القسم ده.":
         "Nothing in this section.",
-    "هتفضل":
-        "Stays",
     "مجموعة {0} · {1}\n{2}×{3} — {4}":
         "Group {0} · {1}\n{2}×{3} — {4}",
-    "سيبها، ما تتنقلش":
-        "Leave it, do not move it",
-    "الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي مكتوب تحته «هتفضل» مش هيتنقل، والباقي هيتنقل لفولدر المراجعة لما تضغط الزرار. كليك يمين على أي صورة عشان تغيّر. مفيش حاجة اتنقلت لسه.":
-        "The stock-take is done: {0} photos and videos were checked. Go through each section: what says Stays under it will not be moved, and the rest goes to the review folder when you press the button. Right-click any picture to change that. Nothing has been moved yet.",
     "\nالأفضل في المجموعة: {0}":
         "\nThe best of the group: {0}",
-    "{0}{1}\nدبل كليك للفتح. كليك يمين عشان تسيبها أو تنقلها.":
-        "{0}{1}\nDouble-click to open. Right-click to leave it or move it.",
-    "★ الأفضل، بس هتتنقل (متعلّمة في قسم تاني)":
-        "★ Best, but it will move (marked in another section)",
     "فولدر":
         "A folder",
     "فاضي = فولدر «_sortify_trash» جنب كل صورة":
@@ -1546,6 +1516,32 @@ EN = {
         "The drive {0} is not connected. Choose another place.",
     "لفولدر «{0}» (وتفضل ظاهرة في صفحة «المحذوفات»)":
         "to the folder “{0}” (they stay listed on the Deleted page)",
+    "مسح: المحدد هو اللي يتنقل للمراجعة":
+        "Remove: the selected photos go to review",
+    "إنقاذ: المحدد يفضل، وباقي القسم يتنقل":
+        "Rescue: the selected photos stay, the rest of the section goes",
+    "انقل المحدد للمراجعة":
+        "Move the selected to review",
+    "سيب المحدد وانقل الباقي للمراجعة":
+        "Keep the selected, move the rest to review",
+    "هيتنقل من القسم ده: {0} صورة/فيديو ({1} ملف) — {2}، وهيفضل {3}":
+        "Going from this section: {0} photos/videos ({1} files) — {2}; staying: {3}",
+    "★ الأفضل":
+        "★ Best",
+    "{0}{1}\nدبل كليك للفتح.":
+        "{0}{1}\nDouble-click to open.",
+    "… +{0} (انقل دول الأول، والباقي هيظهر بعدها)":
+        "… +{0} (move these first, the rest will show after)",
+    "خلي دي هي الأفضل في مجموعتها":
+        "Make this the best of its group",
+    "رجّع اقتراح البرنامج في القسم ده":
+        "Select the program's suggestion again",
+    "بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. مفيش حاجة بتتمسح: الصور بتتنقل لفولدر مراجعة وتقدر ترجّعها.":
+        "Finds duplicates, blurry shots, very short videos and clutter, in 3 steps. Nothing is deleted: photos are moved to a review folder and you can put them back.",
+    "الجرد خلص: {0} صورة/فيديو اتفحصوا. في كل قسم حدّد الصور، والزرار بينقل من القسم المفتوح بس. من السهم اللي جنبه تختار: المحدد يتنقل، ولا المحدد يفضل والباقي يتنقل.":
+        "Done: {0} photos/videos checked. Select photos in each section; the button moves from the section in view only. Its arrow chooses: the selected go, or the selected stay and the rest go.",
+    "من قسم «{0}»: هيتنقل {1} ملف ({2}) إلى:\n{3}\nوهيفضل في مكانه {4}.\n\nمفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، أو اضغط تراجع يرجّع كل حاجة.\nنكمل؟":
+        "From “{0}”: {1} files ({2}) will be moved to:\n{3}\nStaying where they are: {4}.\n\nNothing is deleted. Look through that folder and delete it yourself when you are sure, or press Undo to put everything back.\nContinue?",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside
