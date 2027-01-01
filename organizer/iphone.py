@@ -18,6 +18,7 @@ from lang import T
 import os
 import re
 import sys
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -430,6 +431,94 @@ def _near_months(ym: tuple[int, int]) -> list[tuple[int, int]]:
     """The month itself, then its neighbours (the phone files a shot by its own clock)."""
     y, m = ym
     return [ym, (y, m - 1) if m > 1 else (y - 1, 12), (y, m + 1) if m < 12 else (y + 1, 1)]
+
+
+def album_months(files: list[dict]) -> list[tuple[int, int]]:
+    """The months the picked photos of an album are in, the one with most of them first."""
+    count: dict[tuple[int, int], int] = {}
+    for pick in files:
+        month = _picked_month(pick.get("modified", ""))
+        if month:
+            count[month] = count.get(month, 0) + 1
+    return sorted(count, key=lambda ym: -count[ym])
+
+
+class Ahead:
+    """Reads the phone folders of an album's months before the copy is asked for.
+
+    The phone hands a folder's files over at about eight a second, and finding nine picked
+    photos meant reading three whole months: three minutes of search for two seconds of copy
+    (measured, Jan 2027). But a folder that was read once answers at once for as long as the
+    phone stays plugged in, also to another thread. So the months of an album are read here,
+    in the background, from the moment its names arrive, while the user is still choosing
+    where to save. Only those months: the other folders of the phone are not touched.
+
+    One folder at a time, as the phone answers no faster when asked for two."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._todo: list[tuple[int, int]] = []
+        self._asked: set[tuple[int, int]] = set()
+        self._thread: threading.Thread | None = None
+        self._halt = False
+        self.reading = ""  # the month being read now, in words for the screen; "" when idle
+        self.timings: list[str] = []  # for the log: folder names, counts and seconds
+
+    def add(self, months: list[tuple[int, int]]) -> None:
+        """Read these months too, if they were not asked for yet."""
+        with self._lock:
+            new = [ym for ym in months if ym not in self._asked]
+            self._asked.update(new)
+            self._todo.extend(new)
+            self._halt = False
+            if new and self._thread is None:
+                self._thread = threading.Thread(target=self._run, daemon=True)
+                self._thread.start()
+
+    def halt(self) -> None:
+        """Read no further folder. The one being read cannot be cut short: *reading* says when it is over."""
+        with self._lock:
+            self._halt = True
+            self._todo.clear()
+
+    def busy(self) -> bool:
+        return self._thread is not None
+
+    def _next(self) -> tuple[int, int] | None:
+        with self._lock:
+            if self._halt or not self._todo:
+                self._thread = None  # decided under the lock, so an add() right now starts a new reader
+                return None
+            return self._todo.pop(0)
+
+    def _run(self) -> None:
+        import time
+
+        try:
+            phone = _phone(_shell())
+            if phone is None or not is_apple(phone.Name):
+                raise PhoneError("no iPhone on the cable yet")
+            by_month: dict[tuple[int, int], list] = {}
+            for f in _month_folders(phone):
+                m = _as_month(f.Name)
+                if m.year:
+                    by_month.setdefault((m.year, m.month), []).append(f)
+            while (ym := self._next()) is not None:
+                for folder in by_month.get(ym, []):
+                    if self._halt:
+                        break
+                    self.reading = _as_month(folder.Name).label
+                    began = time.perf_counter()
+                    count = folder.GetFolder.Items().Count  # asking how many makes the phone read them all
+                    self.timings.append(f"read ahead {folder.Name}: {count} files in {time.perf_counter() - began:.1f}s")
+                self.reading = ""
+        except Exception:  # no phone, locked, unplugged: the import itself reads what it needs and says why it cannot
+            with self._lock:
+                self._asked.clear()  # so the next album that arrives tries again
+                self._todo.clear()
+                self._thread = None
+        finally:
+            self.reading = ""
 
 
 def import_albums(albums: list[tuple[str, list[dict]]], dest: Path,

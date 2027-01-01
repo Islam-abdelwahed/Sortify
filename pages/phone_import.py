@@ -1,6 +1,7 @@
 """The "import from iPhone" page: find the phone, pick months, copy them to a folder."""
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
@@ -40,6 +41,7 @@ class ImportPage(StepsPage):
         self.network: link.OwnNetwork | None = None
         self.server: link.Server | None = None
         self.albums: dict[str, list[dict]] = {}
+        self.ahead = iphone.Ahead()  # reads an album's months from the phone before the copy is asked for
         self.album_received.connect(self.add_album)
         self.link_started = 0.0
         self.link_timer = QTimer(self)
@@ -406,8 +408,6 @@ class ImportPage(StepsPage):
 
     def watch_link(self):
         """Say, live, how far the phone has got: joined the network, opened the page."""
-        import time
-
         if self.server is None:
             self.link_timer.stop()
             return
@@ -440,6 +440,8 @@ class ImportPage(StepsPage):
 
     def add_album(self, title: str, files: list):
         self.albums.setdefault(title, []).extend(files)
+        # the slow part of the copy is the phone listing these months: it starts now, behind the window
+        self.ahead.add(iphone.album_months(files))
         self.albums_err.hide()
         self.refresh_albums()
         took = self.server.last_seconds if self.server else 0
@@ -475,10 +477,18 @@ class ImportPage(StepsPage):
         albums = [(title, list(files)) for title, files in self.albums.items()]
         self.stop_link()  # the names are here; the copy itself comes over the cable
 
+        ahead = self.ahead
+
         def work(progress, cancelled):
+            ahead.halt()  # the month being read ahead is one this copy needs: wait for it, and read no other
+            while ahead.busy() and not cancelled():
+                if ahead.reading:
+                    progress(T("بقرا صور {0} من التليفون…").format(ahead.reading), 0, 0)
+                time.sleep(0.1)
             return iphone.import_albums(albums, dest, progress=progress, cancelled=cancelled, delete_after=move)
 
         def finished(result):
+            result.timings[:0], ahead.timings[:] = ahead.timings, []
             if not result.stopped:
                 self.albums.clear()
                 self.refresh_albums()
@@ -553,4 +563,5 @@ class ImportPage(StepsPage):
 
     def stop(self):
         self.stop_link()
+        self.ahead.halt()
         super().stop()
