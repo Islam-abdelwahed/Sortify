@@ -193,6 +193,7 @@ class ImportTab(QWidget):
         lay2.addWidget(self.how_stack, 1)
         lay2.addWidget(ui.card(dest_row, self.folder_err))
         lay2.addWidget(self.q_mode)
+        self.q_mode.hide()
         lay2.addWidget(self.move_warn)
         # the questions scroll on a short screen; the buttons under them always stay in view
         scroll2 = QScrollArea()
@@ -357,7 +358,7 @@ class ImportTab(QWidget):
         self.how_changed()
         self.q_how.setVisible(self.apple)
         self.q_mode.seg.set("copy")
-        self.q_mode.setVisible(self.apple)
+        self.q_mode.hide()  # asked on the start button's arrow, not twice
         self.b_start.set_switchable(self.apple)
         self.mode_changed()
         self.update_count()

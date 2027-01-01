@@ -420,6 +420,7 @@ class MainWindow(QMainWindow):
         self.b_apply.clicked.connect(self.apply)
         self.b_apply.changed.connect(self.mode_picked)
         self.q_mode.changed.connect(self.sync_mode)
+        self.q_mode.hide()  # asked once, on the button: the question keeps the answer, out of sight
         self.sync_mode()
         nav3 = QHBoxLayout()
         nav3.addWidget(self.b_apply)
