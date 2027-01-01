@@ -339,7 +339,7 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
             sub = OTHER
         elif a.primary.is_screenshot:
             sub = SCREENSHOTS
-        elif a.kind == "image" and count_people(faces.get(a.primary.path)) <= 0:
+        elif a.kind == "image" and people <= 0:
             # Nobody in the photo: it does not belong in an outing of people.
             sub = _scenery(scenes.get(a.primary.path), opts) or OTHER
         elif id(a) in events:
@@ -353,6 +353,22 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
             sub = SELFIES
         elif a.kind == "video" and opts.separate_videos:
             sub = VIDEOS
+        elif a.kind == "image" and people > 0:
+            if people == 1:
+                sub = ONE
+                if opts.split_people:
+                    face = main_print(faces.get(a.primary.path))
+                    who = None if me is not None and is_me(face, me) else _who(face, opts.named_people)
+                    if who:
+                        sub += "/" + who
+                    elif me is not None:
+                        sub += "/" + (ME if is_me(face, me) else OTHERS)
+                    elif opts.named_people:
+                        sub += "/" + OTHERS
+            elif people == 2:
+                sub = TWO
+            else:
+                sub = GROUP
         elif not opts.split_people:
             sub = OTHER
         elif people == 1:

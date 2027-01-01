@@ -8,7 +8,7 @@ import shutil
 from datetime import date, datetime
 from pathlib import Path
 
-from organizer.plan import EVENTS, Event, Item, Options, _assign_names, join_same_day
+from organizer.plan import EVENTS, GROUP, ONE, OTHER, TWO, UNKNOWN_YEAR, Event, Item, Options, _assign_names, join_same_day
 from organizer.scan import Asset, MediaFile
 from app_paths import app_root
 
@@ -178,24 +178,58 @@ def restore_plan(saved: dict) -> tuple[list[Item], list[Event]] | None:
         event.place = row.get("place") or ""
         event.reliable = bool(row.get("reliable", True))
         events.append(event)
-    opts = Options(
-        already_there=saved.get("already") or frozenset(),
-        duplicate_extras=saved.get("extras") or frozenset(),
-    )
-    events = join_same_day(events, saved["assets"], opts, saved.get("faces") or {})
+    # The saved tree already decided whether extra copies were set aside.
+    # A copy that stayed in the sort must still be allowed to join its outing.
+    opts = Options(already_there=saved.get("already") or frozenset())
+    faces = saved.get("faces") or {}
+    events = join_same_day(events, saved["assets"], opts, faces)
+    from organizer.smart import gather_undated_runs
+
+    events = gather_undated_runs(saved["assets"], opts, faces, events)
+    for event in events:
+        event.reliable = any(
+            asset.primary.date_source in ("exif", "video", "name") for asset in event.assets
+        )
     _name_joined_days(events)
+    _name_undated(events)
     by_path = {}
     for event in events:
-        if not event.accepted or not event.reliable:
+        if not event.accepted:
             continue
         for asset in event.assets:
             by_path[asset.primary.path] = event
     for item in items:
         event = by_path.get(item.asset.primary.path)
         if event is not None:
-            item.folder = f"{event.day.year}/{EVENTS}/{event.folder}"
+            year = str(event.day.year) if event.reliable else UNKNOWN_YEAR
+            item.folder = f"{year}/{EVENTS}/{event.folder}"
+            continue
+        _leave_other(item, faces)
     _assign_names(items)
     return items, events
+
+
+def _leave_other(item: Item, faces: dict) -> None:
+    """A photo of people does not stay in Other. Screenshots and non-photos can."""
+    from organizer.faces import count_people
+
+    asset = item.asset
+    if asset.kind != "image" or asset.primary.is_screenshot:
+        return
+    if OTHER not in item.folder.split("/"):
+        return
+    people = item.people if item.people > 0 else count_people(faces.get(asset.primary.path))
+    if people <= 0:
+        return
+    year = item.folder.split("/", 1)[0]
+    if people == 1:
+        sub = ONE
+    elif people == 2:
+        sub = TWO
+    else:
+        sub = GROUP
+    item.folder = f"{year}/{sub}"
+    item.people = people
 
 
 def _name_joined_days(events: list[Event]) -> None:
@@ -207,3 +241,13 @@ def _name_joined_days(events: list[Event]) -> None:
         if event.place:
             name += f" {event.place}"
         event.folder = f"{name} ({len(event.assets)})"
+
+
+def _name_undated(events: list[Event]) -> None:
+    """Undated outings keep a plain name, and the count follows the photos now in them."""
+    undated = [event for event in events if event.accepted and not event.reliable]
+    for index, event in enumerate(undated, 1):
+        label = "خروجة" if len(undated) == 1 else f"خروجة {index}"
+        if event.place:
+            label += f" {event.place}"
+        event.folder = f"{label} ({len(event.assets)})"

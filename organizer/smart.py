@@ -66,7 +66,73 @@ def refine_events(assets: list[Asset], opts: Options, faces: dict, events: list[
         events.append(Event(key, day, chosen, key not in opts.rejected_events))
         claimed.update(id(a) for a in chosen)
     events = _gather_name_days(assets, opts, faces, events)
+    events = gather_undated_runs(assets, opts, faces, events)
     events.sort(key=lambda e: _shot_order(e.assets[0]))
+    return events
+
+
+def gather_undated_runs(assets: list[Asset], opts: Options, faces: dict, events: list[Event]) -> list[Event]:
+    """Photos with no capture date still form an outing when the numbers run
+    together and the same people appear. Snapchat ids are not a counter."""
+    if not opts.use_events or not opts.smart_events:
+        return events
+    faces = faces or {}
+    people = _people_ids(faces)
+    claimed = {id(asset) for event in events if event.accepted for asset in event.assets}
+    pool = []
+    for asset in assets:
+        if not _eligible(asset, opts) or id(asset) in claimed:
+            continue
+        if asset.kind != "image" or count_people(faces.get(asset.primary.path)) <= 0:
+            continue
+        if asset.primary.date_source in RELIABLE_DATES or name_sequence(asset.primary.path) is None:
+            continue
+        pool.append(asset)
+
+    for event in events:
+        if not event.accepted or event.reliable:
+            continue
+        for asset in list(pool):
+            if any(
+                _near_names(asset, other) and (_ids(asset, people) & _ids(other, people))
+                for other in event.assets
+            ):
+                event.assets.append(asset)
+                claimed.add(id(asset))
+        event.assets.sort(key=_shot_order)
+    pool = [asset for asset in pool if id(asset) not in claimed]
+
+    parent = {id(asset): id(asset) for asset in pool}
+
+    def root(key):
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    for index, asset in enumerate(pool):
+        for other in pool[index + 1:]:
+            if not _near_names(asset, other):
+                continue
+            if not (_ids(asset, people) & _ids(other, people)):
+                continue
+            left, right = root(id(asset)), root(id(other))
+            if left != right:
+                parent[right] = left
+
+    groups: dict[int, list[Asset]] = {}
+    for asset in pool:
+        groups.setdefault(root(id(asset)), []).append(asset)
+    for group in groups.values():
+        if len(group) < SMART_MIN:
+            continue
+        group.sort(key=_shot_order)
+        key = "smart:" + group[0].primary.path.name
+        if any(event.key == key for event in events):
+            key += ":" + str(len(events))
+        event = Event(key, date.today(), group, key not in opts.rejected_events)
+        event.reliable = False
+        events.append(event)
     return events
 
 
@@ -277,6 +343,8 @@ def _fits_event(asset: Asset, event: Event, people: dict, looks: dict, faces: di
         # joins only when it is essentially the same picture as a dated shot.
         if look >= 0.90:
             return True
+        if share and any(_near_names(asset, other) for other in core):
+            return True
         return False
     if share and look >= JOIN_LOOK:
         return True
@@ -320,7 +388,11 @@ def _clusters(pool: list[Asset], people: dict, looks: dict) -> list[list[Asset]]
             # leftovers with no capture date need a closer picture match;
             # the same person on another day is not enough
             need = 0.68 if asset.primary.date_source not in RELIABLE_DATES or other.primary.date_source not in RELIABLE_DATES else JOIN_LOOK
-            if shared and look >= need:
+            # A chat or camera counter next to the same people is one outing,
+            # even when the two pictures do not look alike.
+            if shared and _near_names(asset, other):
+                union(asset, other)
+            elif shared and look >= need:
                 union(asset, other)
             elif look >= SAME_LOOK:
                 union(asset, other)
@@ -403,6 +475,16 @@ def _outing_shots(group: list[Asset], people: dict, looks: dict) -> list[Asset]:
             pairs += 1
             if _similar(asset, other, looks) >= JOIN_LOOK:
                 looks_ok += 1
+    linked = sum(
+        1 for asset in kept
+        if any(_ids(asset, people) & _ids(other, people) for other in kept if other is not asset)
+    )
+    numbered = sum(
+        1 for asset in kept
+        if any(_near_names(asset, other) for other in kept if other is not asset)
+    )
+    if linked >= max(3, len(kept) // 2) and numbered >= max(3, len(kept) // 2):
+        return kept
     coherent = (not pairs) or looks_ok / pairs >= 0.45
     if not coherent:
         return []
