@@ -12,3 +12,10 @@ end of `DESIGN.md`, and report which pages changed and which were left out and w
 
 Every interface text goes in `T("…")` with its English in `lang_en.py`;
 `python lang.py` must report nothing missing or unused.
+
+## Checks
+
+`python tests/run.py` runs every check of the interface without a window (add `en`
+for English, or part of a name to run some). Each one builds its own folder of
+drawn pictures; none reads the user's photos. Run them after any change, and add a
+check in `tests/` for what was changed.
