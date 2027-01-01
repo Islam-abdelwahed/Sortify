@@ -44,9 +44,10 @@ class ImportTab(QWidget):
         self.link_timer.timeout.connect(self.watch_link)
 
         outer = ui.page_layout(self)
-        outer.addWidget(ui.header(
+        self.head = ui.header(
             T("استيراد من التليفون"),
-            T("بينسخ الصور والفيديوهات من التليفون للكمبيوتر، على 3 خطوات. مفيش حاجة بتتمسح من التليفون إلا لو اخترت النقل بنفسك.")))
+            T("بينسخ الصور والفيديوهات من التليفون للكمبيوتر، على 3 خطوات. مفيش حاجة بتتمسح من التليفون إلا لو اخترت النقل بنفسك."))
+        outer.addWidget(self.head)
         self.steps = ui.Steps([T("التليفون"), T("أستورد إيه"), T("النتيجة")])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
@@ -270,6 +271,8 @@ class ImportTab(QWidget):
         self.step = step
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
+        for above in (self.head, self.steps):  # the result has the whole page
+            above.setVisible(step != len(self.PAGE_OF_STEP) - 1)
         self.status.setText("")
 
     def run_task(self, fn, on_done):
@@ -283,7 +286,8 @@ class ImportTab(QWidget):
     def set_busy(self, busy: bool):
         self.b_find.setEnabled(not busy)
         self.b_start.setEnabled(not busy)
-        self.steps.setVisible(not busy)  # while it works there is one thing to watch: the progress
+        # while it works there is one thing to watch: the progress; a result never shows the steps
+        self.steps.setVisible(not busy and getattr(self, "step", 0) != len(self.PAGE_OF_STEP) - 1)
         if busy:
             self.came_from = self.flow.currentIndex()
             self.flow.setCurrentIndex(2)

@@ -11,10 +11,10 @@ from lang import T
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QDoubleSpinBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QProgressBar,
     QPushButton, QScrollArea, QSplitter, QStackedWidget, QStyle,
     QVBoxLayout, QWidget,
@@ -25,7 +25,6 @@ from organizer import apply as fileops
 from organizer import clean, faces
 
 MAX_FLAT = 20000
-GROUPS_PER_PAGE = 60
 SHOT = Qt.ItemDataRole.UserRole
 
 CATEGORIES = [
@@ -43,29 +42,6 @@ def mb(n: int) -> str:
     return f"{n / 1048576:.1f} MB" if n >= 104858 else f"{n / 1024:.0f} KB"
 
 
-class Thumb(QLabel):
-    """A thumbnail that opens the real file when double-clicked."""
-
-    def __init__(self, shot: clean.Shot, side: int):
-        super().__init__()
-        self.path = shot.path
-        self.setFixedSize(side, side)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setToolTip(T("{0}\nدبل كليك لفتح الملف بالحجم الكامل، كليك يمين للنسخ والفتح").format(shot.path))
-        t = faces.thumb_path(shot.path)
-        if t.exists():
-            self.setPixmap(QPixmap(str(t)).scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio,
-                                                  Qt.TransformationMode.SmoothTransformation))
-        else:
-            self.setText(T("(مفيش معاينة)"))
-
-    def mouseDoubleClickEvent(self, _event):
-        ui.open_file(self.path)
-
-    def contextMenuEvent(self, event):
-        ui.file_menu(self, [self.path], self.path, event.globalPos(), allow_cut=False)
-
-
 class CleanTab(QWidget):
     def __init__(self, task_class):
         super().__init__()
@@ -77,15 +53,16 @@ class CleanTab(QWidget):
         self.suggested: dict[int, str] = {}
         self.choice: dict[int, bool] = {}  # the user's own ticks, kept across re-judging
         self.best_override: dict[int, int] = {}  # id(any shot of a group) -> id(best shot)
-        self.dupe_page = 0
         self.by_id: dict[int, clean.Shot] = {}
+        self.shown: dict[int, tuple] = {}  # id(shot) -> (section, note, group, group number) of what the grid holds
         self._filling = False
 
         outer = ui.page_layout(self)
-        outer.addWidget(ui.header(
+        self.head = ui.header(
             T("جرد وتنضيف"),
             T("بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. "
-            "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه.")))
+            "مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه."))
+        outer.addWidget(self.head)
         self.steps = ui.Steps([T("الفولدر"), T("أدوّر على إيه"), T("النتيجة")])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
@@ -235,33 +212,16 @@ class CleanTab(QWidget):
         split = QSplitter()
         self.cats = QListWidget()
         self.cats.currentRowChanged.connect(self.show_category)
-        self.pages = QStackedWidget()
-        # no "cut" here: these files are waiting for the review move decided on this page
-        self.flat = ui.PhotoGrid(path_of=self.flat_path, allow_cut=False)
-        self.flat.itemChanged.connect(self.flat_changed)
+        self.cats.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # a long name is cut short, not scrolled
+        # Every section is shown in the same grid as the rest of the program. What will stay
+        # says so under its picture; the right-click menu changes it. No cut here: these
+        # files are waiting for the review move decided on this page.
+        self.flat = ui.PhotoGrid(path_of=self.flat_path, extra=self.flat_menu, allow_cut=False)
         self.flat.files_removed.connect(self.drop_missing)
-        self.pages.addWidget(self.flat)
-        self.dupe_scroll = QScrollArea()
-        self.dupe_scroll.setWidgetResizable(True)
-        self.pages.addWidget(self.dupe_scroll)
         split.addWidget(self.cats)
-        split.addWidget(self.pages)
+        split.addWidget(self.flat)
         split.setStretchFactor(1, 1)
         ui.remember_split(split, "split_clean", [300, 850])
-
-        tools = QHBoxLayout()
-        sizer = ui.thumb_slider(self.flat, "thumb_clean", 170, 66)
-        sizer.slider.sliderReleased.connect(
-            lambda: self.pages.currentWidget() is self.dupe_scroll and self.fill_dupes())
-        self.sizer = sizer.slider
-        self.b_all = ui.kind(QPushButton(T("علّم كل القسم")), "quiet")
-        self.b_none = ui.kind(QPushButton(T("شيل العلامات")), "quiet")
-        self.b_all.clicked.connect(lambda: self.set_category(True))
-        self.b_none.clicked.connect(lambda: self.set_category(False))
-        tools.addWidget(self.b_all)
-        tools.addWidget(self.b_none)
-        tools.addStretch(1)
-        tools.addWidget(sizer)
 
         foot = QHBoxLayout()
         self.total = QLabel("")
@@ -272,13 +232,13 @@ class CleanTab(QWidget):
         foot.addWidget(self.b_move)
         foot.addSpacing(10)
         foot.addWidget(self.total, 1)
+        foot.addWidget(ui.thumb_slider(self.flat, "thumb_clean", 170, 66))
         step3 = QWidget()
         step3.setObjectName("plain")
         lay3 = QVBoxLayout(step3)
         lay3.setContentsMargins(0, 6, 0, 0)
         lay3.setSpacing(10)
         lay3.addWidget(split, 1)
-        lay3.addLayout(tools)
         lay3.addLayout(foot)
         self.flow.addWidget(step3)
 
@@ -297,6 +257,8 @@ class CleanTab(QWidget):
         self.step = step
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
+        for above in (self.head, self.steps):  # the result has the whole page
+            above.setVisible(step != len(self.PAGE_OF_STEP) - 1)
         if self.HINTS[step]:
             self.status.setText(self.HINTS[step])
         elif self.status.text() in self.HINTS:
@@ -338,10 +300,9 @@ class CleanTab(QWidget):
     def reset(self):
         self.shots, self.report = [], None
         self.analyzed = None
-        self.suggested, self.choice, self.best_override = {}, {}, {}
+        self.suggested, self.choice, self.best_override, self.shown = {}, {}, {}, {}
         self.cats.clear()
         self.flat.clear()
-        self.dupe_scroll.setWidget(QWidget())
         self.total.setText("")
         self.b_move.setEnabled(False)
 
@@ -362,11 +323,12 @@ class CleanTab(QWidget):
         self.task.start()
 
     def set_busy(self, busy: bool):
-        for w in (self.b_analyze, self.b_next, self.b_undo, self.folder, self.b_all, self.b_none):
+        for w in (self.b_analyze, self.b_next, self.b_undo, self.folder):
             w.setEnabled(not busy)
         self.b_move.setEnabled(not busy and bool(self.selected()))
         self.b_cancel.setVisible(busy)
-        self.steps.setVisible(not busy)  # while it works there is one thing to watch: the progress
+        # while it works there is one thing to watch: the progress; a result never shows the steps
+        self.steps.setVisible(not busy and getattr(self, "step", 0) != len(self.PAGE_OF_STEP) - 1)
         if busy:
             self.came_from = self.flow.currentIndex()
             self.flow.setCurrentIndex(2)
@@ -456,7 +418,7 @@ class CleanTab(QWidget):
         self.cats.setCurrentRow(keep_row)  # fills the right-hand side
         if self.flow.currentIndex() != 1:
             self.status.setText(
-                T("الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي عليه علامة هيتنقل لفولدر المراجعة لما تضغط الزرار. دبل كليك على أي صورة يفتحها بالحجم الكامل. مفيش حاجة اتنقلت لسه.").format(len(self.shots)))
+                T("الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي مكتوب تحته «هتفضل» مش هيتنقل، والباقي هيتنقل لفولدر المراجعة لما تضغط الزرار. كليك يمين على أي صورة عشان تغيّر. مفيش حاجة اتنقلت لسه.").format(len(self.shots)))
         self.update_total()
 
     # ----------------------------------------------------------- selection
@@ -498,7 +460,7 @@ class CleanTab(QWidget):
             return
         for s in self.shots_in(key):
             self.choice[id(s)] = on
-        self.show_category(self.cats.currentRow())
+        self.rewrite()
         self.update_total()
 
     def known_faces(self) -> dict:
@@ -519,46 +481,53 @@ class CleanTab(QWidget):
             self._faces_for = self.shots
         return self._faces
 
-    def groups_shown(self) -> list:
-        return self.report.bursts if self.current_key() == clean.BURSTS else self.report.dupes
-
     # ------------------------------------------------------------- display
     def show_category(self, row: int):
         if self._filling or self.report is None or row < 0:
             return
-        key = self.cats.item(row).data(SHOT)
-        if key in (clean.DUPES, clean.BURSTS):
-            self.dupe_page = 0
-            self.pages.setCurrentIndex(1)
-            self.fill_dupes()
-        else:
-            self.pages.setCurrentIndex(0)
-            self.fill_flat(key)
+        self.fill(self.cats.item(row).data(SHOT))
 
-    def describe(self, key: str, shot: clean.Shot, note: str = "") -> str:
-        if key == clean.BLURRY:
-            return T("{0}\nوضوح {1:.0f}").format(shot.path.name, shot.sharp)
-        if key == clean.SHORT:
-            return T("{0}\n{1:.1f} ثانية — {2}").format(shot.path.name, shot.duration, mb(shot.bytes))
-        return f"{shot.path.name}\n{note}"
-
-    def fill_flat(self, key: str):
+    def rows_of(self, key: str) -> list:
+        """(shot, note, group, group number) for every picture of a section, in the order shown.
+        A group of copies is shown together, the one that stays first."""
         rep = self.report
+        if key in (clean.DUPES, clean.BURSTS):
+            groups = rep.bursts if key == clean.BURSTS else rep.dupes
+            return [(s, "", g, n) for n, g in enumerate(groups, 1)
+                    for s in [g.best] + [x for x in g.shots if x is not g.best]]
         if key in (clean.DARK, clean.MISC):
-            rows = rep.dark if key == clean.DARK else rep.misc
+            return [(s, note, None, 0) for s, note in (rep.dark if key == clean.DARK else rep.misc)]
+        return [(s, "", None, 0) for s in (rep.blurry if key == clean.BLURRY else rep.short)]
+
+    def describe(self, key: str, shot: clean.Shot, note: str = "", group=None, number: int = 0) -> str:
+        """The words under a picture: what it is, and on the last line whether it stays."""
+        if group is not None:
+            text = T("مجموعة {0} · {1}\n{2}×{3} — {4}").format(number, shot.path.name, shot.width, shot.height, mb(shot.bytes))
+            if shot is group.best:
+                # the best of its group can still be going, when another section marked it
+                return text + "\n" + (T("★ الأفضل، بس هتتنقل (متعلّمة في قسم تاني)") if self.is_on(shot) else T("★ الأفضل — هتفضل"))
+        elif key == clean.BLURRY:
+            text = T("{0}\nوضوح {1:.0f}").format(shot.path.name, shot.sharp)
+        elif key == clean.SHORT:
+            text = T("{0}\n{1:.1f} ثانية — {2}").format(shot.path.name, shot.duration, mb(shot.bytes))
         else:
-            rows = [(s, "") for s in (rep.blurry if key == clean.BLURRY else rep.short)]
+            text = f"{shot.path.name}\n{note}"
+        return text if self.is_on(shot) else text + "\n" + T("هتفضل")
+
+    def fill(self, key: str):
+        rows = self.rows_of(key)
+        self.shown = {id(shot): (key, note, group, number) for shot, note, group, number in rows}
         self._filling = True
         self.flat.clear()
+        self.flat.hint = T("مفيش حاجة في القسم ده.")
         video_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay)
         file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
-        for shot, note in rows[:MAX_FLAT]:
+        for shot, note, group, number in rows[:MAX_FLAT]:
             icon = video_icon if shot.asset.kind == "video" else file_icon
-            item = QListWidgetItem(icon, self.describe(key, shot, note))
+            item = QListWidgetItem(icon, self.describe(key, shot, note, group, number))
             item.setData(SHOT, id(shot))
-            item.setToolTip(T("{0}\nعلامة الصح = هيتنقل لفولدر المراجعة. دبل كليك للفتح، كليك يمين للنسخ والفتح.").format(shot.path))
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked if self.is_on(shot) else Qt.CheckState.Unchecked)
+            why = T("\nالأفضل في المجموعة: {0}").format(group.why) if group is not None else ""
+            item.setToolTip(T("{0}{1}\nدبل كليك للفتح. كليك يمين عشان تسيبها أو تنقلها.").format(shot.path, why))
             if shot.bytes:
                 self.flat.add_photo(item, shot.path)  # its picture is read when it comes on screen
             else:
@@ -571,110 +540,47 @@ class CleanTab(QWidget):
         shot = self.by_id.get(item.data(SHOT))
         return shot.path if shot is not None else None
 
-    def flat_changed(self, item: QListWidgetItem):
-        shot = self.by_id.get(item.data(SHOT))
-        if self._filling or shot is None:
-            return
-        self.choice[id(shot)] = item.checkState() == Qt.CheckState.Checked
+    def rewrite(self):
+        """Say again under each picture whether it stays, after that was changed."""
+        for i in range(self.flat.count()):
+            item = self.flat.item(i)
+            shot = self.by_id.get(item.data(SHOT))
+            if shot is not None and id(shot) in self.shown:
+                key, note, group, number = self.shown[id(shot)]
+                item.setText(self.describe(key, shot, note, group, number))
+
+    def mark(self, shots: list, on: bool):
+        for s in shots:
+            self.choice[id(s)] = on
+        self.rewrite()
         self.update_total()
 
-    def fill_dupes(self):
-        groups = self.groups_shown()
-        pages = max(1, -(-len(groups) // GROUPS_PER_PAGE))
-        self.dupe_page = min(self.dupe_page, pages - 1)
-        start = self.dupe_page * GROUPS_PER_PAGE
-        host = QWidget()
-        host.setLayoutDirection(Qt.LayoutDirection.RightToLeft if lang.RTL else Qt.LayoutDirection.LeftToRight)
-        col = QVBoxLayout(host)
-        if not groups:
-            col.addWidget(QLabel(T("مفيش مجموعات بالإعداد الحالي.")))
-        for n, group in enumerate(groups[start:start + GROUPS_PER_PAGE], start + 1):
-            col.addWidget(self.group_box(n, group))
-        if pages > 1:
-            nav = QHBoxLayout()
-            prev = QPushButton(T("السابق"))
-            nxt = QPushButton(T("التالي"))
-            prev.setEnabled(self.dupe_page > 0)
-            nxt.setEnabled(self.dupe_page < pages - 1)
-            prev.clicked.connect(lambda: self.turn_page(-1))
-            nxt.clicked.connect(lambda: self.turn_page(1))
-            nav.addStretch(1)
-            nav.addWidget(prev)
-            nav.addWidget(QLabel(T("صفحة {0} من {1}").format(self.dupe_page + 1, pages)))
-            nav.addWidget(nxt)
-            nav.addStretch(1)
-            col.addLayout(nav)
-        col.addStretch(1)
-        self.dupe_scroll.setWidget(host)
-
-    def turn_page(self, step: int):
-        self.dupe_page += step
-        self.fill_dupes()
-
-    def group_box(self, number: int, group: clean.DupeGroup) -> QFrame:
-        box = QFrame()
-        box.setObjectName("dupeGroup")
-        lay = QVBoxLayout(box)
-        lay.setContentsMargins(6, 10, 6, 16)
-        kind = (T("لقطات ورا بعض لنفس المشهد") if group.takes else
-                T("متطابقة تمامًا (نفس الملف)") if group.exact else T("نفس الصورة بجودة أو مقاس مختلف"))
-        count = T("{0} لقطات").format(len(group.shots)) if group.takes else T("{0} نسخ").format(len(group.shots))
-        head = QLabel(T("<b>مجموعة {0}</b> — {1} — {2}<br>الأفضل: {3}").format(number, count, kind, group.why))
-        head.setWordWrap(True)
-        lay.addWidget(head)
-        strip = QHBoxLayout()
-        strip.setDirection(QHBoxLayout.Direction.LeftToRight)
-        for shot in group.shots:
-            strip.addWidget(self.copy_card(group, shot))
-        strip.addStretch(1)
-        lay.addLayout(strip)
-        return box
-
-    def copy_card(self, group: clean.DupeGroup, shot: clean.Shot) -> QFrame:
-        is_best = shot is group.best
-        card = QFrame()
-        card.setObjectName("copy")
-        card.setProperty("best", "true" if is_best else "false")
-        side = max(150, self.sizer.value() + 40)
-        card.setFixedWidth(side + 24)
-        lay = QVBoxLayout(card)
-        thumb = Thumb(shot, side)
-        lay.addWidget(thumb)
-        try:
-            where = shot.path.parent.relative_to(self.root).as_posix()
-        except (ValueError, TypeError):
-            where = str(shot.path.parent)
-        sharp = f"{shot.sharp:.0f}" if shot.sharp is not None else "—"
-        dated = T("أيوه") if shot.asset.primary.date_source == "exif" else T("لا")
-        info = QLabel(T("{0}\n{1}×{2} — {3}\nوضوح {4} — تاريخ كاميرا: {5}\n📁 {6}").format(shot.path.name, shot.width, shot.height, mb(shot.bytes), sharp, dated, where if where != '.' else T('(الفولدر نفسه)')))
-        info.setWordWrap(True)
-        info.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        lay.addWidget(info)
-        if is_best:
-            tag = QLabel(T("★ الأفضل — هتفضل"))
-            tag.setObjectName("bestTag")
-            lay.addWidget(tag)
-        else:
-            tick = QCheckBox(T("انقلها للمراجعة"))
-            tick.setChecked(self.is_on(shot))
-            tick.toggled.connect(lambda on, s=shot: self.card_toggled(s, on))
-            lay.addWidget(tick)
-            keep = QPushButton(T("خلي دي هي اللي تفضل"))
-            keep.clicked.connect(lambda _=False, g=group, s=shot: self.make_best(g, s))
-            lay.addWidget(keep)
-        return card
-
-    def card_toggled(self, shot: clean.Shot, on: bool):
-        self.choice[id(shot)] = on
-        self.update_total()
+    def flat_menu(self, menu, item) -> dict:
+        """This page's entries in the photo menu: what stays and what goes to review."""
+        picked = [self.by_id.get(i.data(SHOT)) for i in self.flat.selectedItems()]
+        group_of = lambda s: self.shown.get(id(s), (None, "", None, 0))[2]
+        can = [s for s in picked if s is not None]
+        own = {}
+        if any(self.is_on(s) for s in can):
+            own[menu.addAction(T("سيبها، ما تتنقلش"))] = lambda: self.mark(can, False)
+        if any(not self.is_on(s) for s in can):
+            own[menu.addAction(T("انقلها للمراجعة"))] = lambda: self.mark(can, True)
+        if len(can) == 1 and len(picked) == 1 and group_of(can[0]) is not None and can[0] is not group_of(can[0]).best:
+            own[menu.addAction(T("خلي دي هي اللي تفضل"))] = lambda: self.make_best(group_of(can[0]), can[0])
+        if self.current_key():
+            menu.addSeparator()
+            own[menu.addAction(T("علّم كل القسم"))] = lambda: self.set_category(True)
+            own[menu.addAction(T("شيل العلامات"))] = lambda: self.set_category(False)
+            menu.addSeparator()
+        return own
 
     def make_best(self, group: clean.DupeGroup, shot: clean.Shot):
         for s in group.shots:
             self.best_override[id(s)] = id(shot)
             self.choice[id(s)] = s is not shot
-        bar = self.dupe_scroll.verticalScrollBar().value()
+        at = self.flat.verticalScrollBar().value()
         self.rejudge()
-        self.dupe_scroll.verticalScrollBar().setValue(bar)
+        QTimer.singleShot(60, lambda: self.flat.verticalScrollBar().setValue(at))  # the grid is laid out in steps
 
     # ---------------------------------------------------------------- move
     def move_selected(self):

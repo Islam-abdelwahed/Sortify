@@ -560,14 +560,6 @@ EN = {
         "It only checks and suggests. No file is moved in this step.",
     "أول مرة على فولدر جديد بتاخد وقت. بعدها النتيجة بتتحفظ وأي تغيير في الأسئلة بيبقى فوري.":
         "The first time on a new folder takes a while. After that the result is kept and any change to the questions is instant.",
-    "لقطات ورا بعض لنفس المشهد":
-        "Shots in a row of the same scene",
-    "أيوه":
-        "Yes",
-    "لا":
-        "No",
-    "(مفيش معاينة)":
-        "(no preview)",
     "جرد وتنضيف":
         "Review and clean up",
     "بيطلّع المكرر والمهزوز والفيديوهات القصيرة وأي عبث، على 3 خطوات. مفيش حاجة بتتمسح: اللي تعلّم عليه بيتنقل لفولدر مراجعة وتقدر ترجّعه.":
@@ -620,14 +612,6 @@ EN = {
         "Clear the ticks",
     "انقل المعلَّم لفولدر المراجعة":
         "Move the ticked to the review folder",
-    "السابق":
-        "Previous",
-    "التالي":
-        "Next",
-    "متطابقة تمامًا (نفس الملف)":
-        "Exactly the same (the same file)",
-    "نفس الصورة بجودة أو مقاس مختلف":
-        "The same photo in another quality or size",
     "★ الأفضل — هتفضل":
         "★ The best — it stays",
     "انقلها للمراجعة":
@@ -636,8 +620,6 @@ EN = {
         "Make this the one that stays",
     "مفيش عملية نقل سابقة متسجلة في الفولدر ده عشان أتراجع عنها.":
         "There is no earlier move recorded in this folder to undo.",
-    "{0}\nدبل كليك لفتح الملف بالحجم الكامل، كليك يمين للنسخ والفتح":
-        "{0}\nDouble-click to open the file at full size, right-click to copy and open",
     "اختار الفولدر اللي عايز تجرده. مفيش حاجة هتتنقل قبل ما تراجع النتيجة بنفسك.":
         "Choose the folder you want to go through. Nothing is moved before you review the result yourself.",
     "الفولدر وكل اللي جواه":
@@ -680,36 +662,18 @@ EN = {
         "{0}\nsharpness {1:.0f}",
     "{0}\n{1:.1f} ثانية — {2}":
         "{0}\n{1:.1f} seconds — {2}",
-    "مفيش مجموعات بالإعداد الحالي.":
-        "No groups with the current setting.",
-    "{0} لقطات":
-        "{0} shots",
-    "{0} نسخ":
-        "{0} copies",
-    "<b>مجموعة {0}</b> — {1} — {2}<br>الأفضل: {3}":
-        "<b>Group {0}</b> — {1} — {2}<br>Best: {3}",
-    "{0}\n{1}×{2} — {3}\nوضوح {4} — تاريخ كاميرا: {5}\n📁 {6}":
-        "{0}\n{1}×{2} — {3}\nsharpness {4} — camera date: {5}\n📁 {6}",
-    "(الفولدر نفسه)":
-        "(the folder itself)",
     "هيتنقل {0} ملف ({1}) إلى:\n{2}\n\nمفيش حاجة بتتمسح. راجع الفولدر ده براحتك وامسحه بنفسك لما تتأكد، أو اضغط تراجع يرجّع كل حاجة مكانها. نكمل؟":
         "{0} files ({1}) will be moved to:\n{2}\n\nNothing is deleted. Review that folder at your ease and delete it yourself when you are sure, or press undo to put everything back. Go on?",
     "هيرجع كل اللي اتنقل في العملية:\n{0}\nنكمل؟":
         "Everything moved in this operation will go back:\n{0}\nGo on?",
     "الفولدر ده مفيش فيه صور ولا فيديوهات":
         "This folder has no photos or videos",
-    "الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي عليه علامة هيتنقل لفولدر المراجعة لما تضغط الزرار. دبل كليك على أي صورة يفتحها بالحجم الكامل. مفيش حاجة اتنقلت لسه.":
-        "Review done: {0} photos/videos were checked. Go through each section; what is ticked is moved to the review folder when you press the button. Double-click any photo to open it at full size. Nothing has been moved yet.",
-    "{0}\nعلامة الصح = هيتنقل لفولدر المراجعة. دبل كليك للفتح، كليك يمين للنسخ والفتح.":
-        "{0}\nA tick = it is moved to the review folder. Double-click to open, right-click to copy and open.",
     "تم النقل إلى {0}. راجع الفولدر ده وامسحه بنفسك لما تتأكد. سجل العملية: {1}":
         "Moved to {0}. Review that folder and delete it yourself when you are sure. Record of the operation: {1}",
     ". لو الصور جوه فولدرات فرعية اختار «الفولدر وكل اللي جواه» في الخطوة الجاية.":
         ". If the photos are inside subfolders, choose “The folder and everything in it” in the next step.",
     "… +{0} (انقل دول الأول وبعدين اعمل جرد تاني)":
         "… +{0} (move these first, then review again)",
-    "صفحة {0} من {1}":
-        "Page {0} of {1}",
     "الوشوش اللي في الفولدر هتظهر هنا":
         "The faces in the folder will appear here",
     "اختار وش، أو اكتب حاجة بتدوّر عليها":
@@ -1556,6 +1520,22 @@ EN = {
         "Copy: the photos stay on the phone",
     "نقل: تتمسح من التليفون بعد ما تتنسخ":
         "Move: they are deleted from the phone once copied",
+    "مفيش حاجة في القسم ده.":
+        "Nothing in this section.",
+    "هتفضل":
+        "Stays",
+    "مجموعة {0} · {1}\n{2}×{3} — {4}":
+        "Group {0} · {1}\n{2}×{3} — {4}",
+    "سيبها، ما تتنقلش":
+        "Leave it, do not move it",
+    "الجرد خلص: {0} صورة/فيديو اتفحصوا. راجع كل قسم؛ اللي مكتوب تحته «هتفضل» مش هيتنقل، والباقي هيتنقل لفولدر المراجعة لما تضغط الزرار. كليك يمين على أي صورة عشان تغيّر. مفيش حاجة اتنقلت لسه.":
+        "The stock-take is done: {0} photos and videos were checked. Go through each section: what says Stays under it will not be moved, and the rest goes to the review folder when you press the button. Right-click any picture to change that. Nothing has been moved yet.",
+    "\nالأفضل في المجموعة: {0}":
+        "\nThe best of the group: {0}",
+    "{0}{1}\nدبل كليك للفتح. كليك يمين عشان تسيبها أو تنقلها.":
+        "{0}{1}\nDouble-click to open. Right-click to leave it or move it.",
+    "★ الأفضل، بس هتتنقل (متعلّمة في قسم تاني)":
+        "★ Best, but it will move (marked in another section)",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

@@ -35,9 +35,10 @@ class BackupTab(QWidget):
         self.compared: tuple[str, Path | None, Path] | None = None
 
         outer = ui.page_layout(self)
-        outer.addWidget(ui.header(
+        self.head = ui.header(
             T("فحص النسخة الاحتياطية"),
-            T("قبل ما تمسح صور من مكان، اتأكد إن كل ملف فيها موجود في النسخة. الفحص ما بيغيّرش أي حاجة.")))
+            T("قبل ما تمسح صور من مكان، اتأكد إن كل ملف فيها موجود في النسخة. الفحص ما بيغيّرش أي حاجة."))
+        outer.addWidget(self.head)
         self.steps = ui.Steps([T("أقارن إيه"), T("النتيجة")])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
@@ -144,6 +145,8 @@ class BackupTab(QWidget):
         self.step = step
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
+        for above in (self.head, self.steps):  # the result has the whole page
+            above.setVisible(step != len(self.PAGE_OF_STEP) - 1)
         self.status.setText("")
 
     def pick(self, edit: QLineEdit):
@@ -165,7 +168,8 @@ class BackupTab(QWidget):
 
     def set_busy(self, busy: bool):
         self.b_go.setEnabled(not busy)
-        self.steps.setVisible(not busy)  # while it works there is one thing to watch: the progress
+        # while it works there is one thing to watch: the progress; a result never shows the steps
+        self.steps.setVisible(not busy and getattr(self, "step", 0) != len(self.PAGE_OF_STEP) - 1)
         if busy:
             self.came_from = self.flow.currentIndex()
             self.bar.setRange(0, 0)
