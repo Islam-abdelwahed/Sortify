@@ -74,6 +74,9 @@ class Options:
     already_there: frozenset = frozenset()  # primary paths of shots the library already holds
     rejected_events: frozenset = frozenset()  # Event.key of sessions the user turned down
     event_names: dict = field(default_factory=dict)  # Event.key -> name typed by the user
+    # second look after the time rules: shots of the same people that look like one outing are
+    # gathered too, even with no capture date (see smart.py)
+    smart_events: bool = False
 
 
 @dataclass
@@ -98,9 +101,13 @@ class Event:
     accepted: bool
     folder: str = ""  # folder name under "<year>/1 - Events"
     place: str = ""  # city most of its located shots were taken in
+    reliable: bool = True  # False when no shot has a capture date: the folder is named, not dated
 
 
-def find_events(assets: list[Asset], opts: Options) -> list[Event]:
+RELIABLE_DATES = ("exif", "video", "name")  # a file time is only when the file was copied
+
+
+def find_events(assets: list[Asset], opts: Options, faces: dict | None = None) -> list[Event]:
     """Candidate events, oldest first. Ones the user turned down come back
     with accepted=False so they can still be shown and switched on again."""
     if not opts.use_events:
@@ -127,23 +134,39 @@ def find_events(assets: list[Asset], opts: Options) -> list[Event]:
             key = s[0].taken.isoformat(timespec="seconds")
             events.append(Event(key, logical_day(s[0], opts), s, key not in opts.rejected_events))
 
+    if opts.smart_events:
+        from .smart import refine_events
+
+        events = refine_events(assets, opts, faces or {}, events)
+        for e in events:
+            e.reliable = any(a.taken and a.primary.date_source in RELIABLE_DATES for a in e.assets)
+
     per_day: dict[date, int] = defaultdict(int)
     for e in events:
-        per_day[e.day] += e.accepted
+        if e.reliable:
+            per_day[e.day] += e.accepted
+    undated = sum(1 for e in events if not e.reliable)
+    nth = 0
     for e in events:
-        name = e.day.isoformat()
         label = _clean_name(opts.event_names.get(e.key, ""))
         if opts.name_places:
             points = [a.gps for a in e.assets if a.gps]
             e.place = _clean_name(place_of(points) or "") if len(points) >= 3 else ""
+        if e.reliable:
+            name = e.day.isoformat()
+        else:  # nothing in it says when it was: a name, not a made-up date
+            nth += 1
+            people_here = any(count_people((faces or {}).get(a.primary.path)) > 0 for a in e.assets)
+            name = ("Undated outing" if people_here else "Similar photos") + (f" {nth}" if undated > 1 else "")
         if label:
             name += f" {label}"
         else:
             if e.place:
                 name += f" {e.place}"
-            if per_day[e.day] > 1 or not e.accepted:
+            start = e.assets[0].taken
+            if e.reliable and start and (per_day[e.day] > 1 or not e.accepted):
                 # two outings on one day: tell them apart by start time
-                name += f" {e.assets[0].taken:%H-%M}"
+                name += f" {start:%H-%M}"
         e.folder = f"{name} ({len(e.assets)})"
     return events
 
@@ -163,9 +186,17 @@ def _clean_name(text: str) -> str:
 
 
 def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Options,
-               scenes: dict[Path, dict | None] | None = None) -> list[Item]:
+               scenes: dict[Path, dict | None] | None = None, events: list[Event] | None = None) -> list[Item]:
+    """*events*: the result of find_events for the same inputs, when the caller already has it."""
     scenes = scenes or {}
-    events = {id(a): e.folder for e in find_events(assets, opts) if e.accepted for a in e.assets}
+    if events is None:
+        events = find_events(assets, opts, faces)
+    events = {id(a): e for e in events if e.accepted for a in e.assets}
+    counts = {}
+    if opts.smart_events and opts.split_people:
+        from .smart import people_counts
+
+        counts = people_counts(assets, faces)
 
     me = None
     if opts.split_me and opts.split_people:
@@ -186,14 +217,18 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
         is_media = a.kind in ("image", "video")
         people = -1
         if is_media and not a.primary.is_screenshot and a.primary.path in faces:
-            people = count_people(faces[a.primary.path])
+            # with smart grouping, a shot whose face was missed borrows the count of shots that look like it
+            people = counts.get(a.primary.path, count_people(faces[a.primary.path]))
 
         if not is_media:
             sub = OTHER
         elif a.primary.is_screenshot:
             sub = SCREENSHOTS
         elif id(a) in events:
-            sub = f"{EVENTS}/{events[id(a)]}"
+            outing = events[id(a)]
+            # the whole outing sits under one year, also a shot with no date of its own that joined it
+            year = str(outing.day.year) if outing.reliable else UNKNOWN_YEAR
+            sub = f"{EVENTS}/{outing.folder}"
         elif opts.split_received and a.primary.source == "received":
             sub = RECEIVED
         elif opts.split_selfies and a.kind == "image" and a.primary.selfie and a.primary.source == "camera":

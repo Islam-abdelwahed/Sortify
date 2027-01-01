@@ -27,7 +27,8 @@ from backup_tab import BackupTab
 from import_tab import ImportTab
 from organizer import apply as fileops
 from organizer import faces, library, people, scene, vision
-from organizer.plan import EVENTS, Options, build_plan, find_events, summarize
+from organizer.decide import decide
+from organizer.plan import EVENTS, UNKNOWN_YEAR, Options, build_plan, find_events, summarize
 from organizer.scan import scan
 
 MAX_THUMBS = 600
@@ -224,6 +225,18 @@ class MainWindow(QMainWindow):
             extra=ui.sub("الخروجة هي:", self.event_min, "صورة أو أكتر، على مدى", self.event_span,
                          "دقيقة أو أكتر، ومفيش بين صورة واللي بعدها أكتر من", self.event_gap, "دقيقة"),
             extra_for=("on",))
+        self.q_decide = ui.Choice(
+            "مين يختار الإعدادات",
+            [("me", "أنا أختار"), ("auto", "البرنامج يختار")],
+            {"me": "إنت اللي بتجاوب على الأسئلة اللي تحت.",
+             "auto": "بعد التحليل البرنامج هيجاوب على الأسئلة اللي تحت من اللي لقاه في الفولدر (عدد الصور، التواريخ، "
+                     "الوشوش، الأماكن)، وهيقولك اختار إيه. تقدر ترجع لـ«أنا أختار» وتغيّر أي حاجة."})
+        self.q_smart = ui.Choice(
+            "تجميع الخروجة",
+            [("off", "بالوقت بس"), ("on", "بالوقت والشبه")],
+            {"off": "الخروجة هي الصور اللي اتصورت ورا بعض في نفس الوقت.",
+             "on": "بعد تجميع الوقت، البرنامج بيدوّر في الباقي على صور لنفس الناس وشبه بعض ويلمّها في خروجة، حتى لو "
+                   "تاريخ التصوير مش موجود (صور واتساب والباك أب). أبطأ شوية في الفولدرات الكبيرة."})
         self.q_place = ui.Choice(
             "اسم فولدر الخروجة",
             [("on", "التاريخ والمكان"), ("off", "التاريخ بس")],
@@ -286,7 +299,13 @@ class MainWindow(QMainWindow):
             [("move", "نقل"), ("copy", "نسخ")],
             {"move": "الملفات هتتنقل من فولدر الصور لفولدر الناتج. الفولدر الأصلي هيفضى، وتقدر تتراجع.",
              "copy": "الملفات هتتنسخ. الفولدر الأصلي يفضل زي ما هو، وهتحتاج مساحة قد حجم الصور."})
-        self.choices = (self.q_library, self.q_events, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
+        # the questions the program can answer by itself: name in organizer.decide -> question
+        self.auto_choices = {
+            "events": self.q_events, "smart": self.q_smart, "place": self.q_place, "received": self.q_received,
+            "selfies": self.q_selfies, "people": self.q_people, "me": self.q_me, "nature": self.q_nature,
+            "buildings": self.q_buildings, "videos": self.q_videos, "dates": self.q_dates}
+        self.auto_note = ""  # what the program chose, once it has
+        self.choices = (self.q_decide, self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
                         self.q_videos, self.q_dates, self.q_mode)
         for q in self.choices:
             q.changed.connect(self.settings_changed)
@@ -487,8 +506,17 @@ class MainWindow(QMainWindow):
         """Keep answers that depend on each other honest, then re-plan."""
         people_on = self.q_people.value() == "on"
         events_on = self.q_events.value() == "on"
-        self.q_place.setEnabled(events_on)
-        self.q_place.refresh(None if events_on else "مش مستخدم: مفيش فولدرات خروجات أصلًا (السؤال اللي فوق).")
+        auto = self.q_decide.value() == "auto"
+        for q in self.auto_choices.values():
+            q.setEnabled(not auto)
+            q.refresh("البرنامج هيختار بعد التحليل." if auto and not self.auto_note else None)
+        if auto:
+            self.replan()
+            return
+        self.auto_note = ""
+        for q in (self.q_place, self.q_smart):
+            q.setEnabled(events_on)
+            q.refresh(None if events_on else "مش مستخدم: مفيش فولدرات خروجات أصلًا (السؤال اللي فوق).")
         self.q_me.setEnabled(people_on)
         self.q_me.refresh(None if people_on else "مش مستخدم: صور الناس مش بتتقسم أصلًا (السؤال اللي فوق).")
         if self.q_nature.value() == "off" and self.q_buildings.value() == "nature":
@@ -616,6 +644,7 @@ class MainWindow(QMainWindow):
             rejected_events=frozenset(self.rejected),
             event_names=dict(self.event_names),
             use_events=self.q_events.value() == "on",
+            smart_events=self.q_smart.value() == "on",
             split_people=self.q_people.value() == "on",
             library=self.library if self.library_root() is not None and self.analyzed_lib == self.library_root() else None,
             already_there=self.already if self.library_root() is not None and self.analyzed_lib == self.library_root() else frozenset(),
@@ -679,7 +708,10 @@ class MainWindow(QMainWindow):
             return
         src = Path(self.src.text().strip().strip('"'))
         lib_root = self.library_root()
-        want_scene = self.q_nature.value() == "on" or self.q_buildings.value() == "own"
+        auto = self.q_decide.value() == "auto"
+        # when the program chooses, it looks at scenery only if the model is already here: no download question
+        want_scene = vision.ready("images") if auto else \
+            self.q_nature.value() == "on" or self.q_buildings.value() == "own"
         if want_scene and not vision.ready("images"):
             answer = self.ask_for_model()
             if answer is None:
@@ -737,17 +769,38 @@ class MainWindow(QMainWindow):
             if self.analyzed_src != self.src.text().strip():
                 self.places.clear()
             self.analyzed_src = self.src.text().strip()
+            if auto:
+                self.choose_settings()
             self.replan()
             self.go(2)
+            if auto and self.auto_note:
+                self.status.setText(self.auto_note)
 
         self.run_task(work, finished)
+
+    def choose_settings(self):
+        """"The program chooses": answer the questions from what the analysis found, and show the answers."""
+        spins = {"event_min": self.event_min, "event_span": self.event_span, "event_gap": self.event_gap,
+                 "nature_min": self.nature_min}
+        result = decide(self.assets, self.face_data, self.scene_data, dict.fromkeys(self.auto_choices, "auto"),
+                        {k: sp.value() for k, sp in spins.items()}, vision.ready("images"), self.library is not None)
+        for widget in (*self.auto_choices.values(), *spins.values()):
+            widget.blockSignals(True)
+        for key, q in self.auto_choices.items():
+            q.seg.set(result["choices"][key])
+            q.refresh()
+        for key, sp in spins.items():
+            sp.setValue(result["numbers"][key])
+        for widget in (*self.auto_choices.values(), *spins.values()):
+            widget.blockSignals(False)
+        self.auto_note = result["note"]
 
     def replan(self):
         if self.assets is None:
             return
         opts = self.options()
-        self.items = build_plan(self.assets, self.face_data, opts, self.scene_data)
-        self.events = find_events(self.assets, opts)
+        self.events = find_events(self.assets, opts, self.face_data)
+        self.items = build_plan(self.assets, self.face_data, opts, self.scene_data, self.events)
         summary = summarize(self.items)
         self._building = True
         self.tree.clear()
@@ -770,7 +823,7 @@ class MainWindow(QMainWindow):
         # (greyed) so they can be switched back on.
         grey = QBrush(QColor(140, 140, 140))
         for ev in self.events:
-            year = str(ev.day.year)
+            year = str(ev.day.year) if ev.reliable else UNKNOWN_YEAR
             group_path = f"{year}/{EVENTS}"
             if ev.accepted:
                 node = nodes.get(f"{group_path}/{ev.folder}")

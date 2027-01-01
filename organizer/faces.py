@@ -144,14 +144,17 @@ def _video_frame(path: Path) -> Image.Image | None:
         cap.release()
 
 
-def count_people(faces: list[list[float]] | None) -> int:
-    if not faces:
-        return 0
-    good = [f[0] for f in faces if f[1] >= SCORE_MIN and f[0] >= MIN_FACE_FRAC]
+def counted_rows(faces: list[list] | None) -> list[list]:
+    """The faces that count as people in the photo (clear, and not tiny next to the main one)."""
+    good = [f for f in faces or [] if f[1] >= SCORE_MIN and f[0] >= MIN_FACE_FRAC]
     if not good:
-        return 0
-    biggest = max(good)
-    return sum(1 for hgt in good if hgt >= biggest * MIN_REL_TO_LARGEST)
+        return []
+    biggest = max(f[0] for f in good)
+    return [f for f in good if f[0] >= biggest * MIN_REL_TO_LARGEST]
+
+
+def count_people(faces: list[list[float]] | None) -> int:
+    return len(counted_rows(faces))
 
 
 # ------------------------------------------------------------ who is "me"

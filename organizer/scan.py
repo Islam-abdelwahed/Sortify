@@ -239,6 +239,34 @@ _NAME_DATES = [
 _NAME_STAMP = re.compile(r"(?<!\d)(1[2-9]\d{8})(\d{3})?(?!\d)")  # seconds (or milliseconds) since 1970
 
 
+_SEQ_TAIL = re.compile(r"(\d+)$")
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_APP_ID_NAME = re.compile(r"^(snapchat|snap|instagram|fb_img|received)[-_]", re.I)
+
+
+def ascii_name(name: str) -> str:
+    """Arabic and Persian digits become the usual digits."""
+    return name.translate(_ARABIC_DIGITS)
+
+
+def name_sequence(path: Path) -> tuple[str, int] | None:
+    """The running number in a camera, WhatsApp or backup name, with its prefix."""
+    stem = ascii_name(path.stem)
+    if _APP_ID_NAME.match(stem):
+        return None  # Snapchat and similar names are media ids, not a shooting counter
+    if stem.isdigit():
+        return "", int(stem)
+    match = _SEQ_TAIL.search(stem)
+    if not match:
+        return None
+    return stem[:match.start()].upper(), int(match.group(1))
+
+
+def natural_name(name: str) -> list:
+    """Sort key that puts 2 before 10, so names stay in shooting order."""
+    return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", ascii_name(name))]
+
+
 def name_date(path: Path) -> datetime | None:
     """A date written in the file's name, or None. Midday when the name has no time."""
     stem = path.stem
