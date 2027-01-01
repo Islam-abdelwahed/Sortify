@@ -234,6 +234,7 @@ class CleanTab(QWidget):
         # no "cut" here: these files are waiting for the review move decided on this page
         self.flat = ui.PhotoGrid(path_of=self.flat_path, allow_cut=False)
         self.flat.itemChanged.connect(self.flat_changed)
+        self.flat.files_removed.connect(self.drop_missing)
         self.pages.addWidget(self.flat)
         self.dupe_scroll = QScrollArea()
         self.dupe_scroll.setWidgetResizable(True)
@@ -394,6 +395,16 @@ class CleanTab(QWidget):
             self.go(2)
 
         self.run_task(work, finished)
+
+    def drop_missing(self):
+        """Photos were deleted from this page: they leave the stock-take too."""
+        self.shots = [s for s in self.shots if s.path.exists()]
+        if self.shots:
+            self.rejudge()
+        else:
+            self.report = None
+            self.cats.clear()
+            self.flat.clear()
 
     def rejudge(self):
         if not self.shots:

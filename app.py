@@ -5,6 +5,7 @@ folders and thumbnails -> Apply -> Undo if you do not like the result.
 """
 from __future__ import annotations
 
+import re
 import sys
 import traceback
 from pathlib import Path
@@ -23,6 +24,7 @@ from clean_tab import CleanTab
 from people_tab import PeopleTab
 from search_tab import SearchTab
 from settings_tab import SettingsTab
+from trash_page import TrashPage, ask_delete
 from backup_tab import BackupTab
 from import_tab import ImportTab
 from organizer import apply as fileops
@@ -89,8 +91,9 @@ class MainWindow(QMainWindow):
         self.backup_tab = BackupTab(Task)
         self.settings_tab = SettingsTab(Task)
         self.settings_tab.theme_wanted.connect(self.set_theme)
+        ui.delete_handler = ask_delete
         for page in (root, self.clean_tab, self.people_tab, self.search_tab, self.import_tab, self.backup_tab,
-                     self.settings_tab):
+                     TrashPage(), self.settings_tab):
             self.pages.addWidget(page)
 
         # ---- sidebar: navigation on top, "who am I" at the bottom
@@ -115,7 +118,8 @@ class MainWindow(QMainWindow):
         for glyph, title in ((ui.ICON_SORT, "ترتيب وتقسيم"), (ui.ICON_CLEAN, "جرد وتنضيف"),
                              (ui.ICON_PEOPLE, "بحث بالأشخاص"), (ui.ICON_SEARCH, "بحث بالكلام"),
                              (ui.ICON_PHONE, "استيراد من التليفون"),
-                             (ui.ICON_BACKUP, "فحص النسخة الاحتياطية"), (ui.ICON_SETTINGS, "الإعدادات")):
+                             (ui.ICON_BACKUP, "فحص النسخة الاحتياطية"), (ui.ICON_TRASH, "المحذوفات"),
+                             (ui.ICON_SETTINGS, "الإعدادات")):
             self.nav.addItem(QListWidgetItem(ui.glyph_icon(glyph), "  " + title))
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.nav.setCurrentRow(0)
@@ -380,6 +384,7 @@ class MainWindow(QMainWindow):
         self.tree.customContextMenuRequested.connect(self.tree_menu)
         # no "cut" here: these files are waiting to be sorted by the plan on screen
         self.thumbs = ui.PhotoGrid(extra=self.thumb_menu, allow_cut=False)
+        self.thumbs.files_removed.connect(self.files_deleted)
         self.thumbs.setUniformItemSizes(True)
         self.tree.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.split.addWidget(self.tree)
@@ -777,6 +782,22 @@ class MainWindow(QMainWindow):
                 self.status.setText(self.auto_note)
 
         self.run_task(work, finished)
+
+    def files_deleted(self):
+        """Photos were deleted from the result: they leave the plan too."""
+        node = self.tree.currentItem()
+        shown = node.data(0, Qt.ItemDataRole.UserRole) if node else None
+        self.assets = [a for a in self.assets or [] if a.primary.path.exists()]
+        self.replan()
+        if not shown:
+            return
+        # the plan was rebuilt: open the same folder again. An outing's name ends in its count, which just changed.
+        same = re.sub(r" \(\d+\)$", "", shown)
+        nodes = self.tree.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive)
+        for node in nodes:
+            if re.sub(r" \(\d+\)$", "", node.data(0, Qt.ItemDataRole.UserRole) or "") == same:
+                self.tree.setCurrentItem(node)
+                break
 
     def choose_settings(self):
         """"The program chooses": answer the questions from what the analysis found, and show the answers."""

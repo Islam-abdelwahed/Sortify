@@ -94,6 +94,7 @@ class PeopleTab(QWidget):
         self.faces_list.customContextMenuRequested.connect(self.face_menu)
         self.faces_list.itemDoubleClicked.connect(lambda it: self.ask_name(self.persons[it.data(INDEX)]))
         self.photos = ui.PhotoGrid()
+        self.photos.files_removed.connect(self.drop_missing)
         self.photos.hint = "اختار وش عشان تشوف صوره"
         self.photos.setIconSize(QSize(170, 170))
         self.photos.setGridSize(QSize(190, 206))
@@ -345,3 +346,7 @@ class PeopleTab(QWidget):
         if self.task and self.task.isRunning():
             self.task.cancel()
             self.task.wait(5000)
+
+    def drop_missing(self):
+        """Photos were deleted from the results: they leave the list that gets copied too."""
+        self.results = [p for p in self.results if p.exists()]

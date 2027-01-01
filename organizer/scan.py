@@ -358,6 +358,39 @@ def scan(folder: str | os.PathLike, recursive: bool = False, progress=None) -> l
     return assets
 
 
+def shot_files(paths: list[Path]) -> list[list[Path]]:
+    """For each path, the files of the shot it belongs to (itself, an edited copy, a live clip,
+    a sidecar), grouped the way scan() groups them. A shot is returned once."""
+    by_folder: dict[Path, dict[str, list[Path]]] = {}
+    out: list[list[Path]] = []
+    seen: set[Path] = set()
+    for path in map(Path, paths):
+        if path in seen or not path.is_file():
+            continue
+        if path.parent not in by_folder:  # one listing per folder, not one per photo
+            keys: dict[str, list[Path]] = {}
+            try:
+                for p in path.parent.iterdir():
+                    if p.is_file():
+                        keys.setdefault(_group_key(p)[0], []).append(p)
+            except OSError:
+                pass
+            by_folder[path.parent] = keys
+        key = _group_key(path)[0]
+        mates = by_folder[path.parent].get(key) or [path]
+        shot = [path]
+        if len(mates) > 1:
+            files = [MediaFile(p, kind_of(p)) for p in sorted(mates)]
+            for mf in files:
+                if mf.kind in ("image", "video"):
+                    read_date(mf)
+            shot = next((a.paths for a in _split_bucket(key, files) if path in a.paths), [path])
+        shot = [p for p in shot if p not in seen]
+        seen.update(shot)
+        out.append([path] + [p for p in shot if p != path])
+    return out
+
+
 OWN_CAMERA_SHARE = 0.05  # a camera model behind fewer shots than this is somebody else's
 
 

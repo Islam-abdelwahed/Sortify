@@ -35,10 +35,11 @@ c = dict(THEMES["dark"])  # the colours in use; updated by apply_theme
 mode = "dark"
 
 ICON_FONTS = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
-ICON_SORT, ICON_CLEAN, ICON_PEOPLE = "\uE8B7", "\uE74D", "\uE716"
+ICON_SORT, ICON_CLEAN, ICON_PEOPLE = "\uE8B7", "\uE9D5", "\uE716"  # clean: a checklist
 ICON_PHONE = "\uE8EA"
 ICON_SEARCH = "\uE721"
 ICON_SETTINGS = "\uE713"
+ICON_TRASH, ICON_PHOTO = "\uE74D", "\uE91B"
 ICON_FOLDER, ICON_FIND = "\uE838", "\uE721"
 ICON_BACKUP = "\uE73E"  # a tick: "is it all there?"
 ICON_SUN, ICON_MOON = "\uE706", "\uE708"
@@ -665,10 +666,11 @@ def easy_deselect(grid: QListWidget) -> None:
 
 
 def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: bool = True, extra=None,
-              select_all=None, deselect=None) -> None:
+              select_all=None, deselect=None, delete=None) -> None:
     """The right-click menu of a photo. *paths* are the selected files,
     *clicked* the one under the mouse (None on empty space). *extra(menu)*
-    may add a page's own entries on top and returns {action: function}."""
+    may add a page's own entries on top and returns {action: function}.
+    *delete(paths)* adds a delete entry."""
     menu = QMenu(parent)
     own = extra(menu) if extra else {}
     if own:
@@ -686,6 +688,9 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
         if allow_cut:
             acts[menu.addAction(f"قص{n}{GAP}\tCtrl+X")] = lambda: files_to_clipboard(paths, cut=True)
         acts[menu.addAction(f"نسخ العنوان{n}{GAP}\tCtrl+Shift+C")] = lambda: paths_to_clipboard(paths)
+        if delete:
+            menu.addSeparator()
+            acts[menu.addAction(f"حذف{n}{GAP}\tDel")] = lambda: delete(paths)
     if select_all:
         menu.addSeparator()
         acts[menu.addAction(f"تحديد الكل{GAP}\tCtrl+A")] = select_all
@@ -697,6 +702,11 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
     chosen = menu.exec(where)
     if chosen in acts:
         acts[chosen]()
+
+
+# How a photo panel deletes: delete_handler(panel, paths, after). The app sets it at start-up,
+# so this module does not need to know about the bin.
+delete_handler = None
 
 
 class HintList(QListWidget):
@@ -719,18 +729,21 @@ class PhotoGrid(HintList):
 
     click, Ctrl+click, Shift+click, drag a box or Ctrl+A to select; double
     click or Enter to open; right-click for open / open with / show in
-    folder / copy / cut / copy address; Ctrl+C, Ctrl+X, Ctrl+Shift+C.
+    folder / copy / cut / copy address / delete; Ctrl+C, Ctrl+X, Ctrl+Shift+C, Del.
 
     *path_of(item)* says which file an item stands for (default: the text
     kept in the item's user data). *extra(menu, item)* lets a page add its
     own menu entries; it returns {action: function}.
     """
 
-    def __init__(self, path_of=None, extra=None, allow_cut: bool = True):
+    files_removed = Signal()  # photos shown here were deleted; the page drops them from its own lists
+
+    def __init__(self, path_of=None, extra=None, allow_cut: bool = True, allow_delete: bool = True):
         super().__init__()
         self.path_of = path_of or (lambda item: item.data(Qt.ItemDataRole.UserRole))
         self.extra = extra
         self.allow_cut = allow_cut
+        self.allow_delete = allow_delete
         self.setViewMode(QListWidget.ViewMode.IconMode)
         self.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.setMovement(QListWidget.Movement.Static)
@@ -769,7 +782,21 @@ class PhotoGrid(HintList):
             item.setSelected(True)
         extra = (lambda menu: self.extra(menu, item) or {}) if self.extra else None
         file_menu(self, self.paths(), self._path(item), self.viewport().mapToGlobal(pos),
-                  self.allow_cut, extra, self.selectAll if self.count() else None, self.clearSelection)
+                  self.allow_cut, extra, self.selectAll if self.count() else None, self.clearSelection,
+                  self.delete if self.allow_delete and delete_handler else None)
+
+    def delete(self, paths: list[Path]) -> None:
+        delete_handler(self, paths, self.drop_missing)
+
+    def drop_missing(self) -> None:
+        """Take photos whose files are gone off the grid."""
+        before = self.count()
+        for i in range(before - 1, -1, -1):
+            path = self._path(self.item(i))
+            if path is not None and not path.exists():
+                self.takeItem(i)
+        if self.count() != before:
+            self.files_removed.emit()
 
     def keyPressEvent(self, event) -> None:
         ctrl = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
@@ -779,6 +806,8 @@ class PhotoGrid(HintList):
             paths_to_clipboard(paths) if shift else files_to_clipboard(paths)
         elif ctrl and event.key() == Qt.Key.Key_X and paths and self.allow_cut:
             files_to_clipboard(paths, cut=True)
+        elif event.key() == Qt.Key.Key_Delete and paths and self.allow_delete and delete_handler:
+            self.delete(paths)
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentItem() is not None:
             self._open(self.currentItem())
         else:

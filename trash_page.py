@@ -1,0 +1,148 @@
+"""Deleting a photo from any panel, and the page of the program's own bin."""
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QHBoxLayout, QListWidgetItem, QMessageBox, QPushButton, QWidget
+
+import ui_theme as ui
+from organizer import trash
+
+ROW = Qt.ItemDataRole.UserRole
+ASK_ABOVE = 1  # one photo goes without a question, like in Explorer; more than that is asked once
+
+
+def target() -> str:
+    """Where deleted photos go: the user's choice in the settings, the Recycle Bin unless they changed it."""
+    return trash.TO_APP if ui.load_settings().get("delete_to") == trash.TO_APP else trash.TO_RECYCLE
+
+
+def confirm(parent, count: int, to: str) -> bool:
+    where = "لسلة البرنامج (صفحة «المحذوفات»)" if to == trash.TO_APP else "لسلة محذوفات ويندوز"
+    answer = QMessageBox.question(parent, "حذف الصور", f"{count} صورة هتتنقل {where}، وتقدر ترجّعها من هناك.\nنكمل؟")
+    return answer == QMessageBox.StandardButton.Yes
+
+
+class _Job(QThread):
+    """The delete runs off the window thread, so a big selection does not freeze the window."""
+
+    finished_with = Signal(list)
+
+    def __init__(self, paths: list[Path], to: str):
+        super().__init__()
+        self.paths, self.to = paths, to
+
+    def run(self):
+        try:
+            errors = trash.delete(self.paths, self.to)
+        except Exception as e:  # whatever went wrong is shown to the user, not lost with the thread
+            errors = [str(e)]
+        self.finished_with.emit(errors)
+
+
+_jobs: list[_Job] = []  # keeps running jobs alive
+
+
+def ask_delete(parent, paths: list, after=None) -> None:
+    """Delete *paths* (asking first when it is more than one), then call *after()*."""
+    paths = list(dict.fromkeys(Path(p) for p in paths if p))
+    to = target()
+    if not paths or (len(paths) > ASK_ABOVE and not confirm(parent, len(paths), to)):
+        return
+    job = _Job(paths, to)
+    _jobs.append(job)
+
+    def finished(errors: list):
+        _jobs.remove(job)
+        try:
+            if after is not None:
+                after()
+            if errors:
+                more = f"\n… و{len(errors) - 8} كمان" if len(errors) > 8 else ""
+                QMessageBox.warning(parent, "بعض الصور ما اتحذفتش", "\n".join(errors[:8]) + more)
+        except RuntimeError:  # the panel was closed while the delete ran
+            pass
+
+    job.finished_with.connect(finished)
+    job.start()
+
+
+class TrashPage(QWidget):
+    """What the program's bin holds: put it back, or send it on to the Recycle Bin."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("page")
+        lay = ui.page_layout(self)
+        lay.addWidget(ui.header(
+            "المحذوفات", "الصور اللي حذفتها من البرنامج وهي لسه في سلته. رجّع اللي محتاجه، أو ابعتها لسلة محذوفات ويندوز."))
+        self.grid = ui.PhotoGrid(path_of=lambda item: item.data(ROW)["files"][0]["at"], extra=self.menu,
+                                 allow_cut=False, allow_delete=False)
+        lay.addWidget(self.grid, 1)
+        self.summary = ui.label("", "status", wrap=False)
+        self.b_empty = ui.kind(QPushButton("ابعت الكل لسلة ويندوز"), "quiet")
+        self.b_empty.clicked.connect(lambda: self.purge(self.rows()))
+        self.b_restore = ui.kind(QPushButton("رجّع لمكانها"), "primary")
+        self.b_restore.clicked.connect(self.restore)
+        foot = QHBoxLayout()
+        foot.addWidget(ui.thumb_slider(self.grid, "thumb_trash", 150, 66))
+        foot.addWidget(self.summary, 1)
+        foot.addWidget(self.b_empty)
+        foot.addWidget(self.b_restore)
+        lay.addLayout(foot)
+        self.grid.itemSelectionChanged.connect(self.sync)
+        self.refresh()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh()
+
+    def rows(self) -> list[dict]:
+        return [self.grid.item(i).data(ROW) for i in range(self.grid.count())]
+
+    def chosen(self) -> list[dict]:
+        return [item.data(ROW) for item in self.grid.selectedItems()]
+
+    def refresh(self):
+        self.grid.clear()
+        for row in trash.held():
+            thumb = row.get("thumb") or ""
+            icon = QIcon(thumb) if thumb and Path(thumb).is_file() else ui.glyph_icon(ui.ICON_PHOTO)
+            item = QListWidgetItem(icon, row["name"])
+            item.setData(ROW, row)
+            item.setToolTip(f"كانت في:\n{Path(row['files'][0]['from']).parent}\n"
+                            f"اتحذفت: {datetime.fromtimestamp(row['when']):%Y-%m-%d %H:%M}")
+            self.grid.addItem(item)
+        self.grid.hint = ("السلة فاضية." if target() == trash.TO_APP else
+                          "الصور اللي بتحذفها بتروح لسلة محذوفات ويندوز على طول.\n"
+                          "لو عايزها تستنى هنا الأول، غيّر «الصور اللي بتحذفها» من الإعدادات.")
+        self.sync()
+
+    def sync(self):
+        total, picked = self.grid.count(), len(self.chosen())
+        self.summary.setText("" if not total else f"{total} صورة في السلة" + (f"، محدد {picked}" if picked else ""))
+        self.b_empty.setVisible(bool(total))
+        self.b_restore.setVisible(bool(total))
+        self.b_restore.setEnabled(bool(picked))
+
+    def menu(self, menu, _item) -> dict:
+        rows = self.chosen()
+        if not rows:
+            return {}
+        return {menu.addAction("رجّع لمكانها"): self.restore,
+                menu.addAction("ابعت لسلة محذوفات ويندوز"): lambda: self.purge(rows)}
+
+    def restore(self):
+        self.report(trash.restore(self.chosen()), "بعض الصور ما رجعتش")
+
+    def purge(self, rows: list[dict]):
+        if rows:
+            self.report(trash.purge(rows), "بعض الصور ما اتبعتتش")
+
+    def report(self, errors: list[str], title: str):
+        self.refresh()
+        if errors:
+            QMessageBox.warning(self, title, "\n".join(errors[:8]))

@@ -21,7 +21,7 @@ STORES = [
     ("نتايج الجرد", "وضوح كل صورة وبصمتها للمقارنة.", [clean.CACHE_FILE]),
     ("بيانات البحث والطبيعة", "اللي الموديل فهمه من كل صورة.", [vision.VEC_FILE, vision.IDS_FILE]),
 ]
-UI_KEYS_KEPT = ("theme", "import_dest")  # "reset the layout" leaves these alone
+UI_KEYS_KEPT = ("theme", "import_dest", "delete_to")  # "reset the layout" leaves these alone
 
 
 def size_of(path: Path) -> tuple[int, int]:
@@ -65,6 +65,14 @@ class SettingsTab(QWidget):
             {"light": "خلفية فاتحة، أريح في النور.", "dark": "خلفية غامقة، أريح بالليل."}, value=ui.mode)
         self.q_theme.changed.connect(lambda: self.theme_wanted.emit(self.q_theme.value()))
         lay.addWidget(self.q_theme)
+        self.q_delete = ui.Choice(
+            "الصور اللي بتحذفها", [("recycle", "سلة ويندوز"), ("app", "سلة البرنامج")],
+            {"recycle": "الصورة بتروح لسلة محذوفات ويندوز على طول، وترجّعها من هناك زي أي ملف.",
+             "app": "الصورة بتستنى في صفحة «المحذوفات» جوه البرنامج لحد ما ترجّعها أو تبعتها لسلة ويندوز. "
+                    "بتفضل على نفس الهارد في فولدر «_sortify_trash» جنب مكانها، فالمساحة مش بتفضى غير لما تبعتها."},
+            value="app" if ui.load_settings().get("delete_to") == "app" else "recycle")
+        self.q_delete.changed.connect(lambda: ui.save_setting("delete_to", self.q_delete.value()))
+        lay.addWidget(self.q_delete)
         self.body_lay = lay
 
         # ---- the model
