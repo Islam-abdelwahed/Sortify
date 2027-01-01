@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+    QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
 
@@ -25,7 +25,7 @@ STORES = [
     (T("نتايج الجرد"), T("وضوح كل صورة وبصمتها للمقارنة."), [clean.CACHE_FILE]),
     (T("بيانات البحث والطبيعة"), T("اللي الموديل فهمه من كل صورة."), [vision.VEC_FILE, vision.IDS_FILE]),
 ]
-UI_KEYS_KEPT = ("theme", "lang", "welcomed", "welcomed_end", "import_dest", "delete_to", "sort_answers", "last_sort_dest")  # "reset the layout" leaves these alone
+UI_KEYS_KEPT = ("theme", "lang", "welcomed", "welcomed_end", "import_dest", "delete_to", "delete_folder", "sort_answers", "last_sort_dest")  # "reset the layout" leaves these alone
 
 
 def size_of(path: Path) -> tuple[int, int]:
@@ -75,12 +75,30 @@ class SettingsPage(QWidget):
             {"light": T("خلفية فاتحة، أريح في النور."), "dark": T("خلفية غامقة، أريح بالليل.")}, value=ui.theme.mode)
         self.q_theme.changed.connect(lambda: self.theme_wanted.emit(self.q_theme.value()))
         lay.addWidget(self.q_theme)
+        # Where deleted photos go: the Recycle Bin, or a folder, and then which folder.
+        self.bin_folder = QLineEdit(str(ui.store.load_settings().get("delete_folder") or ""))
+        self.bin_folder.setPlaceholderText(T("فاضي = فولدر «_sortify_trash» جنب كل صورة"))
+        ui.browse(self.bin_folder, self.pick_bin_folder)
+        self.bin_folder.editingFinished.connect(self.save_bin_folder)
+        self.bin_err = ui.FieldError(self.bin_folder)
+        bin_row = QHBoxLayout()
+        bin_row.setSpacing(10)
+        bin_row.addWidget(ui.row_label(T("مكان الفولدر")))
+        bin_row.addWidget(self.bin_folder, 1)
+        bin_row.addWidget(self.bin_folder._browse)
+        bin_box = QWidget()
+        bin_lay = QVBoxLayout(bin_box)
+        bin_lay.setContentsMargins(0, 4, 0, 0)
+        bin_lay.setSpacing(4)
+        bin_lay.addLayout(bin_row)
+        bin_lay.addWidget(self.bin_err)
         self.q_delete = ui.Choice(
-            T("الصور اللي بتحذفها"), [("recycle", T("سلة ويندوز")), ("app", T("سلة البرنامج"))],
+            T("الصور اللي بتحذفها"), [("recycle", T("سلة ويندوز")), ("app", T("فولدر"))],
             {"recycle": T("الصورة بتروح لسلة محذوفات ويندوز على طول، وترجّعها من هناك زي أي ملف."),
-             "app": T("الصورة بتستنى في صفحة «المحذوفات» جوه البرنامج لحد ما ترجّعها أو تبعتها لسلة ويندوز. "
-                    "بتفضل على نفس الهارد في فولدر «_sortify_trash» جنب مكانها، فالمساحة مش بتفضى غير لما تبعتها.")},
-            value="app" if ui.store.load_settings().get("delete_to") == "app" else "recycle")
+             "app": T("الصورة بتتنقل للفولدر اللي تحت وتفضل ظاهرة في صفحة «المحذوفات» لحد ما ترجّعها أو تبعتها لسلة ويندوز. "
+                    "المساحة مش بتفضى غير لما تبعتها. اختار فولدر بره فولدرات الصور اللي بترتّبها.")},
+            value="app" if ui.store.load_settings().get("delete_to") == "app" else "recycle",
+            extra=bin_box, extra_for=("app",))
         self.q_delete.changed.connect(lambda: ui.store.save_setting("delete_to", self.q_delete.value()))
         lay.addWidget(self.q_delete)
         self.body_lay = lay
@@ -154,6 +172,27 @@ class SettingsPage(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         outer.addWidget(scroll, 1)
         self.set_busy(False)
+
+    def pick_bin_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, T("اختيار فولدر"), self.bin_folder.text())
+        if folder:
+            self.bin_folder.setText(str(Path(folder)))
+            self.save_bin_folder()
+
+    def save_bin_folder(self):
+        """Keep the folder typed for deleted photos, unless it cannot be one; an empty box is the
+        folder beside each photo."""
+        text = self.bin_folder.text().strip().strip('"')
+        self.bin_err.clear()
+        if text:
+            place = Path(text)
+            if not place.is_absolute():
+                return self.bin_err.fail(T("اكتب المسار كامل، زي D:\\Deleted photos."))
+            if place.is_file():
+                return self.bin_err.fail(T("ده ملف مش فولدر. اكتب مسار فولدر (لو مش موجود البرنامج هيعمله)."))
+            if not Path(place.anchor).exists():
+                return self.bin_err.fail(T("الهارد {0} مش متوصل. اختار مكان تاني.").format(place.anchor))
+        ui.store.save_setting("delete_folder", text)
 
     def add_section(self, index: int, card: QWidget) -> None:
         """Put a card built elsewhere (the owner's face) among the sections."""

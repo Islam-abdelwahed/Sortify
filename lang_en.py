@@ -1350,8 +1350,6 @@ EN = {
         "A dark background, easier at night.",
     "الصورة بتروح لسلة محذوفات ويندوز على طول، وترجّعها من هناك زي أي ملف.":
         "The photo goes straight to the Windows Recycle Bin, and you restore it from there like any file.",
-    "الصورة بتستنى في صفحة «المحذوفات» جوه البرنامج لحد ما ترجّعها أو تبعتها لسلة ويندوز. بتفضل على نفس الهارد في فولدر «_sortify_trash» جنب مكانها، فالمساحة مش بتفضى غير لما تبعتها.":
-        "The photo waits on the “Deleted” page inside the program until you restore it or send it to the Windows bin. It stays on the same drive in a “_sortify_trash” folder next to where it was, so no space is freed until you send it on.",
     "امسح الموديل من الجهاز":
         "Delete the model from this computer",
     "امسح الأربعة":
@@ -1366,8 +1364,6 @@ EN = {
         "Dark",
     "سلة ويندوز":
         "Windows bin",
-    "سلة البرنامج":
-        "The program's bin",
     "ده اللي بيخلّي البرنامج يفهم محتوى الصورة: بيفصل صور الطبيعة والمباني في الترتيب، وبيشغّل «بحث بالكلام». بيتحمّل مرة واحدة من النت وبعدها بيشتغل من غير نت، وصورك ما بتطلعش من جهازك.":
         "This is what lets the program understand what is in a photo: it separates nature and building photos when sorting, and runs “search by words”. It is downloaded once and then works with no internet, and your photos never leave your computer.",
     "امسح":
@@ -1536,6 +1532,20 @@ EN = {
         "{0}{1}\nDouble-click to open. Right-click to leave it or move it.",
     "★ الأفضل، بس هتتنقل (متعلّمة في قسم تاني)":
         "★ Best, but it will move (marked in another section)",
+    "فولدر":
+        "A folder",
+    "فاضي = فولدر «_sortify_trash» جنب كل صورة":
+        "Empty = a “_sortify_trash” folder beside each photo",
+    "مكان الفولدر":
+        "Folder",
+    "الصورة بتتنقل للفولدر اللي تحت وتفضل ظاهرة في صفحة «المحذوفات» لحد ما ترجّعها أو تبعتها لسلة ويندوز. المساحة مش بتفضى غير لما تبعتها. اختار فولدر بره فولدرات الصور اللي بترتّبها.":
+        "The photo is moved to the folder below and stays listed on the Deleted page until you put it back or send it to the Recycle Bin. The space is only freed when you send it on. Choose a folder outside the photo folders you sort.",
+    "اكتب المسار كامل، زي D:\\Deleted photos.":
+        "Type the whole path, such as D:\\Deleted photos.",
+    "الهارد {0} مش متوصل. اختار مكان تاني.":
+        "The drive {0} is not connected. Choose another place.",
+    "لفولدر «{0}» (وتفضل ظاهرة في صفحة «المحذوفات»)":
+        "to the folder “{0}” (they stay listed on the Deleted page)",
 }
 
 # The page the iPhone opens to choose an album's photos (organizer/link.py). These go inside

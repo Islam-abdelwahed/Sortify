@@ -21,8 +21,16 @@ def target() -> str:
     return trash.TO_APP if ui.store.load_settings().get("delete_to") == trash.TO_APP else trash.TO_RECYCLE
 
 
+def folder() -> Path | None:
+    """The folder chosen for the program's bin, or None: then it is a folder beside each photo."""
+    text = str(ui.store.load_settings().get("delete_folder") or "").strip().strip('"')
+    return Path(text) if text else None
+
+
 def confirm(parent, count: int, to: str) -> bool:
-    where = T("لسلة البرنامج (صفحة «المحذوفات»)") if to == trash.TO_APP else T("لسلة محذوفات ويندوز")
+    chosen = folder()
+    where = T("لسلة محذوفات ويندوز") if to != trash.TO_APP else \
+        T("لفولدر «{0}» (وتفضل ظاهرة في صفحة «المحذوفات»)").format(chosen) if chosen else T("لسلة البرنامج (صفحة «المحذوفات»)")
     answer = QMessageBox.question(parent, T("حذف الصور"), T("{0} صورة هتتنقل {1}، وتقدر ترجّعها من هناك.\nنكمل؟").format(count, where))
     return answer == QMessageBox.StandardButton.Yes
 
@@ -32,13 +40,13 @@ class _Job(QThread):
 
     finished_with = Signal(list)
 
-    def __init__(self, paths: list[Path], to: str):
+    def __init__(self, paths: list[Path], to: str, folder: Path | None):
         super().__init__()
-        self.paths, self.to = paths, to
+        self.paths, self.to, self.folder = paths, to, folder
 
     def run(self):
         try:
-            errors = trash.delete(self.paths, self.to)
+            errors = trash.delete(self.paths, self.to, self.folder)
         except Exception as e:  # whatever went wrong is shown to the user, not lost with the thread
             errors = [str(e)]
         self.finished_with.emit(errors)
@@ -53,7 +61,7 @@ def ask_delete(parent, paths: list, after=None) -> None:
     to = target()
     if not paths or (len(paths) > ASK_ABOVE and not confirm(parent, len(paths), to)):
         return
-    job = _Job(paths, to)
+    job = _Job(paths, to, folder())
     _jobs.append(job)
 
     def finished(errors: list):

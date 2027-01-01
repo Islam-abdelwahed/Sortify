@@ -1,9 +1,11 @@
 """Deleting photos: to the Windows Recycle Bin, or to the program's own bin.
 
-The program's bin is a "_sortify_trash" folder beside the photo. A delete is
-then a rename on the same drive, never a copy, and every scan skips the folder
-like the other "_sortify" folders. What the bin holds is listed in one index
-in the data folder.
+The program's bin is a folder. Unless the user chose one, it is a
+"_sortify_trash" folder beside the photo: a delete is then a rename on the same
+drive, never a copy, and every scan skips the folder like the other "_sortify"
+folders. A folder the user chose holds everything in one place; a photo from
+another drive is copied there. What the bin holds is listed in one index in the
+data folder, so a photo is put back where it came from either way.
 
 Files of one shot (the edited copy, the live clip, a sidecar) travel together.
 """
@@ -27,11 +29,12 @@ TO_RECYCLE, TO_APP = "recycle", "app"
 _lock = threading.Lock()  # deletes run off the window thread
 
 
-def delete(paths: list[Path], to: str = TO_RECYCLE) -> list[str]:
-    """Delete photos with the files that belong to them. Returns what went wrong, one line each."""
+def delete(paths: list[Path], to: str = TO_RECYCLE, folder: Path | None = None) -> list[str]:
+    """Delete photos with the files that belong to them. Returns what went wrong, one line each.
+    *folder* is where the program's bin is kept, or None for a folder beside each photo."""
     shots = shot_files([Path(p) for p in paths])
     if to == TO_APP:
-        return _to_app_bin(shots)
+        return _to_app_bin(shots, folder)
     try:
         to_recycle_bin([f for shot in shots for f in shot])
     except OSError as e:
@@ -77,7 +80,7 @@ def _save(rows: list[dict]) -> None:
     os.replace(tmp, INDEX)
 
 
-def _to_app_bin(shots: list[list[Path]]) -> list[str]:
+def _to_app_bin(shots: list[list[Path]], folder: Path | None = None) -> list[str]:
     errors, new = [], []
     for shot in shots:
         try:
@@ -87,8 +90,8 @@ def _to_app_bin(shots: list[list[Path]]) -> list[str]:
         moved: list[dict] = []
         try:
             for src in shot:
-                bin_dir = src.parent / FOLDER
-                bin_dir.mkdir(exist_ok=True)
+                bin_dir = Path(folder) if folder else src.parent / FOLDER
+                bin_dir.mkdir(parents=True, exist_ok=True)
                 dst = _free_name(bin_dir / src.name)
                 move_file(src, dst)
                 moved.append({"from": str(src), "at": str(dst)})
@@ -147,8 +150,10 @@ def purge(rows: list[dict]) -> list[str]:
 
 
 def _tidy(rows: list[dict]) -> None:
-    """Remove bin folders that were just emptied."""
+    """Remove bin folders that were just emptied. A folder the user chose is theirs and stays."""
     for folder in {Path(rec["at"]).parent for row in rows for rec in row["files"]}:
+        if folder.name != FOLDER:
+            continue
         try:
             folder.rmdir()  # fails, as it should, while anything is still in it
         except OSError:
