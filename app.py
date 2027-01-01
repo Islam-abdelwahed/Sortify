@@ -152,8 +152,9 @@ class MainWindow(QMainWindow):
 
         # ---- page: sort and split, as steps
         outer = ui.page_layout(root)
-        outer.addWidget(ui.header(
-            "ترتيب وتقسيم", "حوّل فولدر صور ملخبط لسنين وخروجات وأشخاص، على 3 خطوات."))
+        self.sort_header = ui.header(
+            "ترتيب وتقسيم", "حوّل فولدر صور ملخبط لسنين وخروجات وأشخاص، على 3 خطوات.")
+        outer.addWidget(self.sort_header)
         self.steps = ui.Steps(["الفولدر", "الإعدادات", "النتيجة"])
         outer.addWidget(self.steps)
         self.flow = QStackedWidget()
@@ -443,6 +444,9 @@ class MainWindow(QMainWindow):
     def go(self, step: int):
         self.flow.setCurrentIndex(self.PAGE_OF_STEP[step])
         self.steps.set(step)
+        # the result is photos: the title and the steps give their room to them
+        for above in (self.sort_header, self.steps):
+            above.setVisible(step != 2)
         if self.HINTS[step]:
             self.status.setText(self.HINTS[step])
 
