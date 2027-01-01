@@ -252,6 +252,11 @@ class MainWindow(QMainWindow):
              "on": "أي صورة متصورة بالكاميرا الأمامية هتروح «11 - Selfies»، سواء إنت لوحدك أو معاك ناس، "
                    "وبكده مش هتظهر في فولدرات الأشخاص. اللي جوه خروجة بيفضل في الخروجة. "
                    "ده بيتعرف من بيانات الصورة، وبيشتغل على الصور مش الفيديوهات."})
+        self.q_people = ui.Choice(
+            "الصور اللي فيها ناس",
+            [("on", "قسّمها بعدد الأشخاص"), ("off", "من غير تقسيم")],
+            {"on": "3 فولدرات: «2 - One person» و«3 - Two people» و«4 - Group» (تلاتة أو أكتر).",
+             "off": "صور الناس مش هتتفصل: هتروح «9 - Other» مع باقي الصور."})
         self.q_me = ui.Choice(
             "صورك إنت لوحدك",
             [("on", "في فولدر Me"), ("names", "أنا وكل شخص سمّيته"), ("off", "مع باقي صور الشخص الواحد")],
@@ -292,10 +297,10 @@ class MainWindow(QMainWindow):
         # the questions the program can answer by itself: name in organizer.decide -> question
         self.auto_choices = {
             "events": self.q_events, "smart": self.q_smart, "place": self.q_place, "received": self.q_received,
-            "selfies": self.q_selfies, "me": self.q_me, "nature": self.q_nature,
+            "selfies": self.q_selfies, "people": self.q_people, "me": self.q_me, "nature": self.q_nature,
             "buildings": self.q_buildings, "videos": self.q_videos}
         self.auto_note = ""  # what the program chose, once it has
-        self.choices = (self.q_decide, self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_me, self.q_nature, self.q_buildings,
+        self.choices = (self.q_decide, self.q_library, self.q_events, self.q_smart, self.q_place, self.q_received, self.q_selfies, self.q_people, self.q_me, self.q_nature, self.q_buildings,
                         self.q_videos, self.q_dates, self.q_mode)
         for q in self.choices:
             q.changed.connect(self.settings_changed)
@@ -496,6 +501,7 @@ class MainWindow(QMainWindow):
 
     def settings_changed(self):
         """Keep answers that depend on each other honest, then re-plan."""
+        people_on = self.q_people.value() == "on"
         events_on = self.q_events.value() == "on"
         auto = self.auto_on()
         for q in self.auto_choices.values():
@@ -509,8 +515,8 @@ class MainWindow(QMainWindow):
         for q in (self.q_place, self.q_smart):
             q.setEnabled(events_on)
             q.refresh(None if events_on else "مش مستخدم: مفيش فولدرات خروجات أصلًا (السؤال اللي فوق).")
-        self.q_me.setEnabled(True)
-        self.q_me.refresh()
+        self.q_me.setEnabled(people_on)
+        self.q_me.refresh(None if people_on else "مش مستخدم: صور الناس مش بتتقسم أصلًا (السؤال اللي فوق).")
         if self.q_nature.value() == "off" and self.q_buildings.value() == "nature":
             self.q_buildings.refresh("الطبيعة نفسها رايحة Other، فالمباني هتروح «9 - Other» معاها. "
                                      "اختار «في فولدر Buildings» لو عايزها لوحدها.")
@@ -691,6 +697,7 @@ class MainWindow(QMainWindow):
             event_names=dict(self.event_names),
             use_events=self.q_events.value() == "on",
             smart_events=self.q_smart.value() == "on" and licence.allows("smart"),
+            split_people=self.q_people.value() == "on",
             library=self.library if self.library_root() is not None and self.analyzed_lib == self.library_root() else None,
             already_there=self.already if self.library_root() is not None and self.analyzed_lib == self.library_root() else frozenset(),
             split_received=self.q_received.value() == "on",
