@@ -1123,6 +1123,13 @@ class MainWindow(QMainWindow):
                 act_merge = menu.addAction(f"ادمج الـ {len(picked)} خروجات دول في خروجة واحدة")
             if by_key[key].parts > 1:
                 act_split = menu.addAction(f"فك الدمج ({by_key[key].parts} خروجات)")
+            menu.addSeparator()
+        act_all = act_none = None
+        if self.events:  # from any row: tick every outing, or none
+            act_all = menu.addAction("علّم كل الخروجات")
+            act_all.setEnabled(any(not e.accepted for e in self.events))
+            act_none = menu.addAction("شيل العلامة من كل الخروجات")
+            act_none.setEnabled(any(e.accepted for e in self.events))
         if menu.isEmpty():
             return
         chosen = menu.exec(self.tree.viewport().mapToGlobal(pos))
@@ -1143,9 +1150,17 @@ class MainWindow(QMainWindow):
             key = self.merge_outings(picked)
         elif chosen == act_split:
             self.split_outing(key)
+        elif chosen in (act_all, act_none):
+            self.tick_all_outings(chosen == act_all)
+            return
         else:
             return
         self.replan_keeping(key)
+
+    def tick_all_outings(self, on: bool):
+        """Accept every outing the program proposed, or none of them."""
+        self.rejected = set() if on else {e.key for e in self.events}
+        self.replan()
 
     def merge_outings(self, keys: list[str]) -> str:
         """Make the outings with these keys (oldest first) one. Returns the key of the merged outing."""
