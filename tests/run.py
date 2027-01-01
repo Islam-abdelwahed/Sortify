@@ -45,6 +45,8 @@ def main() -> int:
                 done = subprocess.run([sys.executable, "-u", str(HERE / f"{name}.py"), *extra], env=env,
                                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
                 ok, output = done.returncode == 0, done.stdout + done.stderr
+                if ok and "Traceback (most recent call last)" in output:
+                    ok = False  # an error inside the window's own code is printed, and the check goes on
             except subprocess.TimeoutExpired as late:
                 ok, output = False, f"{late.stdout or ''}\nstopped: took more than 400 seconds"
         print(f"{'ok    ' if ok else 'FAILED'} {name}  ({time.time() - started:.0f}s)", flush=True)

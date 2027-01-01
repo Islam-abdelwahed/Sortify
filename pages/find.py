@@ -235,7 +235,7 @@ class FindPage(StepsPage):
         self.query.clear()
         self.face_data, self.persons, self.read_for = {}, [], None
         self.index = self.scores = None
-        self.faces_list.clear()
+        self.clear_faces()
         self.show_results()
         self.folder_err.clear()
         self.query_err.clear()
@@ -249,7 +249,7 @@ class FindPage(StepsPage):
             return
         self.face_data, self.persons, self.read_for = {}, [], None
         self.index = self.scores = None
-        self.faces_list.clear()
+        self.clear_faces()
         self.show_results()
         self.say(T("الفولدر اتغيّر. اضغط Enter في خانة الفولدر عشان يتقرا."))
 
@@ -385,9 +385,17 @@ class FindPage(StepsPage):
     def person_name(self, person: people.Person) -> str:
         return person.name or T("شخص {0}").format(self.persons.index(person) + 1)
 
-    def fill_people(self):
-        self.faces_list.blockSignals(True)
+    def clear_faces(self):
+        """Empty the faces panel without it asking, face by face, for the results of people
+        who are no longer in the list."""
+        held = self.faces_list.blockSignals(True)
         self.faces_list.clear()
+        self.faces_list.blockSignals(held)
+        self.faces_count.refresh()  # the counter heard nothing of it
+
+    def fill_people(self):
+        self.clear_faces()
+        self.faces_list.blockSignals(True)
         shown = 0
         for i, p in enumerate(self.persons):
             if len(p.photos) < self.min_photos.value():
@@ -444,6 +452,7 @@ class FindPage(StepsPage):
         for i in rows:
             self.faces_list.item(i).setSelected(True)
         self.faces_list.blockSignals(False)
+        self.faces_count.refresh()
         return True
 
     # -------------------------------------------------------------- search

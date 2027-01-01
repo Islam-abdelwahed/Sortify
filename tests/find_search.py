@@ -77,5 +77,7 @@ f.photos.item(0).setSelected(True); gone = f.photos.paths()[0]; f.photos.delete(
 for j in list(trash_page._jobs): j.wait(30000)
 for _ in range(20): app.processEvents()
 print("deleted one from results: file gone:", not gone.exists(), "| left in results:", len(f.results), "| grid:", f.photos.count())
-f.folder.setText(str(tmp)); app.processEvents(); print("folder changed: cleared:", not f.persons and f.index is None and f.faces_list.count() == 0, "|", f.status.text()[:30])
+f.faces_list.selectAll(); app.processEvents(); print("every face chosen, the counter shows:", f.faces_count.isVisible(), len(f.faces_list.selectedItems()))
+f.folder.setText(str(tmp)); app.processEvents(); print("the counter went with the faces:", not f.faces_count.isVisible())
+print("folder changed: cleared:", not f.persons and f.index is None and f.faces_list.count() == 0, "|", f.status.text()[:30])
 w.close(); shutil.rmtree(tmp, ignore_errors=True); print("closed")
