@@ -436,12 +436,14 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setWidget(body)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.b_back1 = ui.kind(QPushButton("رجوع"), "quiet")
+        self.b_back1 = ui.kind(QPushButton("رجوع"), "back")
         self.b_back1.clicked.connect(lambda: self.go(0))
         self.b_analyze = ui.kind(QPushButton("حلّل واعرض النتيجة"), "primary")
         self.b_analyze.setToolTip("بيقرا الصور ويقترح التقسيم. مفيش أي ملف بيتنقل في الخطوة دي.")
         self.b_analyze.clicked.connect(self.to_result)
         nav2 = QHBoxLayout()
+        nav2.setSpacing(20)
+        nav2.addStretch(1)
         nav2.addWidget(self.b_analyze)
         nav2.addWidget(self.b_back1)
         nav2.addStretch(1)
@@ -492,6 +494,8 @@ class MainWindow(QMainWindow):
         self.tree.setColumnWidth(2, 70)
         self.tree.setColumnWidth(3, 230)
         self.tree.setColumnHidden(3, True)
+        self.tree.setHeaderHidden(True)
+        self.tree.setUniformRowHeights(True)
         self.tree.currentItemChanged.connect(self.show_folder)
         self.tree.itemChanged.connect(self.event_toggled)
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -507,7 +511,15 @@ class MainWindow(QMainWindow):
         self.thumbs.files_removed.connect(self.forget_deleted)
         self.thumbs.setUniformItemSizes(True)
         self.tree.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.split.addWidget(self.tree)
+        self.tree_panel = QWidget()
+        self.tree_panel.setObjectName("treePanel")
+        self.tree_panel.setMinimumWidth(520)
+        tree_lay = QVBoxLayout(self.tree_panel)
+        tree_lay.setContentsMargins(0, 0, 0, 0)
+        tree_lay.setSpacing(0)
+        tree_lay.addWidget(self._tree_header())
+        tree_lay.addWidget(self.tree, 1)
+        self.split.addWidget(self.tree_panel)
         self.split.addWidget(self.thumbs)
         self.split.setStretchFactor(1, 1)
         ui.remember_split(self.split, "split_sort", [440, 700])
@@ -522,16 +534,20 @@ class MainWindow(QMainWindow):
         if saved_where:
             self.q_where.set_value(saved_where)
         self.q_where.changed.connect(self._save_sort_prefs)
-        self.b_apply = ui.kind(QPushButton("تنفيذ"), "go")
+        self.b_apply = QPushButton("تنفيذ")
+        self.b_apply.setObjectName("applyBtn")
+        self.b_apply.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.b_apply.setIcon(ui.glyph_icon("\uE73E", 22, ui.c["on_accent"]))
+        self.b_apply.setIconSize(QSize(22, 22))
         self.b_apply.setEnabled(False)
         self.b_apply.clicked.connect(self.apply)
-        self.b_back2 = ui.kind(QPushButton("رجوع للإعدادات"), "quiet")
+        self.b_back2 = QPushButton("رجوع للإعدادات")
+        self.b_back2.setObjectName("backStepBtn")
+        self.b_back2.setCursor(Qt.CursorShape.PointingHandCursor)
         self.b_back2.clicked.connect(lambda: self.go(1))
-        nav3 = QHBoxLayout()
-        nav3.addWidget(self.b_apply)
-        nav3.addWidget(self.b_back2)
-        nav3.addStretch(1)
-        nav3.addWidget(ui.thumb_slider(self.thumbs, "thumb_sort", 160))
+        self.q_where.add_answer_widget(ui.thumb_slider(self.thumbs, "thumb_sort", 160))
+        self.q_where.add_answer_widget(self.b_back2)
+        self.q_where.add_answer_widget(self.b_apply)
         step3 = QWidget()
         step3.setObjectName("plain")
         lay3 = QVBoxLayout(step3)
@@ -539,7 +555,6 @@ class MainWindow(QMainWindow):
         lay3.setSpacing(10)
         lay3.addWidget(self.split, 1)
         lay3.addWidget(self.q_where)
-        lay3.addLayout(nav3)
         self.flow.addWidget(step3)
 
         self.settings_changed()
@@ -1296,6 +1311,8 @@ class MainWindow(QMainWindow):
         self.b_settings.setIcon(ui.glyph_icon(ui.ICON_SETTINGS, 20))
         self.b_trash.setIcon(ui.glyph_icon(ui.ICON_TRASH, 20))
         self.b_home.setIcon(ui.glyph_icon(ui.ICON_BACK, 16))
+        if hasattr(self, "b_apply"):
+            self.b_apply.setIcon(ui.glyph_icon("\uE73E", 22, ui.c["on_accent"]))
         self.home.refresh_icons()
         self.inventory_hub.refresh_icons()
         self.settings_tab.refresh_icons()
@@ -1639,6 +1656,118 @@ class MainWindow(QMainWindow):
         self.events = find_events(self.assets, opts, self.face_data)
         self._draw_plan()
 
+    def _tree_header(self) -> QWidget:
+        """Column titles, with select-all and clear-all on the same row."""
+        head = QWidget()
+        head.setObjectName("treeHead")
+        head.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        lay = QHBoxLayout(head)
+        lay.setContentsMargins(8, 4, 8, 4)
+        lay.setSpacing(6)
+        self.b_check_all = QPushButton("تحديد الكل")
+        self.b_check_all.setObjectName("treePick")
+        self.b_check_all.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.b_check_all.clicked.connect(lambda: self.set_all_events(True))
+        self.b_uncheck_all = QPushButton("إلغاء تحديد الكل")
+        self.b_uncheck_all.setObjectName("treePick")
+        self.b_uncheck_all.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.b_uncheck_all.clicked.connect(lambda: self.set_all_events(False))
+        self.h_folder = QLabel("الفولدر")
+        self.h_media = QLabel("صور/فيديو")
+        self.h_files = QLabel("ملفات")
+        self.h_media.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.h_files.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # Titles are placed over the tree columns; the two buttons sit on the same row.
+        lay.addStretch(1)
+        for label in (self.h_folder, self.h_media, self.h_files):
+            label.setParent(head)
+        self.b_check_all.setParent(head)
+        self.b_uncheck_all.setParent(head)
+        head.setFixedHeight(42)
+        self.tree_head = head
+        self.tree.installEventFilter(self)
+        self._refresh_event_buttons()
+        QTimer.singleShot(0, self._sync_tree_head)
+        return head
+
+    def _sync_tree_head(self) -> None:
+        """Keep the header titles over their columns, and the two buttons on that row."""
+        head = getattr(self, "tree_head", None)
+        if head is None or head.width() < 40:
+            return
+        gap = 6
+        check_w = self.b_check_all.sizeHint().width()
+        clear_w = self.b_uncheck_all.sizeHint().width()
+        y = 6
+        h = 30
+        self.b_check_all.setGeometry(8, y, check_w, h)
+        self.b_uncheck_all.setGeometry(8 + check_w + gap, y, clear_w, h)
+        buttons_right = 8 + check_w + gap + clear_w + 8
+        tree = self.tree
+        origin = tree.x() + tree.viewport().x()
+        for col, label in ((0, self.h_folder), (1, self.h_media), (2, self.h_files)):
+            x = origin + tree.columnViewportPosition(col)
+            w = tree.columnWidth(col)
+            if col == 0:
+                x = max(x, buttons_right)
+                w = max(36, origin + tree.columnViewportPosition(0) + tree.columnWidth(0) - x)
+            right = head.width() - 10
+            if x >= right:
+                label.hide()
+                continue
+            label.setGeometry(x, 0, max(24, min(w, right - x)), head.height())
+            label.show()
+
+    def _event_nodes(self) -> list:
+        found = []
+        stack = [self.tree.invisibleRootItem()]
+        while stack:
+            node = stack.pop()
+            if node.data(0, EVENT_KEY):
+                found.append(node)
+            stack.extend(node.child(i) for i in range(node.childCount()))
+        return found
+
+    def _refresh_event_buttons(self) -> None:
+        nodes = self._event_nodes() if hasattr(self, "tree") else []
+        ready = bool(nodes)
+        if hasattr(self, "b_check_all"):
+            self.b_check_all.setEnabled(ready and any(n.checkState(0) != Qt.CheckState.Checked for n in nodes))
+            self.b_uncheck_all.setEnabled(ready and any(n.checkState(0) == Qt.CheckState.Checked for n in nodes))
+
+    def set_all_events(self, checked: bool) -> None:
+        """Tick or clear every proposed outing, then rebuild the plan once."""
+        if not self.events:
+            return
+        keep = None
+        current = self.tree.currentItem()
+        if current is not None:
+            keep = current.data(0, Qt.ItemDataRole.UserRole)
+        if checked:
+            self.rejected.clear()
+            self.replan()
+        else:
+            # One rebuild turns the current outings off. A second pass catches any
+            # new outing that smart grouping proposes from the photos left behind.
+            self.rejected.update(event.key for event in self.events)
+            self.replan()
+            extra = {event.key for event in self.events if event.accepted}
+            if extra:
+                self.rejected.update(extra)
+                self.replan()
+        if keep:
+            self._select_path(str(keep))
+        self._refresh_event_buttons()
+
+    def _select_path(self, path: str) -> None:
+        stack = [self.tree.invisibleRootItem()]
+        while stack:
+            node = stack.pop()
+            if node.data(0, Qt.ItemDataRole.UserRole) == path:
+                self.tree.setCurrentItem(node)
+                return
+            stack.extend(node.child(i) for i in range(node.childCount()))
+
     def _apply_folder_overrides(self):
         """Put back photos the user dragged into another folder."""
         if not self.folder_overrides:
@@ -1653,6 +1782,8 @@ class MainWindow(QMainWindow):
             _assign_names(self.items)
 
     def eventFilter(self, watched, event):
+        if watched is self.tree and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+            self._sync_tree_head()
         if watched is self.tree.viewport():
             kind = event.type()
             if kind in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
@@ -1770,6 +1901,8 @@ class MainWindow(QMainWindow):
         self.places = {key: place for key, place in self.places.items() if key in nodes}
         self._building = False
         self.show_places()
+        self._refresh_event_buttons()
+        self._sync_tree_head()
         files = sum(len(it.moves) for it in self.items)
         accepted = sum(e.accepted for e in self.events)
         self.status.setText(

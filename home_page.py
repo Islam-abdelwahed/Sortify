@@ -610,7 +610,7 @@ class HomePage(QWidget):
         outer.addWidget(top)
 
         self.cards_wrap = QWidget()
-        self.cards_wrap.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.cards_wrap.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         cards_outer = QVBoxLayout(self.cards_wrap)
         cards_outer.setContentsMargins(32, 0, 32, 0)
         cards_outer.setSpacing(0)

@@ -19,22 +19,22 @@ from app_paths import app_root
 UI_DIR = app_root() / "ui"
 SETTINGS = UI_DIR / "settings.json"
 
-# Palette from the user: navy, blue, sky, ice. Light uses it as sent.
+# Palette from the user: indigo, periwinkle, lavender, pink, ice. Light uses it as sent.
 # Dark keeps the same hues and flips the light and dark roles.
 THEMES = {
     "dark": dict(
-        bg="#12243f", side="#0e1c33", surface="#1b365d", raised="#244872", pearl="#1e4068", border="#2f5d88",
-        line="#5aa4c0", text="#e7f8fc", muted="#a0e0ef", faint="#6eabc0", accent="#60c1e5", accent_hi="#a0e0ef",
-        focus="#60c1e5", ok="#60c1e5", ok_hi="#a0e0ef", bad="#ff8d86", select="#244872", hover="#244872",
-        handle="#3d6a94", handle_hi="#60c1e5", on_accent="#1b365d", card_line="#60c1e5", shadow="#06101c",
-        grad_top="#0e1c33", grad_mid="#1b365d", grad_bottom="#005a9c",
+        bg="#24255a", side="#1c1d45", surface="#34366f", raised="#45488a", pearl="#3a3c78", border="#6064ae",
+        line="#9f92c7", text="#f6f7fb", muted="#ebc9e1", faint="#b7a8d4", accent="#c9b6e0", accent_hi="#ebc9e1",
+        focus="#c9b6e0", ok="#c9b6e0", ok_hi="#ebc9e1", bad="#ff8d86", select="#45488a", hover="#45488a",
+        handle="#6064ae", handle_hi="#ebc9e1", on_accent="#2b2c6c", card_line="#9f92c7", shadow="#12132e",
+        grad_top="#1c1d45", grad_mid="#2b2c6c", grad_bottom="#6064ae",
     ),
     "light": dict(
-        bg="#a0e0ef", side="#d7f3f8", surface="#ffffff", raised="#e7f6fb", pearl="#f4fcfe", border="#8ec9dc",
-        line="#5f93ad", text="#1b365d", muted="#3e6480", faint="#6d97ad", accent="#005a9c", accent_hi="#0074c0",
-        focus="#005a9c", ok="#005a9c", ok_hi="#0074c0", bad="#c4334a", select="#d5f2f8", hover="#d8f3f9",
-        handle="#8ec9dc", handle_hi="#005a9c", on_accent="#ffffff", card_line="#005a9c", shadow="#1b365d",
-        grad_top="#a0e0ef", grad_mid="#7fd0e8", grad_bottom="#60c1e5",
+        bg="#f6f7fb", side="#f8eef6", surface="#ffffff", raised="#f8eef6", pearl="#fbf7fc", border="#c9b8d8",
+        line="#9f92c7", text="#2b2c6c", muted="#6064ae", faint="#8d86b4", accent="#2b2c6c", accent_hi="#6064ae",
+        focus="#6064ae", ok="#2b2c6c", ok_hi="#6064ae", bad="#c4334a", select="#ebc9e1", hover="#f3e4f0",
+        handle="#c9b8d8", handle_hi="#2b2c6c", on_accent="#ffffff", card_line="#6064ae", shadow="#2b2c6c",
+        grad_top="#f6f7fb", grad_mid="#f3e4f0", grad_bottom="#ebc9e1",
     ),
 }
 c = dict(THEMES["dark"])  # the colours in use; updated by apply_theme
@@ -118,11 +118,15 @@ QPushButton { background: @pearl; border: 1px solid @border; border-radius: 11px
 QPushButton:hover { background: @raised; }
 QPushButton:pressed { background: @hover; }
 QPushButton:disabled { color: @faint; }
-QPushButton[kind="primary"], QPushButton[kind="go"] { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 18px; padding: 8px 22px; }
+QPushButton[kind="primary"], QPushButton[kind="go"] { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 22px; padding: 12px 32px; min-height: 40px; font-size: 13pt; font-weight: 700; }
 QPushButton[kind="primary"]:hover, QPushButton[kind="go"]:hover { background: @accent_hi; border-color: @accent_hi; }
 QPushButton[kind="primary"]:pressed, QPushButton[kind="go"]:pressed { background: @accent; border-color: @accent; }
 QPushButton[kind="primary"]:disabled, QPushButton[kind="go"]:disabled { background: @raised; border-color: @raised; color: @faint; }
-QPushButton#backBtn { background: @surface; border: 1px solid @border; border-radius: 11px; padding: 6px 14px 6px 10px; color: @text; font-weight: 600; }
+QPushButton[kind="back"] { background: @surface; border: 1px solid @border; border-radius: 22px; padding: 12px 28px; min-height: 40px; color: @text; font-size: 13pt; font-weight: 700; }
+QPushButton[kind="back"]:hover { background: @raised; border-color: @card_line; }
+QPushButton[kind="back"]:pressed { background: @hover; }
+QPushButton[kind="back"]:disabled { color: @faint; }
+QPushButton#backBtn { background: @surface; border: 1px solid @border; border-radius: 14px; padding: 8px 16px 8px 12px; min-height: 28px; color: @text; font-size: 11pt; font-weight: 700; }
 QPushButton#backBtn:hover { background: @raised; border-color: @card_line; }
 QPushButton#backBtn:pressed { background: @hover; }
 QPushButton#backBtn:disabled { color: @faint; }
@@ -132,7 +136,15 @@ QPushButton#stopBtn:pressed { background: @hover; }
 QPushButton#pickBtn { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 16px; padding: 14px 22px; min-height: 28px; font-size: 12pt; font-weight: 600; }
 QPushButton#pickBtn:hover { background: @accent_hi; border-color: @accent_hi; }
 QPushButton#pickBtn:pressed { background: @accent; border-color: @accent; }
-QPushButton#nextBtn { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 18px; padding: 10px 28px; min-height: 24px; font-weight: 600; }
+QPushButton#nextBtn { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 22px; padding: 12px 36px; min-height: 40px; font-size: 13pt; font-weight: 700; }
+QPushButton#applyBtn { background: @accent; border: 1px solid @accent; color: @on_accent; border-radius: 22px; padding: 12px 26px; min-height: 44px; font-size: 14pt; font-weight: 700; }
+QPushButton#applyBtn:hover { background: @accent_hi; border-color: @accent_hi; }
+QPushButton#applyBtn:pressed { background: @accent; border-color: @accent; }
+QPushButton#applyBtn:disabled { background: @raised; border-color: @raised; color: @faint; }
+QPushButton#backStepBtn { background: @surface; border: 1px solid @border; border-radius: 22px; padding: 12px 22px; min-height: 44px; color: @text; font-size: 13pt; font-weight: 700; }
+QPushButton#backStepBtn:hover { background: @hover; border-color: @accent; color: @text; }
+QPushButton#backStepBtn:pressed { background: @raised; border-color: @accent; }
+QPushButton#backStepBtn:disabled { color: @faint; }
 QPushButton#nextBtn:hover { background: @accent_hi; border-color: @accent_hi; }
 QPushButton#nextBtn:disabled { background: @raised; border-color: @raised; color: @faint; }
 QPushButton[kind="quiet"] { background: transparent; border: 1px solid transparent; color: @accent; padding: 7px 8px; }
@@ -174,10 +186,17 @@ QSlider::handle:horizontal:hover { border-color: @accent; }
 QSlider::sub-page:horizontal { background: @accent; border-radius: 1px; }
 
 QTreeWidget, QListWidget, QScrollArea { background: @surface; border: 1px solid @border; border-radius: 18px; outline: 0; padding: 6px; }
+QWidget#treePanel { background: @surface; border: 1px solid @border; border-radius: 18px; }
+QWidget#treePanel QTreeWidget { background: transparent; border: none; border-radius: 0; padding: 4px 6px 6px 6px; }
 QListWidget#nav { padding: 0; }
 QScrollArea#bare { background: transparent; border: none; padding: 0; }
 QScrollArea#bare > QWidget > QWidget { background: transparent; }
-QTreeWidget::item { padding: 5px 2px; }
+QTreeWidget::item { padding: 9px 4px; min-height: 26px; }
+QWidget#treeHead { background: transparent; border: none; border-bottom: 1px solid @border; }
+QWidget#treeHead QLabel { background: transparent; color: @muted; font-weight: 600; padding: 8px 6px; }
+QPushButton#treePick { background: @raised; border: 1px solid @border; border-radius: 10px; padding: 5px 10px; min-height: 22px; font-size: 9.5pt; font-weight: 700; color: @text; }
+QPushButton#treePick:hover { background: @hover; border-color: @card_line; }
+QPushButton#treePick:disabled { color: @faint; }
 QTreeWidget::item:selected { background: @select; color: @text; }
 QListWidget::item { border-radius: 8px; padding: 4px; border: 2px solid transparent; }
 QListWidget::item:selected { background: @select; color: @text; border: 2px solid @focus; }
@@ -360,7 +379,7 @@ class GradientCanvas(QWidget):
 # ------------------------------------------------------ building blocks
 
 def kind(button: QPushButton, name: str) -> QPushButton:
-    """primary = the main step, go = commits changes, quiet = secondary."""
+    """primary = the main step, go = commits changes, back = step back, quiet = secondary."""
     button.setProperty("kind", name)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     return button
@@ -563,11 +582,11 @@ class Choice(QFrame):
         lay.setContentsMargins(16, 12, 16, 12)
         lay.setSpacing(8)
         lay.addWidget(label(question, "ask", wrap=True))
-        answers = QHBoxLayout()
+        self.answers = QHBoxLayout()
         self.seg = Segmented(options, value)
-        answers.addWidget(self.seg)
-        answers.addStretch(1)
-        lay.addLayout(answers)
+        self.answers.addWidget(self.seg)
+        self.answers.addStretch(1)
+        lay.addLayout(self.answers)
         self.result = label("", "outcome")
         lay.addWidget(self.result)
         if extra is not None:
@@ -582,6 +601,10 @@ class Choice(QFrame):
         if key in self.seg.buttons:
             self.seg.set(key)
             self.refresh()
+
+    def add_answer_widget(self, widget: QWidget) -> None:
+        """Put a control on the same row as the answers."""
+        self.answers.addWidget(widget)
 
     def refresh(self, note: str | None = None) -> None:
         self.result.setText("← " + (note or self.outcome[self.value()]))
@@ -1019,6 +1042,7 @@ class PhotoGrid(HintList):
         self.setFlow(QListWidget.Flow.LeftToRight)
         self.setWrapping(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setAutoScroll(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
         self.itemDoubleClicked.connect(self._open)
@@ -1033,6 +1057,11 @@ class PhotoGrid(HintList):
         self._thumb_wait.setSingleShot(True)
         self._thumb_wait.timeout.connect(self._load_visible_thumbs)
         self.verticalScrollBar().valueChanged.connect(lambda _v: self._thumb_wait.start(30))
+        self._banding = False
+        self._band_pos = QPoint()
+        self._band_scroll = QTimer(self)
+        self._band_scroll.setInterval(16)
+        self._band_scroll.timeout.connect(self._scroll_selection_band)
 
     def use_lazy_thumbs(self, source) -> None:
         """Load pictures as they scroll into view, instead of all at once."""
@@ -1181,6 +1210,76 @@ class PhotoGrid(HintList):
                 gone = True
         if gone or (watched and any(not Path(p).exists() for p in watched)):
             self.files_removed.emit()
+
+    def mousePressEvent(self, event) -> None:
+        super().mousePressEvent(event)
+        self._banding = False
+        self._band_scroll.stop()
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        pos = event.position().toPoint()
+        item = self.itemAt(pos)
+        # A drag of photos already selected is not a rubber-band selection.
+        if self.drag_photos and item is not None and item.isSelected():
+            return
+        self._banding = True
+        self._band_pos = pos
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._banding and event.buttons() & Qt.MouseButton.LeftButton:
+            self._band_pos = event.position().toPoint()
+            self._follow_band_edge()
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._banding = False
+        self._band_scroll.stop()
+        super().mouseReleaseEvent(event)
+
+    def _follow_band_edge(self) -> None:
+        """Scroll while the selection drag is past the top or bottom, faster the farther it goes."""
+        y = self._band_pos.y()
+        height = self.viewport().height()
+        if y < 0 or y > height:
+            if not self._band_scroll.isActive():
+                self._band_scroll.start()
+        else:
+            self._band_scroll.stop()
+
+    def _scroll_selection_band(self) -> None:
+        if not self._banding:
+            self._band_scroll.stop()
+            return
+        y = self._band_pos.y()
+        height = self.viewport().height()
+        if y < 0:
+            step = -self._band_step(-y)
+        elif y > height:
+            step = self._band_step(y - height)
+        else:
+            self._band_scroll.stop()
+            return
+        bar = self.verticalScrollBar()
+        before = bar.value()
+        bar.setValue(before + step)
+        if bar.value() == before:
+            return
+        # Keep the rubber band tied to the mouse after the view moves.
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtCore import QEvent
+
+        held = QMouseEvent(
+            QEvent.Type.MouseMove,
+            self._band_pos,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(self.viewport(), held)
+
+    @staticmethod
+    def _band_step(distance: int) -> int:
+        return max(3, min(72, 3 + distance // 3))
 
     def keyPressEvent(self, event) -> None:
         ctrl = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
