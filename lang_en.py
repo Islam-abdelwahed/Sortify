@@ -366,8 +366,10 @@ EN = {
         "Download it ({0} MB)",
     "اتوقف. اللي اتحلل محفوظ، اضغط تحليل تاني للتكملة.":
         "Stopped. What was analysed is kept, press analyse again to go on.",
-    "الفولدر ده مفيش فيه صور ولا فيديوهات. البرنامج بيقرا الملفات اللي في الفولدر نفسه مش اللي جوه فولدرات فرعية، فاختار الفولدر اللي الصور فيه مباشرة.":
-        "This folder has no photos or videos. The program reads the files in the folder itself, not inside subfolders, so choose the folder the photos are directly in.",
+    "الفولدر ده مفيش فيه صور ولا فيديوهات.":
+        "This folder has no photos or videos.",
+    " البرنامج بيقرا الملفات اللي في الفولدر نفسه. لو الصور جوه فولدرات تحته، علّم على «وكل الفولدرات اللي تحته».":
+        " The program reads the files in the folder itself. If the photos are in folders under it, switch on “And all folders under it”.",
     "مش هتتحسب خروجة: صورها هتتوزع عادي على باقي الفولدرات.":
         "Will not count as an outing: its photos are split as usual among the other folders.",
     "اختيار…":
@@ -410,10 +412,32 @@ EN = {
         "Looking for the photos already in the library…",
     "ادمج الـ {0} خروجات دول في خروجة واحدة":
         "Merge these {0} outings into one outing",
+    "احذف الخروجة بالصور اللي فيها ({0})…":
+        "Delete the outing and its photos ({0})…",
+    "أسماء متكررة":
+        "Same names",
+    "{0} صورة هتتحط باسم صورة موجودة قبلها في نفس الفولدر.":
+        "{0} photos would be put under a name another photo already has in the same folder.",
+    "استبدال: الصورة اللي هناك تتشال، وتقدر ترجّعها بعدين.\n"
+    "تخطي: الصورة دي تفضل في مكانها ومتتنقلش.\n"
+    "إعادة تسمية: الاتنين يفضلوا، والجديدة تاخد رقم جنب اسمها.":
+        "Replace: the photo already there is taken away, and you can put it back later.\n"
+        "Skip: this photo stays where it is and is not moved.\n"
+        "Rename: both stay, and the new one gets a number beside its name.",
+    "استبدال":
+        "Replace",
+    "تخطي":
+        "Skip",
+    "إعادة تسمية":
+        "Rename",
     "فك الدمج ({0} خروجات)":
         "Split the merge ({0} outings)",
     "هيطلع في:\n{0}\n\nدوس عشان تغيّر المكان.":
         "Goes to:\n{0}\n\nPress to change the place.",
+    "اعمل من الـ {0} صور دي خروجة":
+        "Make these {0} photos an outing",
+    "{0} صورة بقوا خروجة واحدة في التقسيم. مفيش ملف اتنقل على الجهاز لسه. كليك يمين على الخروجة لتسميتها، ولو عايز تفكّها: كليك يمين على صورها ← «رجّعها لمكانها الأصلي».":
+        "{0} photos are now one outing in the split. No file has been moved on the computer yet. Right-click the outing to name it; to undo it, right-click its photos → “Put it back where it was”.",
     "رجّعها لمكانها الأصلي{0}":
         "Put it back where it was{0}",
     "{0} صورة راحت «{1}» في التقسيم. مفيش ملف اتنقل على الجهاز لسه. عشان ترجّعها: كليك يمين عليها ← «رجّعها لمكانها الأصلي».":

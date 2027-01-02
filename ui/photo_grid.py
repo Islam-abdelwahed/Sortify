@@ -9,12 +9,12 @@ from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QMimeDat
 from PySide6.QtGui import QColor, QDrag, QIcon, QImage, QMouseEvent, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QListWidgetItem,
-    QApplication, QHBoxLayout, QLabel, QListWidget, QSlider, QWidget, QMenu, QStyle,
+    QApplication, QHBoxLayout, QLabel, QListWidget, QSlider, QWidget, QStyle,
 )
 
 from lang import T
 from ui import store
-from ui.controls import label
+from ui.controls import label, menu as new_menu
 from ui.theme import c
 
 
@@ -110,7 +110,7 @@ def file_menu(parent: QWidget, paths: list, clicked, where: QPoint, allow_cut: b
     *clicked* the one under the mouse (None on empty space). *extra(menu)*
     may add a page's own entries on top and returns {action: function}.
     *delete(paths)* adds a delete entry."""
-    menu = QMenu(parent)
+    menu = new_menu(parent)
     own = extra(menu) if extra else {}
     if own:
         menu.addSeparator()
@@ -150,6 +150,19 @@ delete_handler = None
 def set_delete_handler(handler) -> None:
     global delete_handler
     delete_handler = handler
+
+
+def can_delete() -> bool:
+    """Whether deleting is set up at all (the app sets it up at start)."""
+    return delete_handler is not None
+
+
+def delete_files(parent: QWidget, paths: list, after=None) -> None:
+    """Delete *paths* the one way the program deletes: asked first when there are several, to the
+    bin the settings name, then *after()*. A page that deletes from somewhere other than a
+    picture grid (an outing of the result tree) comes through here too."""
+    if delete_handler and paths:
+        delete_handler(parent, list(paths), after)
 
 
 class HintList(QListWidget):
@@ -723,7 +736,7 @@ class PhotoGrid(HintList):
                   self.delete if self.allow_delete and delete_handler else None)
 
     def delete(self, paths: list[Path]) -> None:
-        delete_handler(self, paths, self.drop_missing)
+        delete_files(self, paths, self.drop_missing)
 
     def drop_missing(self) -> None:
         """Take photos whose files are gone off the grid."""
@@ -747,7 +760,7 @@ class PhotoGrid(HintList):
             paths_to_clipboard(paths) if shift else files_to_clipboard(paths)
         elif ctrl and event.key() == Qt.Key.Key_X and paths and self.allow_cut:
             files_to_clipboard(paths, cut=True)
-        elif event.key() == Qt.Key.Key_Delete and paths and self.allow_delete and delete_handler and not self.sticky:
+        elif event.key() == Qt.Key.Key_Delete and paths and self.allow_delete and can_delete() and not self.sticky:
             self.delete(paths)  # (in a sticky grid the selection is not "these files": delete from the menu)
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentItem() is not None:
             self._open(self.currentItem())

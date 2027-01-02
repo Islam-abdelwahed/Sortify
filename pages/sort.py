@@ -9,7 +9,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QFileDialog, QGridLayout, QHBoxLayout, QInputDialog,
-    QLineEdit, QListWidgetItem, QMenu, QMessageBox, QHeaderView, QPushButton,
+    QLineEdit, QListWidgetItem, QMessageBox, QHeaderView, QPushButton,
     QSpinBox, QSplitter, QStyle, QTreeWidget, QTreeWidgetItem, QWidget,
 )
 
@@ -24,7 +24,7 @@ from organizer import apply as fileops
 from organizer import faces, library, people, scene, vision
 from organizer.decide import decide
 from organizer.smart import Stopped
-from organizer.plan import EVENTS, IN_EVENT, UNKNOWN_YEAR, Memo, Options, build_plan, find_events, summarize
+from organizer.plan import EVENTS, IN_EVENT, MADE, UNKNOWN_YEAR, Memo, Options, build_plan, find_events, summarize
 from organizer.scan import scan
 
 MAX_THUMBS = 20000  # rows of one folder; their pictures are only loaded when they come on screen
@@ -57,6 +57,7 @@ class SortPage(StepsPage):
         self.moved: dict[str, str] = {}  # a photo's path -> where the user dragged it: IN_EVENT + key, or a folder
         self._building = False
         self.analyzed_src = None
+        self.analyzed_sub = False  # whether that reading went into the folders under it
         self.library = None  # the sorted collection in the output folder, when adding to it
         self.already: frozenset = frozenset()  # shots of this folder the library already holds
         self.analyzed_lib = None  # the output folder the two above were read from
@@ -79,11 +80,14 @@ class SortPage(StepsPage):
         grid.addWidget(self.src._browse, 0, 2)
         self.src_err = ui.FieldError(self.src)
         self.dst_err = ui.FieldError(self.dst)
+        self.chk_sub = ui.Toggle(T("وكل الفولدرات اللي تحته"))  # the same switch as the search page
+        self.chk_sub.toggled.connect(lambda _on: self.save_answers())
         grid.addWidget(self.src_err, 1, 1)
-        grid.addWidget(ui.row_label(T("فولدر الناتج")), 2, 0)
-        grid.addWidget(self.dst, 2, 1)
-        grid.addWidget(self.dst._browse, 2, 2)
-        grid.addWidget(self.dst_err, 3, 1)
+        grid.addWidget(self.chk_sub, 2, 1)
+        grid.addWidget(ui.row_label(T("فولدر الناتج")), 3, 0)
+        grid.addWidget(self.dst, 3, 1)
+        grid.addWidget(self.dst._browse, 3, 2)
+        grid.addWidget(self.dst_err, 4, 1)
         self.src.returnPressed.connect(self.to_settings)
         self.dst.returnPressed.connect(self.to_settings)
         self.b_next = ui.kind(QPushButton(T("التالي: الإعدادات")), "primary")
@@ -353,7 +357,8 @@ class SortPage(StepsPage):
     def to_result(self):
         src = self.src.text().strip()
         want_faces, want_scene = self.needs()
-        if self.assets is not None and self.analyzed_src == src and self.analyzed_lib == self.library_root() \
+        if self.assets is not None and self.analyzed_src == src and self.analyzed_sub == self.chk_sub.isChecked() \
+                and self.analyzed_lib == self.library_root() \
                 and (self.read_faces or not want_faces) and (self.read_scenes or not want_scene):
             self.plan_and_show()
         else:  # a new folder, or an answer now asks for something that was not looked at
@@ -378,7 +383,8 @@ class SortPage(StepsPage):
         ui.store.save_setting("sort_answers", {
             "choices": {name: q.value() for name, q in self.kept_answers.items()},
             "numbers": {name: sp.value() for name, sp in self.spins.items()},
-            "src": self.src.text().strip().strip('"'), "dst": self.dst.text().strip().strip('"')})
+            "src": self.src.text().strip().strip('"'), "dst": self.dst.text().strip().strip('"'),
+            "sub": self.chk_sub.isChecked()})
 
     def restore_answers(self):
         saved = ui.store.load_settings().get("sort_answers") or {}
@@ -393,6 +399,7 @@ class SortPage(StepsPage):
         for field, text in ((self.src, saved.get("src")), (self.dst, saved.get("dst"))):
             if text and not field.text() and Path(text).is_dir():
                 field.setText(text)
+        self.chk_sub.setChecked(bool(saved.get("sub")))
         self._answers_ready = True
 
     def settings_changed(self):
@@ -510,7 +517,7 @@ class SortPage(StepsPage):
         )
 
     def lock(self, busy: bool):
-        for w in (self.b_analyze, self.b_undo, self.b_next, self.src, self.dst):
+        for w in (self.b_analyze, self.b_undo, self.b_next, self.src, self.dst, self.chk_sub):
             w.setEnabled(not busy)
         self.b_apply.setEnabled(not busy and bool(self.items) and self.plan_job is None)
 
@@ -533,6 +540,7 @@ class SortPage(StepsPage):
             return
         self.save_answers()  # with the two folders as they are now
         src = Path(self.src.text().strip().strip('"'))
+        sub = self.chk_sub.isChecked()
         lib_root = self.library_root()
         auto = self.auto_on()
         want_faces, want_scene = self.needs()
@@ -547,7 +555,7 @@ class SortPage(StepsPage):
                 want_faces, want_scene = self.needs()
 
         def work(progress, cancelled):
-            assets = scan(src, progress=lambda d, n: progress(T("قراءة التواريخ…"), d, n))
+            assets = scan(src, recursive=sub, progress=lambda d, n: progress(T("قراءة التواريخ…"), d, n))
             photos = [a.primary.path for a in assets
                       if a.kind in ("image", "video") and not a.primary.is_screenshot]
             found = {}
@@ -587,8 +595,8 @@ class SortPage(StepsPage):
                 return
             if not assets:
                 self.go(0)
-                self.src_err.fail(T("الفولدر ده مفيش فيه صور ولا فيديوهات. البرنامج بيقرا الملفات اللي في الفولدر "
-                                  "نفسه مش اللي جوه فولدرات فرعية، فاختار الفولدر اللي الصور فيه مباشرة."))
+                self.src_err.fail(T("الفولدر ده مفيش فيه صور ولا فيديوهات.") + ("" if sub else T(
+                    " البرنامج بيقرا الملفات اللي في الفولدر نفسه. لو الصور جوه فولدرات تحته، علّم على «وكل الفولدرات اللي تحته».")))
                 return
             self.assets, self.face_data, self.scene_data = assets, found, scenes
             self.memo = Memo()  # another reading: nothing worked out before holds
@@ -606,8 +614,8 @@ class SortPage(StepsPage):
                     self.merges = dict(saved.get("merged") or {})
                     self.moved = dict(saved.get("moved") or {})
                     self.places = dict(saved.get("places") or {})
-            self.analyzed_src = self.src.text().strip()
-            app_log.write(f"Analysed {len(assets)} shots in {src}")
+            self.analyzed_src, self.analyzed_sub = self.src.text().strip(), sub
+            app_log.write(f"Analysed {len(assets)} shots in {src}" + (" and the folders under it" if sub else ""))
             if auto:
                 self.choose_settings()
             self.plan_and_show(lambda: auto and self.auto_note and self.status.setText(self.auto_note))
@@ -864,8 +872,8 @@ class SortPage(StepsPage):
             return
         key = node.data(0, EVENT_KEY)
         path = node.data(0, Qt.ItemDataRole.UserRole) or ""
-        menu = QMenu(self)
-        act_name = act_reset = act_merge = act_split = None
+        menu = ui.menu(self)
+        act_name = act_reset = act_merge = act_split = act_delete = None
         by_key = {e.key: e for e in self.events}
         # the outings to merge: the selected ones that are ticked, in the order of the tree
         picked = [n.data(0, EVENT_KEY) for n in self.tree.selectedItems()]
@@ -879,6 +887,8 @@ class SortPage(StepsPage):
                 act_merge = menu.addAction(T("ادمج الـ {0} خروجات دول في خروجة واحدة").format(len(picked)))
             if by_key[key].parts > 1:
                 act_split = menu.addAction(T("فك الدمج ({0} خروجات)").format(by_key[key].parts))
+            if self.plan_job is None and ui.can_delete():
+                act_delete = menu.addAction(T("احذف الخروجة بالصور اللي فيها ({0})…").format(len(by_key[key].assets)))
             menu.addSeparator()
         act_all = act_none = None
         if self.events:  # from any row: tick every outing, or none
@@ -906,6 +916,9 @@ class SortPage(StepsPage):
             key = self.merge_outings(picked)
         elif chosen == act_split:
             self.split_outing(key)
+        elif chosen == act_delete:
+            self.delete_outing(key)
+            return
         elif chosen in (act_all, act_none):
             self.tick_all_outings(chosen == act_all)
             return
@@ -930,6 +943,28 @@ class SortPage(StepsPage):
         if into not in self.event_names and len(named) == 1:  # the only name given goes to the merged outing
             self.event_names[into] = self.event_names.pop(named[0])
         return into
+
+    def delete_outing(self, key: str):
+        """Delete every photo of an outing, the way any panel deletes (asked first, to the bin the
+        settings name, so it can be put back). The outing goes with its photos: what is left of
+        the plan is worked out again from what was kept, with no picture read."""
+        event = next((e for e in self.events if e.key == key), None)
+        if event is None:
+            return
+        paths = [a.primary.path for a in event.assets]  # the delete takes the files that go with each photo
+
+        def after():
+            if not any(p.exists() for p in paths):  # all of it went: what was decided about it goes too
+                self.event_names.pop(key, None)
+                self.rejected.discard(key)
+                self.merges = {member: into for member, into in self.merges.items() if key not in (member, into)}
+            gone = {str(p) for p in paths if not p.exists()}
+            self.moved = {p: where for p, where in self.moved.items() if p not in gone}
+            self.thumbs.drop_missing()  # when the grid showed them, this already takes them out of the plan
+            if any(not a.primary.path.exists() for a in self.assets or []):
+                self.files_deleted()  # they were not on the grid: the plan still has to let them go
+
+        ui.delete_files(self, paths, after)
 
     def split_outing(self, key: str):
         """Undo a merge: the outings come back as the program found them."""
@@ -1008,6 +1043,10 @@ class SortPage(StepsPage):
         act_clear = menu.addAction(T("امسح المراجع اللي اخترتها ({0}) وارجع للتخمين التلقائي").format(len(refs)))
         act_clear.setEnabled(bool(refs))
         own = {act_me: lambda: self.set_me(path, refs), act_clear: lambda: self.set_me(None, refs)}
+        picked = [str(p) for p in self.thumbs.paths()]
+        if len(picked) > 1 and self.q_events.value() == "on" and self.plan_job is None:
+            # photos the program did not see as one outing: the user says they are
+            own[menu.addAction(T("اعمل من الـ {0} صور دي خروجة").format(len(picked)))] = lambda: self.make_outing(picked)
         dragged = [str(p) for p in self.thumbs.paths() if str(p) in self.moved]
         if dragged:  # photos the user dragged here: they can go back to where the program put them
             more = f" ({len(dragged)})" if len(dragged) > 1 else ""
@@ -1052,6 +1091,27 @@ class SortPage(StepsPage):
         name = next((e.folder for e in self.events if IN_EVENT + e.key == target), target.rsplit("/", 1)[-1])
         self.replan(lambda: self.status.setText(
             T("{0} صورة راحت «{1}» في التقسيم. مفيش ملف اتنقل على الجهاز لسه. عشان ترجّعها: كليك يمين عليها ← «رجّعها لمكانها الأصلي».").format(len(chosen), re.sub(r' [(][0-9]+[)]$', '', name))))
+
+    def make_outing(self, paths: list):
+        """Make one outing of these photos. It is kept as where the photos were put, like a drag
+        (Options.placed), so it is remembered with the folder's other decisions, the re-plan
+        reads no picture, and "put it back where it was" takes a photo out of it again."""
+        known = {str(it.asset.primary.path) for it in self.items}
+        chosen = [str(p) for p in paths if str(p) in known]
+        if len(chosen) < 2:
+            return
+        taken = {e.key for e in self.events} | {where[len(IN_EVENT):] for where in self.moved.values()
+                                                if where.startswith(IN_EVENT)}
+        key = base = MADE + Path(chosen[0]).name
+        nth = 1
+        while key in taken:  # the same first photo was made an outing before: another key, not that outing again
+            nth += 1
+            key = f"{base}:{nth}"
+        for p in chosen:
+            self.moved[p] = IN_EVENT + key
+        self.replan_keeping(key)
+        self._plan_then.append(lambda: self.status.setText(
+            T("{0} صورة بقوا خروجة واحدة في التقسيم. مفيش ملف اتنقل على الجهاز لسه. كليك يمين على الخروجة لتسميتها، ولو عايز تفكّها: كليك يمين على صورها ← «رجّعها لمكانها الأصلي».").format(len(chosen))))
 
     def unmove_photos(self, paths: list):
         for p in paths:
@@ -1107,12 +1167,18 @@ class SortPage(StepsPage):
         if ok != QMessageBox.StandardButton.Yes:
             return
         items = self.items
+        on_clash = fileops.RENAME
+        same = fileops.clashes(items, dst, places)  # two outings merged, a photo moved: two photos, one name
+        if same:
+            on_clash = ui.ask_clash(self, len(same))
+            if on_clash is None:
+                return
 
         def work(progress, cancelled):
             verb_ing = T("جاري النقل…") if mode == "move" else T("جاري النسخ…")
             return fileops.apply_plan(items, dst, mode,
                                       progress=lambda d, n: progress(verb_ing, d, n),
-                                      cancelled=cancelled, places=places, fix_dates=fix_dates)
+                                      cancelled=cancelled, places=places, fix_dates=fix_dates, on_clash=on_clash)
 
         def finished(log_path):
             if mode == "move":  # the folder is empty now: nothing to open again

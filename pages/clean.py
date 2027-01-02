@@ -550,10 +550,17 @@ class CleanPage(StepsPage):
         if ok != QMessageBox.StandardButton.Yes:
             return
         items = clean.review_items(chosen, {id(s): key for s in chosen}, self.root)
+        on_clash = fileops.RENAME
+        same = fileops.clashes(items, dest)  # a name already in the review folder from an earlier move
+        if same:
+            on_clash = ui.ask_clash(self, len(same))
+            if on_clash is None:
+                return
 
         def work(progress, cancelled):
             return fileops.apply_plan(items, dest, "move",
-                                      progress=lambda d, n: progress(T("جاري النقل…"), d, n), cancelled=cancelled)
+                                      progress=lambda d, n: progress(T("جاري النقل…"), d, n), cancelled=cancelled,
+                                      on_clash=on_clash)
 
         def finished(log_path):
             self.drop_missing()  # what moved leaves the stock-take; the other sections are as they were

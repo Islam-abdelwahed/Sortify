@@ -23,6 +23,36 @@ def kind(button: QPushButton, name: str) -> QPushButton:
     return button
 
 
+def menu(parent: QWidget | None = None) -> QMenu:
+    """Every menu of the program. It reads in the direction of the language, whatever the
+    direction of the panel it opens on: a picture grid is laid out left to right in Arabic
+    too, and a menu left to take that puts its words and its shortcuts on the wrong sides."""
+    made = QMenu(parent)
+    made.setLayoutDirection(Qt.LayoutDirection.RightToLeft if lang.RTL else Qt.LayoutDirection.LeftToRight)
+    return made
+
+
+def ask_clash(parent: QWidget, count: int) -> str | None:
+    """Photos about to land on a name already taken: the user picks, as Explorer asks, one answer
+    for all of them. Returns "replace", "skip", "rename", or None when the user backs out.
+    The words of the answers are organizer.apply's REPLACE, SKIP and RENAME."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setLayoutDirection(Qt.LayoutDirection.RightToLeft if lang.RTL else Qt.LayoutDirection.LeftToRight)
+    box.setWindowTitle(T("أسماء متكررة"))
+    box.setText(T("{0} صورة هتتحط باسم صورة موجودة قبلها في نفس الفولدر.").format(count))
+    box.setInformativeText(T("استبدال: الصورة اللي هناك تتشال، وتقدر ترجّعها بعدين.\n"
+                             "تخطي: الصورة دي تفضل في مكانها ومتتنقلش.\n"
+                             "إعادة تسمية: الاتنين يفضلوا، والجديدة تاخد رقم جنب اسمها."))
+    replace = box.addButton(T("استبدال"), QMessageBox.ButtonRole.AcceptRole)
+    skip = box.addButton(T("تخطي"), QMessageBox.ButtonRole.AcceptRole)
+    rename = box.addButton(T("إعادة تسمية"), QMessageBox.ButtonRole.AcceptRole)
+    box.addButton(T("إلغاء"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(rename)  # the one that loses nothing
+    box.exec()
+    return {replace: "replace", skip: "skip", rename: "rename"}.get(box.clickedButton())
+
+
 def browse(edit: QLineEdit, slot, tip: str = T("اختيار فولدر…")) -> QLineEdit:
     """Make the button that opens the folder chooser for *edit*: a button of its own with a
     folder on it, to stand beside the field as it does in other programs. The caller puts
@@ -176,7 +206,7 @@ class SplitButton(QWidget):
         self.arrow.setCursor(Qt.CursorShape.PointingHandCursor)
         self.main.setProperty("part", "mainR" if lang.RTL else "mainL")
         self.arrow.setProperty("part", "arrowL" if lang.RTL else "arrowR")
-        self.menu = QMenu(self)
+        self.menu = menu(self)
         self.acts = {}
         for key, text in choices:
             act = self.menu.addAction(text)

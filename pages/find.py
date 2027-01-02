@@ -13,7 +13,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMenu, QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter,
+    QListWidgetItem, QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter,
     QVBoxLayout, QWidget,
 )
 
@@ -22,9 +22,19 @@ from ui.task import Task
 import app_log
 import ui
 from pages.steps_page import StepsPage
-from organizer import faces, memory, people, search, vision
+from organizer import faces, memory, people, search, trash, vision
+from pages import trash as trash_page
 from organizer.plan import _clean_name
 from organizer.scan import scan
+
+
+def already_there(photo: Path, target: Path, move: bool) -> bool:
+    """A copy of this same photo is already at *target* (same size). A move never counts as
+    already there: the photo has to leave its place, and a look-alike is not it."""
+    try:
+        return not move and target.exists() and target.stat().st_size == photo.stat().st_size
+    except OSError:
+        return False
 
 DATA = Qt.ItemDataRole.UserRole
 SHOWN = 20000  # photos drawn at once; copying still takes every result
@@ -459,7 +469,7 @@ class FindPage(StepsPage):
 
     def face_menu(self, pos):
         item = self.faces_list.itemAt(pos)
-        menu = QMenu(self)
+        menu = ui.menu(self)
         name = menu.addAction(T("تسمية…")) if item is not None else None
         clear = menu.addAction(T("إلغاء الاختيار{0}\tEsc").format(ui.GAP)) if self.faces_list.selectedItems() else None
         if not menu.actions():
@@ -596,8 +606,20 @@ class FindPage(StepsPage):
 
     def copy(self, jobs: list[tuple[Path, Path]], where: str, move: bool = False):
         """Copy each (photo, folder) off the window thread. A photo already there is not copied
-        twice. With *move* the photo leaves its place: it always gets a name of its own there,
-        so one that only looks like a photo already there is never taken for it and lost."""
+        twice. With *move* the photo leaves its place, and a photo that only looks like one
+        already there is never taken for it. A name taken by another photo is put to the user
+        first (ui.ask_clash): replace, skip, or rename."""
+        bin_to, bin_folder = trash_page.target(), trash_page.folder()  # read here: the copy runs off the window thread
+        taken, claimed = [], set()
+        for photo, folder in jobs:
+            target = Path(folder) / photo.name
+            if (target.exists() and not already_there(photo, target, move)) or str(target).lower() in claimed:
+                taken.append(photo)
+            claimed.add(str(target).lower())
+        clash = ui.ask_clash(self, len(taken)) if taken else "rename"
+        if clash is None:
+            return
+
         def work(progress, cancelled):
             copied = failed = 0
             for n, (photo, folder) in enumerate(jobs):
@@ -607,13 +629,25 @@ class FindPage(StepsPage):
                     progress(T("جاري النقل…") if move else T("جاري النسخ…"), n, len(jobs))
                 try:
                     folder.mkdir(parents=True, exist_ok=True)
-                    target, k = folder / photo.name, 2
-                    while target.exists() and (move or target.stat().st_size != photo.stat().st_size):
-                        target = folder / f"{photo.stem} ({k}){photo.suffix}"
-                        k += 1
+                    target = folder / photo.name
+                    if already_there(photo, target, move):
+                        copied += 1  # the same photo, copied here before
+                        continue
+                    if target.exists():
+                        if clash == "skip":
+                            continue
+                        if clash == "replace":  # the photo replaced goes to the bin, where it can be put back
+                            if trash.delete([target], bin_to, bin_folder) or target.exists():
+                                failed += 1
+                                continue
+                        else:
+                            k = 2
+                            while target.exists():
+                                target = folder / f"{photo.stem} ({k}){photo.suffix}"
+                                k += 1
                     if move:
                         shutil.move(photo, target)
-                    elif not target.exists():
+                    else:
                         shutil.copy2(photo, target)
                     copied += 1
                 except OSError:

@@ -523,7 +523,6 @@ def review_items(shots: list[Shot], category_of: dict[int, str], root: Path):
     from .plan import Item
 
     items = []
-    used: dict[str, set[str]] = {}
     for s in shots:
         cat = category_of.get(id(s))
         if cat is None:
@@ -533,14 +532,6 @@ def review_items(shots: list[Shot], category_of: dict[int, str], root: Path):
         except ValueError:
             rel = ""
         folder = FOLDERS[cat] + (f"/{rel}" if rel not in ("", ".") else "")
-        taken = used.setdefault(folder, set())
-        n = 1
-        while True:
-            suffix = "" if n == 1 else f" ({n})"
-            names = [f"{p.stem}{suffix}{p.suffix}" for p in s.asset.paths]
-            if not any(x.lower() in taken for x in names):
-                break
-            n += 1
-        taken.update(x.lower() for x in names)
-        items.append(Item(s.asset, folder, -1, list(zip(s.asset.paths, names))))
+        # names stay as they are: a clash is put to the user when the move is carried out (apply.clashes)
+        items.append(Item(s.asset, folder, -1, [(p, p.name) for p in s.asset.paths]))
     return items

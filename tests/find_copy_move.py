@@ -17,6 +17,7 @@ app = QApplication([]); app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if
 import app as A
 asked = []; answer = [QMessageBox.StandardButton.No]
 QMessageBox.question = staticmethod(lambda parent, title, text, *a, **k: (asked.append(text), answer[0])[1])
+clash = []; ui.ask_clash = lambda parent, n: (clash.append(n), "rename")[1]  # names already there: answer "rename"
 dest = tmp / "out"; dest.mkdir(); QFileDialog.getExistingDirectory = staticmethod(lambda *a, **k: str(dest))
 d = tmp / "My trip"; d.mkdir()
 for i in range(6): Image.new("RGB", (200, 150), (40 * i, 90, 120)).save(d / f"IMG_{i:04}.jpg")
@@ -40,7 +41,7 @@ b.acts["move"].trigger(); app.processEvents(); print("arrow menu -> move: button
 w.grab().save(str(out / f"{lang.current}_move.png"))
 f.results = files[:3]; f.b_copy.setEnabled(True); b.main.click(); wait(); print("move: asks first, No moves nothing:", len(asked) == 1 and len(list(d.glob("*.jpg"))) == 6)
 answer[0] = QMessageBox.StandardButton.Yes; f.results = files[:3]; b.main.click(); wait()
-print("move, Yes: 3 left the folder:", len(list(d.glob("*.jpg"))) == 3, "| none lost - same names already there got a name of their own:", len(list(dest.glob("*.jpg"))) == 9, "| folder read again, on the result:", f.step == 1 and f.holds_result() and not f.busy, "| says what moved:", "3" in f.status.text(), "| stays on move:", b.value() == "move")
+print("move, Yes: 3 left the folder:", len(list(d.glob("*.jpg"))) == 3, "| asked about the 3 names already there:", clash == [3], "| rename: none lost, they got a name of their own:", len(list(dest.glob("*.jpg"))) == 9, "| folder read again, on the result:", f.step == 1 and f.holds_result() and not f.busy, "| says what moved:", "3" in f.status.text(), "| stays on move:", b.value() == "move")
 b.acts["copy"].trigger(); app.processEvents(); print("back to copy:", b.value() == "copy", repr(b.text()))
 b.setEnabled(False); print("switched off: both halves off:", not b.main.isEnabled() and not b.arrow.isEnabled())
 w.close(); print("closed")

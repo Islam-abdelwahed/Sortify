@@ -15,12 +15,12 @@ from ui.theme import (  # noqa: F401
 )
 from ui.controls import (  # noqa: F401
     Choice, FieldError, Ring, Segmented, SplitButton, Steps, Toggle, bottom_row, browse, card,
-    cell_button, explain,
-    folder_or_fail, header, kind, label, page_layout, remember_split, row_label, search_field,
+    ask_clash, cell_button, explain,
+    folder_or_fail, header, kind, label, menu, page_layout, remember_split, row_label, search_field,
     show_failure, steady_footer, sub, tidy_spins,
 )
 from ui.photo_grid import (  # noqa: F401
-    set_delete_handler, set_thumb_source,
+    can_delete, delete_files, set_delete_handler, set_thumb_source,
     GAP, HintList, KEEP_PICTURES, PHOTO_MIME, PhotoGrid, SelectionCount, ThumbLoader,
     dragged_photos, file_menu, selectable, files_to_clipboard, open_file, open_with,
     paths_to_clipboard, show_in_folder, thumb_loader, thumb_slider,

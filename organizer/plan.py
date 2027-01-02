@@ -78,6 +78,7 @@ class Options:
     event_names: dict = field(default_factory=dict)  # Event.key -> name typed by the user
     merged_events: dict = field(default_factory=dict)  # Event.key -> key of the outing the user merged it into
     # A shot the user put somewhere by hand: its path -> "event:<Event.key>" or a folder of the result.
+    # "event:made:<name>" is an outing the user made from selected photos; it lives in this dict alone.
     placed: dict = field(default_factory=dict)
     # second look after the time rules: shots of the same people that look like one outing are
     # gathered too, even with no capture date (see smart.py)
@@ -208,14 +209,21 @@ def _as_decided(assets: list[Asset], opts: Options, faces: dict | None, events: 
     """Apply what the user did to the outings (merged, dragged, named), and name their folders."""
     events = _merge_chosen(events, opts)
     events = _place_chosen(assets, opts, events)
+    if any(e.key.startswith(MADE) for e in events):
+        events = _merge_chosen(events, opts)  # an outing the user made can be merged like any other
     per_day: dict[date, int] = defaultdict(int)
     for e in events:
         if e.reliable:
             per_day[e.day] += e.accepted
     undated = sum(1 for e in events if not e.reliable)
     nth = 0
+    named: list[Event] = []
     for e in events:
         label = _clean_name(opts.event_names.get(e.key, ""))
+        if label:  # the user named it: the name is the whole folder name, with no date in front
+            e.folder = label
+            named.append(e)
+            continue
         if opts.name_places:
             points = [a.gps for a in e.assets if a.gps]
             e.place = _clean_name(place_of(points) or "") if len(points) >= 3 else ""
@@ -227,48 +235,67 @@ def _as_decided(assets: list[Asset], opts: Options, faces: dict | None, events: 
             nth += 1
             people_here = any(count_people((faces or {}).get(a.primary.path)) > 0 for a in e.assets)
             name = ("Undated outing" if people_here else "Similar photos") + (f" {nth}" if undated > 1 else "")
-        if label:
-            name += f" {label}"
-        else:
-            if e.place:
-                name += f" {e.place}"
-            start = e.assets[0].taken
-            if e.reliable and start and (per_day[e.day] > 1 or not e.accepted):
-                # two outings on one day: tell them apart by start time
-                name += f" {start:%H-%M}"
+        if e.place:
+            name += f" {e.place}"
+        start = e.assets[0].taken
+        if e.reliable and start and (per_day[e.day] > 1 or not e.accepted):
+            # two outings on one day: tell them apart by start time
+            name += f" {start:%H-%M}"
         e.folder = f"{name} ({len(e.assets)})"
+    # two outings given one name stay two folders: the later gets a number, as Explorer does
+    taken = {e.folder.lower() for e in events if not any(e is n for n in named)}
+    for e in named:
+        base, n = e.folder, 2
+        while e.folder.lower() in taken:
+            e.folder = f"{base} ({n})"
+            n += 1
+        taken.add(e.folder.lower())
     return events
 
 
 IN_EVENT = "event:"  # how Options.placed names an outing
+MADE = "made:"  # the key of an outing the user made from photos they selected
 
 
 def _place_chosen(assets: list[Asset], opts: Options, events: list[Event]) -> list[Event]:
     """Shots the user moved by hand: into an outing they join it, into a plain folder they leave
     whatever outing they were in (build_plan then sends them to that folder).
 
-    A shot moved into an outing that no longer exists stays where the program put it."""
+    A shot moved into an outing that no longer exists stays where the program put it. An
+    outing the user made themselves (its key starts with MADE) exists for as long as a shot
+    is placed in it: no rule found it, so no rule can take it away."""
     if not opts.placed:
         return events
     by_key = {e.key: e for e in events}
     owner = {id(a): e for e in events for a in e.assets}
     touched = set()
+    made = []
     for a in assets:
         target = opts.placed.get(a.primary.path)
         if not target:
             continue
-        into = by_key.get(target[len(IN_EVENT):]) if target.startswith(IN_EVENT) else None
-        if target.startswith(IN_EVENT) and into is None:
-            continue
+        key = target[len(IN_EVENT):] if target.startswith(IN_EVENT) else None
+        into = by_key.get(key) if key else None
+        if key and into is None:
+            if not key.startswith(MADE):
+                continue
+            into = by_key[key] = Event(key, date.today(), [], key not in opts.rejected_events, reliable=False)
+            made.append(into)
         was = owner.get(id(a))
         if was is into:
             continue
-        if was is not None:
+        # turned down, the user's outing is only listed: its shots stay in the outings they had
+        if was is not None and (into is None or into.accepted):
             was.assets = [x for x in was.assets if x is not a]
             touched.add(id(was))
         if into is not None:
             into.assets.append(a)
             touched.add(id(into))
+    for e in made:
+        dated = sorted(a.taken for a in e.assets if a.taken and a.primary.date_source in RELIABLE_DATES)
+        if dated:  # it is named by the day of its first dated shot; with none it gets a name, as any undated outing
+            e.day, e.reliable = (dated[0] - timedelta(hours=opts.day_starts_at)).date(), True
+    events = events + made
     for e in events:
         if id(e) in touched:
             e.assets.sort(key=lambda a: (a.taken is None, a.taken or 0, a.primary.path.name))
@@ -311,7 +338,7 @@ def _merge_chosen(events: list[Event], opts: Options) -> list[Event]:
             if e is not keeper:
                 keeper.assets.extend(e.assets)
                 gone.add(id(e))
-        keeper.parts = len(group)
+        keeper.parts = sum(e.parts for e in group)
         keeper.reliable = any(e.reliable for e in group)
         days = sorted(e.day for e in group if e.reliable)
         if days:
@@ -402,8 +429,8 @@ def build_plan(assets: list[Asset], faces: dict[Path, list | None], opts: Option
 
         if not is_media:
             sub = OTHER
-        elif a.primary.is_screenshot:
-            sub = SCREENSHOTS
+        elif a.primary.is_screenshot and not (placed.startswith(IN_EVENT) and id(a) in events):
+            sub = SCREENSHOTS  # (one the user put in an outing by hand goes with the outing)
         elif id(a) in events:
             outing = events[id(a)]
             # the whole outing sits under one year, also a shot with no date of its own that joined it
@@ -470,20 +497,11 @@ def _scenery(m: dict | None, opts: Options) -> str | None:
 
 
 def _assign_names(items: list[Item]) -> None:
-    """Keep original names; if two assets collide in one folder, suffix the
-    later one. All files of an asset get the same suffix so they stay paired."""
-    used: dict[str, set[str]] = defaultdict(set)
+    """Every file keeps its own name. Two photos with one name in one folder (two outings merged,
+    a photo moved by hand) are not renamed here behind the user's back: apply_plan sees the
+    clash when it carries the plan out, and the user says what to do, as in Explorer."""
     for it in items:
-        taken = used[it.folder]
-        n = 1
-        while True:
-            suffix = "" if n == 1 else f" ({n})"
-            names = [f"{p.stem}{suffix}{p.suffix}" for p in it.asset.paths]
-            if not any(name.lower() in taken for name in names):
-                break
-            n += 1
-        taken.update(name.lower() for name in names)
-        it.moves = list(zip(it.asset.paths, names))
+        it.moves = [(p, p.name) for p in it.asset.paths]
 
 
 def summarize(items: list[Item]) -> dict[str, dict[str, int]]:

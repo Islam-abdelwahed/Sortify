@@ -51,6 +51,8 @@ steps = [
     ("a drag into an outing", replace(base, placed={p: IN_EVENT + keys[1] for p in some})),
     ("a drag into a plain folder", replace(base, placed={p: "2024/9 - Other" for p in some})),
     ("a merge of two outings", replace(base, merged_events={keys[1]: keys[0]})),
+    ("an outing made from selected photos", replace(base, placed={p: IN_EVENT + plan.MADE + "mine" for p in some})),
+    ("a made outing merged into a found one", replace(base, placed={p: IN_EVENT + plan.MADE + "mine" for p in some}, merged_events={plan.MADE + "mine": keys[1]})),
     ("a name", replace(base, event_names={keys[0]: "Alex trip"})),
     ("a drag, a merge and a name together", replace(base, placed={some[0]: IN_EVENT + keys[2]}, merged_events={keys[1]: keys[0]}, event_names={keys[0]: "Sea"})),
     ("all of them taken back", base),

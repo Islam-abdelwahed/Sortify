@@ -100,6 +100,14 @@ Each row is the only way to make that thing.
   the room between, and the size sliders (or a far link such as an undo) are at
   the other side. Never lay this row out by hand.
 - **A button inside a table or tree row**: `ui.cell_button`.
+- **Same name** (`ui.ask_clash(parent, count)`): when a copy or a move would put a photo
+  under a name another photo already has in that folder, the user is asked once, as in
+  Explorer: replace, skip, or rename. The work itself is `apply.clashes` and
+  `apply_plan(..., on_clash=)`. A page never renames or overwrites a clash on its own.
+- **Menu** (`ui.menu(parent)`): every right-click menu and every button's menu. It reads
+  in the direction of the language (words at the right and shortcuts at the left in
+  Arabic, the other way round in English), also on a panel that is laid out left to
+  right such as the picture grid. A page never builds a `QMenu` itself.
 - **Back** : one outline button (`"outline"`) in the top bar, on every page but
   home. It steps back inside a page with steps, then to the page before. No
   back buttons at the bottom of pages.

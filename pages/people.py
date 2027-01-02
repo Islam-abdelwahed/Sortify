@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QInputDialog, QListWidget, QListWidgetItem, QMenu, QMessageBox, QWidget
+from PySide6.QtWidgets import QInputDialog, QListWidget, QListWidgetItem, QMessageBox, QWidget
 
 from lang import T
 import ui
@@ -59,7 +59,7 @@ class PeoplePage(QWidget):
             self.grid.clearSelection()
             item.setSelected(True)
         items = self.grid.selectedItems()
-        menu = QMenu(self)
+        menu = ui.menu(self)
         name = menu.addAction(T("تسمية…")) if len(items) == 1 else None
         forget = menu.addAction(T("انسى الشخص ده") if len(items) == 1 else T("انسى المحددين ({0})").format(len(items)))
         picked = menu.exec(self.grid.viewport().mapToGlobal(pos))
